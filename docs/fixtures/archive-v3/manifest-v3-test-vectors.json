@@ -1,0 +1,380 @@
+{
+  "manifest_schema_version": "3.0",
+  "merkle_schema_version": "1.0",
+  "note": "Synthetic digest fixtures; not valid medical files. Metadata adds exact annotation targets; Merkle v1 algorithm is unchanged.",
+  "vectors": [
+    {
+      "id": "root",
+      "manifest_object": {
+        "manifest_schema_version": "3.0",
+        "merkle_schema_version": "1.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "commit_id": "018f2b1c-0000-7000-8000-0000000000c1",
+        "parent_commit_id": null,
+        "parent_manifest_digest": null,
+        "changeset_digest": "f6af3da8e8fbb9ff451754c4c2ef8badbc0fa496e89052b049568b1d14b45bff",
+        "hash_algorithm": "SHA-256",
+        "files": [
+          {
+            "object_id": "018f2b1c-0000-7000-8000-000000000101",
+            "case_id": "CASE-0001",
+            "role": "image",
+            "format": "DICOM",
+            "relative_path": "cases/CASE-0001/ct/series-0001/img-0001.dcm",
+            "size_bytes": 34,
+            "sha256": "12d19265049da1facaf42582cc6320ea159813274cf9b55d5d1e36fcc3135a13",
+            "metadata_digest": "a0336cef4b7c3aa8e00affe8f978f4ba949f52143c78d2d721b3df1a87896d75",
+            "semantic_metadata_digest": "a6145156af9e0e6bf3c9c13a44a484c81eecf43da0be1da034ded166a66e41cd"
+          },
+          {
+            "object_id": "018f2b1c-0000-7000-8000-000000000102",
+            "case_id": "CASE-0001",
+            "role": "annotation",
+            "format": "NIfTI",
+            "relative_path": "cases/CASE-0001/annotation/mask-0001.nii.gz",
+            "size_bytes": 23,
+            "sha256": "373be981765b4355eb2b0f068888016d24d1bd0b1b98df841b478a136b914d9d",
+            "metadata_digest": "71a79f097bc75308346bdd72564d42c117250387dd00ba39daac53a5f8cb14ff",
+            "semantic_metadata_digest": "860e5f512f9d235012a79c399d07e6596b4da3c5efe60ea15358b78752f63815"
+          }
+        ]
+      },
+      "metadata_snapshots": {
+        "018f2b1c-0000-7000-8000-000000000101": {
+          "technical": {
+            "transfer_syntax_uid": "1.2.840.10008.1.2.1",
+            "bits_allocated": 16,
+            "photometric_interpretation": "MONOCHROME2",
+            "slice_thickness_mm": "1.250"
+          },
+          "semantic": {
+            "Modality": "CT",
+            "Rows": 512,
+            "Columns": 512,
+            "NumberOfFrames": null,
+            "PixelSpacing": [
+              "0.703125",
+              "0.703125"
+            ],
+            "SliceThickness": "1.250",
+            "ImageOrientationPatient": [
+              "1",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "ImagePositionPatient": [
+              "-175.0",
+              "-175.0",
+              "-120.5"
+            ]
+          }
+        },
+        "018f2b1c-0000-7000-8000-000000000102": {
+          "technical": {
+            "nifti_version": 1,
+            "datatype_code": 2,
+            "scl_slope": "1",
+            "scl_inter": "0"
+          },
+          "semantic": {
+            "dimensions": [
+              128,
+              128,
+              64
+            ],
+            "datatype": "uint8",
+            "voxel_sizes": [
+              "1.0",
+              "1.0",
+              "1.5"
+            ],
+            "qform_code": 1,
+            "sform_code": 0,
+            "qform_matrix": [
+              "1",
+              "0",
+              "0",
+              "-64.0",
+              "0",
+              "1",
+              "0",
+              "-64.0",
+              "0",
+              "0",
+              "1",
+              "-48.0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            "sform_matrix": null
+          },
+          "annotation_targets": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000101",
+              "file_sha256": "12d19265049da1facaf42582cc6320ea159813274cf9b55d5d1e36fcc3135a13",
+              "semantic_metadata_digest": "a6145156af9e0e6bf3c9c13a44a484c81eecf43da0be1da034ded166a66e41cd"
+            }
+          ]
+        }
+      },
+      "expected_manifest_digest": "ce259a203ad1d4906530c01812451e25c8d2e834bb6bac64a0d635e4499ce24c",
+      "expected_merkle_root": "41e911392e7b39862f93da3603a8f5646e44274f08066b6dbd8a7a7f19e002be",
+      "expected_file_count": 2
+    },
+    {
+      "id": "child",
+      "manifest_object": {
+        "manifest_schema_version": "3.0",
+        "merkle_schema_version": "1.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "commit_id": "018f2b1c-0000-7000-8000-0000000000c2",
+        "parent_commit_id": "018f2b1c-0000-7000-8000-0000000000c1",
+        "parent_manifest_digest": "ce259a203ad1d4906530c01812451e25c8d2e834bb6bac64a0d635e4499ce24c",
+        "changeset_digest": "0c46a8cde93aedfe5f3e23434499a0682598ad49f91c491bef25075457a65fa8",
+        "hash_algorithm": "SHA-256",
+        "files": [
+          {
+            "object_id": "018f2b1c-0000-7000-8000-000000000101",
+            "case_id": "CASE-0001",
+            "role": "image",
+            "format": "DICOM",
+            "relative_path": "cases/CASE-0001/ct/series-0001/reviewed-img-0001.dcm",
+            "size_bytes": 24,
+            "sha256": "b5daeee9862846cb45ca27fe8c27b6e0cf38911c1b75710977fc787b4452af5a",
+            "metadata_digest": "3398c8bef3d045e1df7e0fedbaed64de9d35a1c6e3ade820cbfd8b67955ef40d",
+            "semantic_metadata_digest": "a6145156af9e0e6bf3c9c13a44a484c81eecf43da0be1da034ded166a66e41cd"
+          },
+          {
+            "object_id": "018f2b1c-0000-7000-8000-000000000102",
+            "case_id": "CASE-0001",
+            "role": "annotation",
+            "format": "NIfTI",
+            "relative_path": "cases/CASE-0001/annotation/mask-0001.nii.gz",
+            "size_bytes": 23,
+            "sha256": "9665ed62b8fdcf58910886a2b6cf3d4eb3de8fa6d49b4bf3286b528cf1beeb2d",
+            "metadata_digest": "be91cffd30b6b3e33bece401a0cc9798358e3cc07c464bfe448ccaad805cba3a",
+            "semantic_metadata_digest": "860e5f512f9d235012a79c399d07e6596b4da3c5efe60ea15358b78752f63815"
+          }
+        ]
+      },
+      "metadata_snapshots": {
+        "018f2b1c-0000-7000-8000-000000000101": {
+          "technical": {
+            "transfer_syntax_uid": "1.2.840.10008.1.2.1",
+            "bits_allocated": 16,
+            "photometric_interpretation": "MONOCHROME2",
+            "slice_thickness_mm": "1.250",
+            "quality_control": "reviewed"
+          },
+          "semantic": {
+            "Modality": "CT",
+            "Rows": 512,
+            "Columns": 512,
+            "NumberOfFrames": null,
+            "PixelSpacing": [
+              "0.703125",
+              "0.703125"
+            ],
+            "SliceThickness": "1.250",
+            "ImageOrientationPatient": [
+              "1",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "ImagePositionPatient": [
+              "-175.0",
+              "-175.0",
+              "-120.5"
+            ]
+          }
+        },
+        "018f2b1c-0000-7000-8000-000000000102": {
+          "technical": {
+            "nifti_version": 1,
+            "datatype_code": 2,
+            "scl_slope": "1",
+            "scl_inter": "0"
+          },
+          "semantic": {
+            "dimensions": [
+              128,
+              128,
+              64
+            ],
+            "datatype": "uint8",
+            "voxel_sizes": [
+              "1.0",
+              "1.0",
+              "1.5"
+            ],
+            "qform_code": 1,
+            "sform_code": 0,
+            "qform_matrix": [
+              "1",
+              "0",
+              "0",
+              "-64.0",
+              "0",
+              "1",
+              "0",
+              "-64.0",
+              "0",
+              "0",
+              "1",
+              "-48.0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            "sform_matrix": null
+          },
+          "annotation_targets": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000101",
+              "file_sha256": "b5daeee9862846cb45ca27fe8c27b6e0cf38911c1b75710977fc787b4452af5a",
+              "semantic_metadata_digest": "a6145156af9e0e6bf3c9c13a44a484c81eecf43da0be1da034ded166a66e41cd"
+            }
+          ]
+        }
+      },
+      "expected_manifest_digest": "544341f86b363eab483808e43e8d9908062902af52581a7b42dc9ec2e678004d",
+      "expected_merkle_root": "fa7cde384e1c03f103270a6141aae14e95eb8a74b901a2bbc57932cb60059e29",
+      "expected_file_count": 2
+    },
+    {
+      "id": "restore",
+      "manifest_object": {
+        "manifest_schema_version": "3.0",
+        "merkle_schema_version": "1.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "commit_id": "018f2b1c-0000-7000-8000-0000000000c3",
+        "parent_commit_id": "018f2b1c-0000-7000-8000-0000000000c2",
+        "parent_manifest_digest": "544341f86b363eab483808e43e8d9908062902af52581a7b42dc9ec2e678004d",
+        "changeset_digest": "2754baf8b9c20455a0fdf19a2075cf58ad97d663ed88b55ed1491d4ac700ac56",
+        "hash_algorithm": "SHA-256",
+        "files": [
+          {
+            "object_id": "018f2b1c-0000-7000-8000-000000000101",
+            "case_id": "CASE-0001",
+            "role": "image",
+            "format": "DICOM",
+            "relative_path": "cases/CASE-0001/ct/series-0001/img-0001.dcm",
+            "size_bytes": 34,
+            "sha256": "12d19265049da1facaf42582cc6320ea159813274cf9b55d5d1e36fcc3135a13",
+            "metadata_digest": "a0336cef4b7c3aa8e00affe8f978f4ba949f52143c78d2d721b3df1a87896d75",
+            "semantic_metadata_digest": "a6145156af9e0e6bf3c9c13a44a484c81eecf43da0be1da034ded166a66e41cd"
+          },
+          {
+            "object_id": "018f2b1c-0000-7000-8000-000000000102",
+            "case_id": "CASE-0001",
+            "role": "annotation",
+            "format": "NIfTI",
+            "relative_path": "cases/CASE-0001/annotation/mask-0001.nii.gz",
+            "size_bytes": 23,
+            "sha256": "373be981765b4355eb2b0f068888016d24d1bd0b1b98df841b478a136b914d9d",
+            "metadata_digest": "71a79f097bc75308346bdd72564d42c117250387dd00ba39daac53a5f8cb14ff",
+            "semantic_metadata_digest": "860e5f512f9d235012a79c399d07e6596b4da3c5efe60ea15358b78752f63815"
+          }
+        ]
+      },
+      "metadata_snapshots": {
+        "018f2b1c-0000-7000-8000-000000000101": {
+          "technical": {
+            "transfer_syntax_uid": "1.2.840.10008.1.2.1",
+            "bits_allocated": 16,
+            "photometric_interpretation": "MONOCHROME2",
+            "slice_thickness_mm": "1.250"
+          },
+          "semantic": {
+            "Modality": "CT",
+            "Rows": 512,
+            "Columns": 512,
+            "NumberOfFrames": null,
+            "PixelSpacing": [
+              "0.703125",
+              "0.703125"
+            ],
+            "SliceThickness": "1.250",
+            "ImageOrientationPatient": [
+              "1",
+              "0",
+              "0",
+              "0",
+              "1",
+              "0"
+            ],
+            "ImagePositionPatient": [
+              "-175.0",
+              "-175.0",
+              "-120.5"
+            ]
+          }
+        },
+        "018f2b1c-0000-7000-8000-000000000102": {
+          "technical": {
+            "nifti_version": 1,
+            "datatype_code": 2,
+            "scl_slope": "1",
+            "scl_inter": "0"
+          },
+          "semantic": {
+            "dimensions": [
+              128,
+              128,
+              64
+            ],
+            "datatype": "uint8",
+            "voxel_sizes": [
+              "1.0",
+              "1.0",
+              "1.5"
+            ],
+            "qform_code": 1,
+            "sform_code": 0,
+            "qform_matrix": [
+              "1",
+              "0",
+              "0",
+              "-64.0",
+              "0",
+              "1",
+              "0",
+              "-64.0",
+              "0",
+              "0",
+              "1",
+              "-48.0",
+              "0",
+              "0",
+              "0",
+              "1"
+            ],
+            "sform_matrix": null
+          },
+          "annotation_targets": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000101",
+              "file_sha256": "12d19265049da1facaf42582cc6320ea159813274cf9b55d5d1e36fcc3135a13",
+              "semantic_metadata_digest": "a6145156af9e0e6bf3c9c13a44a484c81eecf43da0be1da034ded166a66e41cd"
+            }
+          ]
+        }
+      },
+      "expected_manifest_digest": "6c2245a4883078b58535043f18fd57ed57b1cfbbd2e758510ab995fc75fb0576",
+      "expected_merkle_root": "41e911392e7b39862f93da3603a8f5646e44274f08066b6dbd8a7a7f19e002be",
+      "expected_file_count": 2
+    }
+  ]
+}

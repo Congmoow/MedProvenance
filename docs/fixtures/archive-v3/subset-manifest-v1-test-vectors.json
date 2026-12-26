@@ -1,0 +1,28 @@
+{
+  "vectors": [
+    {
+      "id": "image-only",
+      "subset_manifest_object": {
+        "subset_manifest_schema_version": "1.0",
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "dataset_commit_id": "018f2b1c-0000-7000-8000-0000000000c1",
+        "dataset_manifest_digest": "ce259a203ad1d4906530c01812451e25c8d2e834bb6bac64a0d635e4499ce24c",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "entries": [
+          {
+            "object_id": "018f2b1c-0000-7000-8000-000000000101",
+            "case_id": "CASE-0001",
+            "role": "image",
+            "format": "DICOM",
+            "relative_path": "cases/CASE-0001/ct/series-0001/img-0001.dcm",
+            "size_bytes": 34,
+            "sha256": "12d19265049da1facaf42582cc6320ea159813274cf9b55d5d1e36fcc3135a13",
+            "metadata_digest": "a0336cef4b7c3aa8e00affe8f978f4ba949f52143c78d2d721b3df1a87896d75",
+            "semantic_metadata_digest": "a6145156af9e0e6bf3c9c13a44a484c81eecf43da0be1da034ded166a66e41cd"
+          }
+        ]
+      },
+      "expected_subset_manifest_digest": "57a040782f7497b0d10ff15e04fa7b71255c9352b16cba16306e7f05be6b2132"
+    }
+  ]
+}

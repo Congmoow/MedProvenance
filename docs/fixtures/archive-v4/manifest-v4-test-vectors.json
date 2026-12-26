@@ -1,0 +1,478 @@
+{
+  "manifest_schema_version": "4.0",
+  "case_shard_schema_version": "1.0",
+  "merkle_schema_version": "2.0",
+  "note": "Case-Sharded Hierarchical Manifest v4 & Merkle v2 fixtures (D-091). Structural sharing verified on child/delete_case/restore.",
+  "vectors": [
+    {
+      "id": "empty",
+      "manifest_object": {
+        "manifest_schema_version": "4.0",
+        "merkle_schema_version": "2.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "commit_id": "018f2b1c-0000-7000-8000-000000000400",
+        "parent_commit_id": null,
+        "parent_manifest_digest": null,
+        "changeset_digest": "1010101010101010101010101010101010101010101010101010101010101010",
+        "hash_algorithm": "SHA-256",
+        "total_entry_count": 0,
+        "case_shards": []
+      },
+      "case_shard_objects": {},
+      "expected_manifest_digest": "b64f68178b1a20657c484fdc963c1be5e961d4525c8c537bc3a934f9ac95b3ee",
+      "expected_merkle_root": "5793cc2a8af32bba93e7c035a00d9d6ba843509fab71a95eeb900ba61cf71912",
+      "reused_case_ids": [],
+      "recomputed_case_ids": []
+    },
+    {
+      "id": "root",
+      "manifest_object": {
+        "manifest_schema_version": "4.0",
+        "merkle_schema_version": "2.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "commit_id": "018f2b1c-0000-7000-8000-000000000401",
+        "parent_commit_id": null,
+        "parent_manifest_digest": null,
+        "changeset_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+        "hash_algorithm": "SHA-256",
+        "total_entry_count": 4,
+        "case_shards": [
+          {
+            "case_id": "CASE-0001",
+            "entry_count": 2,
+            "case_manifest_digest": "11fc2e7f8ba3a1586cb80d0d8839608cdf5c04d0e4a646a814e7c752d62aad10",
+            "case_merkle_root": "95a612155c3b75907a045e18f58bf8c92cc5ae017cb6d7c4e7ba06c51578dc4b"
+          },
+          {
+            "case_id": "CASE-0002",
+            "entry_count": 1,
+            "case_manifest_digest": "e028f15fe54e6b9119a0de15224a99b0b6cba543eaf9e03cd76f81b5af319a70",
+            "case_merkle_root": "11db477bea3532a81f6c7b4785ef08150cafaaf8bd536e9c6bdc8b0124affacf"
+          },
+          {
+            "case_id": "CASE-0003",
+            "entry_count": 1,
+            "case_manifest_digest": "3cd3263ff2eb4dec5a20af2cebd79be92173014e64d61197d58257879d4c37b0",
+            "case_merkle_root": "13591ba20f294fab35f2e62ea7a47e63285cb3d2310d680d11eab8a9d9f22f4b"
+          }
+        ]
+      },
+      "case_shard_objects": {
+        "CASE-0001": {
+          "case_shard_schema_version": "1.0",
+          "merkle_schema_version": "2.0",
+          "canonicalization_scheme": "RFC8785-JCS",
+          "hash_algorithm": "SHA-256",
+          "case_id": "CASE-0001",
+          "entry_count": 2,
+          "entries": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000101",
+              "case_id": "CASE-0001",
+              "role": "image",
+              "format": "DICOM",
+              "relative_path": "cases/CASE-0001/ct/img-0001.dcm",
+              "size_bytes": 1033,
+              "sha256": "3037cd155c4b057097172bf5933f03366da5539d111835e57fb69e883c6c00be",
+              "metadata_digest": "a44ff51b7c8b9a04413b7d8526134350706bd66079990fa518ebcb8fb60edef3",
+              "semantic_metadata_digest": "f178a2636143a69716780a9638d0e44bc3ef2f39b994392acbb0007b7f5a9ee2"
+            },
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000102",
+              "case_id": "CASE-0001",
+              "role": "annotation",
+              "format": "NIfTI",
+              "relative_path": "cases/CASE-0001/ann/mask-0001.nii.gz",
+              "size_bytes": 1034,
+              "sha256": "808796f4c086a36383d5687f0515aed0ab12a934d17d821a05008ab1cd9faa6b",
+              "metadata_digest": "eacd89da6b5a2d0c14249385656fa6a943be5c4343d00af42bb8c7d3e5ab3174",
+              "semantic_metadata_digest": "f9596c7a9fa8c3d2d2acc268517c778dac64cc02759d051e128daf62f9d6c7dc"
+            }
+          ]
+        },
+        "CASE-0002": {
+          "case_shard_schema_version": "1.0",
+          "merkle_schema_version": "2.0",
+          "canonicalization_scheme": "RFC8785-JCS",
+          "hash_algorithm": "SHA-256",
+          "case_id": "CASE-0002",
+          "entry_count": 1,
+          "entries": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000201",
+              "case_id": "CASE-0002",
+              "role": "image",
+              "format": "DICOM",
+              "relative_path": "cases/CASE-0002/mr/img-0001.dcm",
+              "size_bytes": 1033,
+              "sha256": "e87f924c7419eb90d31986333c295846862a81d803edf78d525052eb9d99f424",
+              "metadata_digest": "f2e7c64020441b1e515beff59b940d99be1584b29ff639306c89743b5073a12b",
+              "semantic_metadata_digest": "a79f35f76739750b323480ec86c03c30dfc56a53022b655914099fe63d29821b"
+            }
+          ]
+        },
+        "CASE-0003": {
+          "case_shard_schema_version": "1.0",
+          "merkle_schema_version": "2.0",
+          "canonicalization_scheme": "RFC8785-JCS",
+          "hash_algorithm": "SHA-256",
+          "case_id": "CASE-0003",
+          "entry_count": 1,
+          "entries": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000301",
+              "case_id": "CASE-0003",
+              "role": "metadata",
+              "format": "JSON",
+              "relative_path": "cases/CASE-0003/meta/report.json",
+              "size_bytes": 1034,
+              "sha256": "e222fccea770a7e4de5092ab19bdf7ca59f921ce4867150656651a6ededcfdf2",
+              "metadata_digest": "38ef9845db91cb8025bb77799658e66c942afbdad1c995bee3c898aa76216481",
+              "semantic_metadata_digest": null
+            }
+          ]
+        }
+      },
+      "expected_manifest_digest": "4c8be3a175aca57f7273adf49a606e13cc25a5e1f5b22f4f169372f8f8cfdab6",
+      "expected_merkle_root": "110779fabe1de96e6f716a2c2c7c75d57286129929fde2470290a691c36180a5",
+      "reused_case_ids": [],
+      "recomputed_case_ids": [
+        "CASE-0001",
+        "CASE-0002",
+        "CASE-0003"
+      ]
+    },
+    {
+      "id": "child",
+      "manifest_object": {
+        "manifest_schema_version": "4.0",
+        "merkle_schema_version": "2.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "commit_id": "018f2b1c-0000-7000-8000-000000000402",
+        "parent_commit_id": "018f2b1c-0000-7000-8000-000000000401",
+        "parent_manifest_digest": "4c8be3a175aca57f7273adf49a606e13cc25a5e1f5b22f4f169372f8f8cfdab6",
+        "changeset_digest": "2222222222222222222222222222222222222222222222222222222222222222",
+        "hash_algorithm": "SHA-256",
+        "total_entry_count": 4,
+        "case_shards": [
+          {
+            "case_id": "CASE-0001",
+            "entry_count": 2,
+            "case_manifest_digest": "4bd1fa104c8b2c90974a22317a20e76140e80e486fe9ff3c9505c27bebd054b6",
+            "case_merkle_root": "e6eff63ba05c619c6159e37d348ba2510969bf00d6a41142435712d6a2573eda"
+          },
+          {
+            "case_id": "CASE-0002",
+            "entry_count": 1,
+            "case_manifest_digest": "e028f15fe54e6b9119a0de15224a99b0b6cba543eaf9e03cd76f81b5af319a70",
+            "case_merkle_root": "11db477bea3532a81f6c7b4785ef08150cafaaf8bd536e9c6bdc8b0124affacf"
+          },
+          {
+            "case_id": "CASE-0003",
+            "entry_count": 1,
+            "case_manifest_digest": "3cd3263ff2eb4dec5a20af2cebd79be92173014e64d61197d58257879d4c37b0",
+            "case_merkle_root": "13591ba20f294fab35f2e62ea7a47e63285cb3d2310d680d11eab8a9d9f22f4b"
+          }
+        ]
+      },
+      "case_shard_objects": {
+        "CASE-0001": {
+          "case_shard_schema_version": "1.0",
+          "merkle_schema_version": "2.0",
+          "canonicalization_scheme": "RFC8785-JCS",
+          "hash_algorithm": "SHA-256",
+          "case_id": "CASE-0001",
+          "entry_count": 2,
+          "entries": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000101",
+              "case_id": "CASE-0001",
+              "role": "image",
+              "format": "DICOM",
+              "relative_path": "cases/CASE-0001/ct/img-0001.dcm",
+              "size_bytes": 1033,
+              "sha256": "7ac6d06add986054a05f636ea6c50b161a8f222d5b69f38997369c06883f6a43",
+              "metadata_digest": "0d1a8eb1ac2d700cc09b548f12c8543e526e04b9afa6190ae71f104bc89818da",
+              "semantic_metadata_digest": "1c4534f1d966db874b580ec81b7d2519760a76cbcf9511bcd4e34c9542e546c3"
+            },
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000102",
+              "case_id": "CASE-0001",
+              "role": "annotation",
+              "format": "NIfTI",
+              "relative_path": "cases/CASE-0001/ann/mask-0001.nii.gz",
+              "size_bytes": 1034,
+              "sha256": "808796f4c086a36383d5687f0515aed0ab12a934d17d821a05008ab1cd9faa6b",
+              "metadata_digest": "eacd89da6b5a2d0c14249385656fa6a943be5c4343d00af42bb8c7d3e5ab3174",
+              "semantic_metadata_digest": "f9596c7a9fa8c3d2d2acc268517c778dac64cc02759d051e128daf62f9d6c7dc"
+            }
+          ]
+        },
+        "CASE-0002": {
+          "case_shard_schema_version": "1.0",
+          "merkle_schema_version": "2.0",
+          "canonicalization_scheme": "RFC8785-JCS",
+          "hash_algorithm": "SHA-256",
+          "case_id": "CASE-0002",
+          "entry_count": 1,
+          "entries": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000201",
+              "case_id": "CASE-0002",
+              "role": "image",
+              "format": "DICOM",
+              "relative_path": "cases/CASE-0002/mr/img-0001.dcm",
+              "size_bytes": 1033,
+              "sha256": "e87f924c7419eb90d31986333c295846862a81d803edf78d525052eb9d99f424",
+              "metadata_digest": "f2e7c64020441b1e515beff59b940d99be1584b29ff639306c89743b5073a12b",
+              "semantic_metadata_digest": "a79f35f76739750b323480ec86c03c30dfc56a53022b655914099fe63d29821b"
+            }
+          ]
+        },
+        "CASE-0003": {
+          "case_shard_schema_version": "1.0",
+          "merkle_schema_version": "2.0",
+          "canonicalization_scheme": "RFC8785-JCS",
+          "hash_algorithm": "SHA-256",
+          "case_id": "CASE-0003",
+          "entry_count": 1,
+          "entries": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000301",
+              "case_id": "CASE-0003",
+              "role": "metadata",
+              "format": "JSON",
+              "relative_path": "cases/CASE-0003/meta/report.json",
+              "size_bytes": 1034,
+              "sha256": "e222fccea770a7e4de5092ab19bdf7ca59f921ce4867150656651a6ededcfdf2",
+              "metadata_digest": "38ef9845db91cb8025bb77799658e66c942afbdad1c995bee3c898aa76216481",
+              "semantic_metadata_digest": null
+            }
+          ]
+        }
+      },
+      "expected_manifest_digest": "2e584cbaeac0f7ba48bb9799994c4fcc1688038f0f977ae9a0179ac49f8a9c54",
+      "expected_merkle_root": "093419942afd306df0e61daa91f04713de2cdc61e485a80a7bc5577dee0c37e5",
+      "reused_case_ids": [
+        "CASE-0002",
+        "CASE-0003"
+      ],
+      "recomputed_case_ids": [
+        "CASE-0001"
+      ]
+    },
+    {
+      "id": "delete_case",
+      "manifest_object": {
+        "manifest_schema_version": "4.0",
+        "merkle_schema_version": "2.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "commit_id": "018f2b1c-0000-7000-8000-000000000403",
+        "parent_commit_id": "018f2b1c-0000-7000-8000-000000000402",
+        "parent_manifest_digest": "2e584cbaeac0f7ba48bb9799994c4fcc1688038f0f977ae9a0179ac49f8a9c54",
+        "changeset_digest": "3333333333333333333333333333333333333333333333333333333333333333",
+        "hash_algorithm": "SHA-256",
+        "total_entry_count": 3,
+        "case_shards": [
+          {
+            "case_id": "CASE-0001",
+            "entry_count": 2,
+            "case_manifest_digest": "4bd1fa104c8b2c90974a22317a20e76140e80e486fe9ff3c9505c27bebd054b6",
+            "case_merkle_root": "e6eff63ba05c619c6159e37d348ba2510969bf00d6a41142435712d6a2573eda"
+          },
+          {
+            "case_id": "CASE-0003",
+            "entry_count": 1,
+            "case_manifest_digest": "3cd3263ff2eb4dec5a20af2cebd79be92173014e64d61197d58257879d4c37b0",
+            "case_merkle_root": "13591ba20f294fab35f2e62ea7a47e63285cb3d2310d680d11eab8a9d9f22f4b"
+          }
+        ]
+      },
+      "case_shard_objects": {
+        "CASE-0001": {
+          "case_shard_schema_version": "1.0",
+          "merkle_schema_version": "2.0",
+          "canonicalization_scheme": "RFC8785-JCS",
+          "hash_algorithm": "SHA-256",
+          "case_id": "CASE-0001",
+          "entry_count": 2,
+          "entries": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000101",
+              "case_id": "CASE-0001",
+              "role": "image",
+              "format": "DICOM",
+              "relative_path": "cases/CASE-0001/ct/img-0001.dcm",
+              "size_bytes": 1033,
+              "sha256": "7ac6d06add986054a05f636ea6c50b161a8f222d5b69f38997369c06883f6a43",
+              "metadata_digest": "0d1a8eb1ac2d700cc09b548f12c8543e526e04b9afa6190ae71f104bc89818da",
+              "semantic_metadata_digest": "1c4534f1d966db874b580ec81b7d2519760a76cbcf9511bcd4e34c9542e546c3"
+            },
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000102",
+              "case_id": "CASE-0001",
+              "role": "annotation",
+              "format": "NIfTI",
+              "relative_path": "cases/CASE-0001/ann/mask-0001.nii.gz",
+              "size_bytes": 1034,
+              "sha256": "808796f4c086a36383d5687f0515aed0ab12a934d17d821a05008ab1cd9faa6b",
+              "metadata_digest": "eacd89da6b5a2d0c14249385656fa6a943be5c4343d00af42bb8c7d3e5ab3174",
+              "semantic_metadata_digest": "f9596c7a9fa8c3d2d2acc268517c778dac64cc02759d051e128daf62f9d6c7dc"
+            }
+          ]
+        },
+        "CASE-0003": {
+          "case_shard_schema_version": "1.0",
+          "merkle_schema_version": "2.0",
+          "canonicalization_scheme": "RFC8785-JCS",
+          "hash_algorithm": "SHA-256",
+          "case_id": "CASE-0003",
+          "entry_count": 1,
+          "entries": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000301",
+              "case_id": "CASE-0003",
+              "role": "metadata",
+              "format": "JSON",
+              "relative_path": "cases/CASE-0003/meta/report.json",
+              "size_bytes": 1034,
+              "sha256": "e222fccea770a7e4de5092ab19bdf7ca59f921ce4867150656651a6ededcfdf2",
+              "metadata_digest": "38ef9845db91cb8025bb77799658e66c942afbdad1c995bee3c898aa76216481",
+              "semantic_metadata_digest": null
+            }
+          ]
+        }
+      },
+      "expected_manifest_digest": "2030a6965177e61e8aae3f49d8b2568a2ba8cce3efae6508c7768b34326566b7",
+      "expected_merkle_root": "a9732260c68ab21fc2a6c8f0a53c08b9ccd1030c57e220777448273ee0d9f586",
+      "reused_case_ids": [
+        "CASE-0001",
+        "CASE-0003"
+      ],
+      "recomputed_case_ids": []
+    },
+    {
+      "id": "restore",
+      "manifest_object": {
+        "manifest_schema_version": "4.0",
+        "merkle_schema_version": "2.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "commit_id": "018f2b1c-0000-7000-8000-000000000404",
+        "parent_commit_id": "018f2b1c-0000-7000-8000-000000000402",
+        "parent_manifest_digest": "2e584cbaeac0f7ba48bb9799994c4fcc1688038f0f977ae9a0179ac49f8a9c54",
+        "changeset_digest": "4444444444444444444444444444444444444444444444444444444444444444",
+        "hash_algorithm": "SHA-256",
+        "total_entry_count": 4,
+        "case_shards": [
+          {
+            "case_id": "CASE-0001",
+            "entry_count": 2,
+            "case_manifest_digest": "11fc2e7f8ba3a1586cb80d0d8839608cdf5c04d0e4a646a814e7c752d62aad10",
+            "case_merkle_root": "95a612155c3b75907a045e18f58bf8c92cc5ae017cb6d7c4e7ba06c51578dc4b"
+          },
+          {
+            "case_id": "CASE-0002",
+            "entry_count": 1,
+            "case_manifest_digest": "e028f15fe54e6b9119a0de15224a99b0b6cba543eaf9e03cd76f81b5af319a70",
+            "case_merkle_root": "11db477bea3532a81f6c7b4785ef08150cafaaf8bd536e9c6bdc8b0124affacf"
+          },
+          {
+            "case_id": "CASE-0003",
+            "entry_count": 1,
+            "case_manifest_digest": "3cd3263ff2eb4dec5a20af2cebd79be92173014e64d61197d58257879d4c37b0",
+            "case_merkle_root": "13591ba20f294fab35f2e62ea7a47e63285cb3d2310d680d11eab8a9d9f22f4b"
+          }
+        ]
+      },
+      "case_shard_objects": {
+        "CASE-0001": {
+          "case_shard_schema_version": "1.0",
+          "merkle_schema_version": "2.0",
+          "canonicalization_scheme": "RFC8785-JCS",
+          "hash_algorithm": "SHA-256",
+          "case_id": "CASE-0001",
+          "entry_count": 2,
+          "entries": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000101",
+              "case_id": "CASE-0001",
+              "role": "image",
+              "format": "DICOM",
+              "relative_path": "cases/CASE-0001/ct/img-0001.dcm",
+              "size_bytes": 1033,
+              "sha256": "3037cd155c4b057097172bf5933f03366da5539d111835e57fb69e883c6c00be",
+              "metadata_digest": "a44ff51b7c8b9a04413b7d8526134350706bd66079990fa518ebcb8fb60edef3",
+              "semantic_metadata_digest": "f178a2636143a69716780a9638d0e44bc3ef2f39b994392acbb0007b7f5a9ee2"
+            },
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000102",
+              "case_id": "CASE-0001",
+              "role": "annotation",
+              "format": "NIfTI",
+              "relative_path": "cases/CASE-0001/ann/mask-0001.nii.gz",
+              "size_bytes": 1034,
+              "sha256": "808796f4c086a36383d5687f0515aed0ab12a934d17d821a05008ab1cd9faa6b",
+              "metadata_digest": "eacd89da6b5a2d0c14249385656fa6a943be5c4343d00af42bb8c7d3e5ab3174",
+              "semantic_metadata_digest": "f9596c7a9fa8c3d2d2acc268517c778dac64cc02759d051e128daf62f9d6c7dc"
+            }
+          ]
+        },
+        "CASE-0002": {
+          "case_shard_schema_version": "1.0",
+          "merkle_schema_version": "2.0",
+          "canonicalization_scheme": "RFC8785-JCS",
+          "hash_algorithm": "SHA-256",
+          "case_id": "CASE-0002",
+          "entry_count": 1,
+          "entries": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000201",
+              "case_id": "CASE-0002",
+              "role": "image",
+              "format": "DICOM",
+              "relative_path": "cases/CASE-0002/mr/img-0001.dcm",
+              "size_bytes": 1033,
+              "sha256": "e87f924c7419eb90d31986333c295846862a81d803edf78d525052eb9d99f424",
+              "metadata_digest": "f2e7c64020441b1e515beff59b940d99be1584b29ff639306c89743b5073a12b",
+              "semantic_metadata_digest": "a79f35f76739750b323480ec86c03c30dfc56a53022b655914099fe63d29821b"
+            }
+          ]
+        },
+        "CASE-0003": {
+          "case_shard_schema_version": "1.0",
+          "merkle_schema_version": "2.0",
+          "canonicalization_scheme": "RFC8785-JCS",
+          "hash_algorithm": "SHA-256",
+          "case_id": "CASE-0003",
+          "entry_count": 1,
+          "entries": [
+            {
+              "object_id": "018f2b1c-0000-7000-8000-000000000301",
+              "case_id": "CASE-0003",
+              "role": "metadata",
+              "format": "JSON",
+              "relative_path": "cases/CASE-0003/meta/report.json",
+              "size_bytes": 1034,
+              "sha256": "e222fccea770a7e4de5092ab19bdf7ca59f921ce4867150656651a6ededcfdf2",
+              "metadata_digest": "38ef9845db91cb8025bb77799658e66c942afbdad1c995bee3c898aa76216481",
+              "semantic_metadata_digest": null
+            }
+          ]
+        }
+      },
+      "expected_manifest_digest": "1927b81ddee83ae28c26002f17483aae9981fc389471d3a85013850f9c39c567",
+      "expected_merkle_root": "110779fabe1de96e6f716a2c2c7c75d57286129929fde2470290a691c36180a5",
+      "reused_case_ids": [
+        "CASE-0001",
+        "CASE-0002",
+        "CASE-0003"
+      ],
+      "recomputed_case_ids": []
+    }
+  ]
+}

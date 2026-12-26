@@ -1,0 +1,74 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.pyd
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+*.whl
+
+# Node.js / Next.js
+node_modules/
+apps/web/.next/
+apps/web/out/
+apps/web/next-env.d.ts
+apps/web/src/lib/api-schema.d.ts
+*.tsbuildinfo
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+
+# .NET / Avalonia
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Rust / Foundry
+target/
+packages/contracts/lib/
+packages/contracts/out/
+packages/contracts/cache/
+packages/contracts/broadcast/
+crates/hash-engine/target/
+
+# Secrets, local env, keys, and runtime state (NEVER commit to Git)
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+*.p12
+*.pfx
+*.keystore
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Generated Besu node keys, genesis, and deployment-specific trust-root
+infra/docker/besu/generated/
+infra/docker/besu/keys/
+infra/docker/besu/trust-root.json
+
+# Contract validation scratch / embedded postgres runtime
+docs/contracts/.native-validation/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

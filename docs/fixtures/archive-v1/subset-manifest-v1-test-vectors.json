@@ -1,0 +1,29 @@
+{
+  "subset_manifest_schema_version": "1.0",
+  "vectors": [
+    {
+      "id": "subset-single-annotation",
+      "subset_manifest_object": {
+        "subset_manifest_schema_version": "1.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "dataset_commit_id": "018f2b1c-0000-7000-8000-0000000000c1",
+        "dataset_manifest_digest": "9407067c2bb65b0acda41fa2c24817fa6dfa37484ea96131f82425171967a894",
+        "entries": [
+          {
+            "object_id": "018f2b1c-0000-7000-8000-000000000102",
+            "case_id": "CASE-0001",
+            "role": "annotation",
+            "format": "NIfTI",
+            "relative_path": "cases/CASE-0001/annotation/mask-0001.nii.gz",
+            "size_bytes": 23,
+            "sha256": "373be981765b4355eb2b0f068888016d24d1bd0b1b98df841b478a136b914d9d",
+            "metadata_digest": "a601d2562dd90b9c3bb8dfe8b2a7a6ba4c99658e16584e900a22e2f7b52bb5ce",
+            "semantic_metadata_digest": "860e5f512f9d235012a79c399d07e6596b4da3c5efe60ea15358b78752f63815"
+          }
+        ]
+      },
+      "expected_subset_manifest_digest": "771594360cdc10b38122e7b375be20b1459268499a9ed19680c39a7f94338398"
+    }
+  ]
+}

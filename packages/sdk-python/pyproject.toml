@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "medprovenance-sdk"
+version = "0.1.0"
+description = "Proof-Carrying Dataset SDK for PyTorch and MONAI training pipelines (D-090 / D-091)."
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]

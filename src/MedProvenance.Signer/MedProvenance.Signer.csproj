@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>MedProvenance.Signer</RootNamespace>
+    <AssemblyName>MedProvenance.Signer</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MedProvenance.Protocol\MedProvenance.Protocol.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Nethereum.Web3" />
+  </ItemGroup>
+</Project>

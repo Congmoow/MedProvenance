@@ -1,0 +1,23 @@
+[package]
+name = "mvm-hash-engine"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "High-performance SHA-256/BLAKE3 streaming file hashing, restricted RFC 8785 JCS, and Merkle v1 engine"
+
+[lib]
+name = "mvm_hash_engine"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+python = ["dep:pyo3"]
+extension-module = ["python", "pyo3/extension-module"]
+
+[dependencies]
+blake3 = "1.5"
+pyo3 = { version = "0.23", optional = true }
+rayon = "1.10"
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.145"
+sha2 = "=0.10.9"

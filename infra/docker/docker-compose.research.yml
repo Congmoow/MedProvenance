@@ -1,0 +1,206 @@
+# Research Overlay: 4-Node Besu QBFT + Optional Monitoring Profile (Prometheus / Grafana)
+# Usage:
+#   1. Generate 4-node QBFT keys/genesis per infra/docker/besu/README.md into ./besu/generated/research/
+#   2. Base research stack (4-node QBFT, no monitoring):
+#      docker compose -f infra/docker/docker-compose.dev.yml -f infra/docker/docker-compose.research.yml up -d
+#   3. With optional Prometheus + Grafana monitoring:
+#      docker compose -f infra/docker/docker-compose.dev.yml -f infra/docker/docker-compose.research.yml --profile monitoring up -d
+#
+# Methodological note (docs/02-system-overall-design.md §11 & §12.1):
+# Running 4 QBFT validators on a single host evaluates protocol consensus behavior
+# and single-validator fault tolerance; it does NOT represent cross-institution
+# disaster recovery or multi-organization trust separation.
+
+services:
+  # Disable single-node dev Besu when research overlay is active.
+  besu-dev:
+    profiles:
+      - dev-only
+
+  besu-node-1:
+    image: hyperledger/besu:24.12.2
+    restart: unless-stopped
+    command:
+      - --genesis-file=/config/genesis.json
+      - --node-private-key-file=/node-key/key
+      - --static-nodes-file=/config/static-nodes.json
+      - --data-path=/var/lib/besu
+      - --p2p-host=172.28.0.11
+      - --p2p-port=30303
+      - --rpc-http-enabled=true
+      - --rpc-http-host=0.0.0.0
+      - --rpc-http-port=8545
+      - --rpc-http-api=ETH,NET,WEB3,QBFT,TXPOOL
+      - --metrics-enabled=true
+      - --metrics-host=0.0.0.0
+      - --metrics-port=9545
+      - --host-allowlist=*
+      - --min-gas-price=0
+    ports:
+      - "127.0.0.1:8545:8545"
+    volumes:
+      - ./besu/generated/research:/config:ro
+      - ./besu/generated/research/keys/node1:/node-key:ro
+      - besu_node1_data:/var/lib/besu
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --post-data='{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' --header='Content-Type: application/json' http://127.0.0.1:8545 | grep -q result"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      mvm-qbft-net:
+        ipv4_address: 172.28.0.11
+      mvm-dev-net: {}
+
+  besu-node-2:
+    image: hyperledger/besu:24.12.2
+    restart: unless-stopped
+    command:
+      - --genesis-file=/config/genesis.json
+      - --node-private-key-file=/node-key/key
+      - --static-nodes-file=/config/static-nodes.json
+      - --data-path=/var/lib/besu
+      - --p2p-host=172.28.0.12
+      - --p2p-port=30303
+      - --rpc-http-enabled=true
+      - --rpc-http-host=0.0.0.0
+      - --rpc-http-port=8545
+      - --rpc-http-api=ETH,NET,WEB3,QBFT,TXPOOL
+      - --metrics-enabled=true
+      - --metrics-host=0.0.0.0
+      - --metrics-port=9545
+      - --host-allowlist=*
+      - --min-gas-price=0
+    ports:
+      - "127.0.0.1:8546:8545"
+    volumes:
+      - ./besu/generated/research:/config:ro
+      - ./besu/generated/research/keys/node2:/node-key:ro
+      - besu_node2_data:/var/lib/besu
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --post-data='{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' --header='Content-Type: application/json' http://127.0.0.1:8545 | grep -q result"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      mvm-qbft-net:
+        ipv4_address: 172.28.0.12
+
+  besu-node-3:
+    image: hyperledger/besu:24.12.2
+    restart: unless-stopped
+    command:
+      - --genesis-file=/config/genesis.json
+      - --node-private-key-file=/node-key/key
+      - --static-nodes-file=/config/static-nodes.json
+      - --data-path=/var/lib/besu
+      - --p2p-host=172.28.0.13
+      - --p2p-port=30303
+      - --rpc-http-enabled=true
+      - --rpc-http-host=0.0.0.0
+      - --rpc-http-port=8545
+      - --rpc-http-api=ETH,NET,WEB3,QBFT,TXPOOL
+      - --metrics-enabled=true
+      - --metrics-host=0.0.0.0
+      - --metrics-port=9545
+      - --host-allowlist=*
+      - --min-gas-price=0
+    ports:
+      - "127.0.0.1:8547:8545"
+    volumes:
+      - ./besu/generated/research:/config:ro
+      - ./besu/generated/research/keys/node3:/node-key:ro
+      - besu_node3_data:/var/lib/besu
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --post-data='{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' --header='Content-Type: application/json' http://127.0.0.1:8545 | grep -q result"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      mvm-qbft-net:
+        ipv4_address: 172.28.0.13
+
+  besu-node-4:
+    image: hyperledger/besu:24.12.2
+    restart: unless-stopped
+    command:
+      - --genesis-file=/config/genesis.json
+      - --node-private-key-file=/node-key/key
+      - --static-nodes-file=/config/static-nodes.json
+      - --data-path=/var/lib/besu
+      - --p2p-host=172.28.0.14
+      - --p2p-port=30303
+      - --rpc-http-enabled=true
+      - --rpc-http-host=0.0.0.0
+      - --rpc-http-port=8545
+      - --rpc-http-api=ETH,NET,WEB3,QBFT,TXPOOL
+      - --metrics-enabled=true
+      - --metrics-host=0.0.0.0
+      - --metrics-port=9545
+      - --host-allowlist=*
+      - --min-gas-price=0
+    ports:
+      - "127.0.0.1:8548:8545"
+    volumes:
+      - ./besu/generated/research:/config:ro
+      - ./besu/generated/research/keys/node4:/node-key:ro
+      - besu_node4_data:/var/lib/besu
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --post-data='{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' --header='Content-Type: application/json' http://127.0.0.1:8545 | grep -q result"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      mvm-qbft-net:
+        ipv4_address: 172.28.0.14
+
+  prometheus:
+    image: prom/prometheus:v3.2.0
+    profiles:
+      - monitoring
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - mvm-qbft-net
+      - mvm-dev-net
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    profiles:
+      - monitoring
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: ${MVM_GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${MVM_GRAFANA_PASSWORD:-CHANGE_ME_RESEARCH_ONLY}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - mvm-qbft-net
+      - mvm-dev-net
+
+volumes:
+  besu_node1_data:
+  besu_node2_data:
+  besu_node3_data:
+  besu_node4_data:
+  prometheus_data:
+  grafana_data:
+
+networks:
+  mvm-qbft-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24

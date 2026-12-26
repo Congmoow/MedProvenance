@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <PropertyGroup>
+    <RootNamespace>MedProvenance.CacheDaemon</RootNamespace>
+    <AssemblyName>MedProvenance.CacheDaemon</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MedProvenance.Protocol\MedProvenance.Protocol.csproj" />
+    <ProjectReference Include="..\MedProvenance.HashInterop\MedProvenance.HashInterop.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+</Project>

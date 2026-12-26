@@ -1,0 +1,226 @@
+# Streamlined MVP Development Stack (Greenfield Stage 1)
+# - Includes: PostgreSQL 16.6, MinIO + bucket/versioning init, Orthanc (internal),
+#   Temporal + Temporal UI, single-node Besu dev, guarded OIDC mock.
+# - .NET 10 services (MedProvenance.Api / Worker / Signer) attach to `mvm-dev-net`
+#   and internal-only `mvm-signer-internal` (Signer SQLite WAL schema:
+#   docs/contracts/signer-sqlite-schema.sql).
+# - Intentionally excludes Redis (deferred; not required in MVP) and Prometheus/Grafana
+#   (moved to optional `monitoring` profile in docker-compose.research.yml).
+# - Before starting `besu-dev`, generate real dev validator keys & genesis per
+#   infra/docker/besu/README.md (no fabricated keys/addresses are committed to Git).
+
+name: mvm-dev
+
+services:
+  postgres:
+    image: postgres:16.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${MVM_POSTGRES_DB:-mvm}
+      POSTGRES_USER: ${MVM_POSTGRES_OWNER_USER:-mvm_owner}
+      POSTGRES_PASSWORD: ${MVM_POSTGRES_OWNER_PASSWORD:-CHANGE_ME_DEV_OWNER}
+      MVM_POSTGRES_APP_USER: ${MVM_POSTGRES_APP_USER:-mvm_app}
+      MVM_POSTGRES_APP_PASSWORD: ${MVM_POSTGRES_APP_PASSWORD:-CHANGE_ME_DEV_RUNTIME}
+      MVM_TEMPORAL_POSTGRES_USER: ${MVM_TEMPORAL_POSTGRES_USER:-mvm_temporal}
+      MVM_TEMPORAL_POSTGRES_PASSWORD: ${MVM_TEMPORAL_POSTGRES_PASSWORD:-CHANGE_ME_DEV_TEMPORAL}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${MVM_POSTGRES_OWNER_USER:-mvm_owner} -d ${MVM_POSTGRES_DB:-mvm}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - mvm-dev-net
+
+  minio:
+    image: minio/minio:RELEASE.2025-02-28T09-55-16Z
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      # Root credentials are strictly isolated to MinIO server admin & minio-init;
+      # application services use the restricted IAM service account provisioned below (D-087).
+      MINIO_ROOT_USER: ${MVM_MINIO_ROOT_USER:-mvm_minio_root}
+      MINIO_ROOT_PASSWORD: ${MVM_MINIO_ROOT_PASSWORD:-CHANGE_ME_DEV_MINIO_ROOT}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - mvm-dev-net
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-02-21T16-00-46Z
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MVM_MINIO_ROOT_USER:-mvm_minio_root}
+      MINIO_ROOT_PASSWORD: ${MVM_MINIO_ROOT_PASSWORD:-CHANGE_ME_DEV_MINIO_ROOT}
+      MVM_S3_ACCESS_KEY: ${MVM_S3_ACCESS_KEY:-mvm_s3_app}
+      MVM_S3_SECRET_KEY: ${MVM_S3_SECRET_KEY:-CHANGE_ME_DEV_S3_APP_SECRET}
+      MVM_S3_BUCKET: ${MVM_S3_BUCKET:-mvm-datasets}
+      MVM_S3_STAGING_BUCKET: ${MVM_S3_STAGING_BUCKET:-mvm-staging}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "local/$$MVM_S3_BUCKET"
+        mc mb --ignore-existing "local/$$MVM_S3_STAGING_BUCKET"
+        # Mandatory per docs/contracts/contract-profile.json:
+        # storage_versioning=true, object_lock_mode=DISABLED
+        mc version enable "local/$$MVM_S3_BUCKET"
+        mc version info "local/$$MVM_S3_BUCKET"
+        # Least-privilege application IAM policy (D-087):
+        # - No DeleteObject / DeleteObjectVersion on immutable datasets bucket
+        # - Staging bucket allows staging upload/read/cleanup only
+        # - Zero admin:* or bucket-management permissions
+        printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetBucketLocation","s3:ListBucket"],"Resource":["arn:aws:s3:::%s","arn:aws:s3:::%s"]},{"Effect":"Allow","Action":["s3:GetObject","s3:GetObjectVersion","s3:PutObject"],"Resource":["arn:aws:s3:::%s/*"]},{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::%s/*"]}]}' \
+          "$$MVM_S3_BUCKET" "$$MVM_S3_STAGING_BUCKET" "$$MVM_S3_BUCKET" "$$MVM_S3_STAGING_BUCKET" > /tmp/mvm-app-policy.json
+        mc admin policy create local mvm-app-policy /tmp/mvm-app-policy.json || true
+        mc admin user add local "$$MVM_S3_ACCESS_KEY" "$$MVM_S3_SECRET_KEY" || true
+        mc admin policy attach local mvm-app-policy --user "$$MVM_S3_ACCESS_KEY" || true
+    networks:
+      - mvm-dev-net
+
+  orthanc:
+    image: orthancteam/orthanc:24.12.2
+    restart: unless-stopped
+    environment:
+      ORTHANC__NAME: "MVM-Internal-Projection"
+      ORTHANC__DICOM_WEB__ENABLE: "true"
+      ORTHANC__AUTHENTICATION_ENABLED: "true"
+      ORTHANC__REGISTERED_USERS: '{"${MVM_ORTHANC_USERNAME:-mvm_orthanc}":"${MVM_ORTHANC_PASSWORD:-CHANGE_ME_DEV_ORTHANC}"}'
+      ORTHANC__OVERWRITE_INSTANCES: "false"
+    ports:
+      # Loopback-only internal projection; browser MUST access DICOM via authenticated API proxy.
+      - "127.0.0.1:8042:8042"
+    volumes:
+      - orthanc_data:/var/lib/orthanc/db
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --header='Authorization: Basic '\"$$(printf '%s:%s' \"${MVM_ORTHANC_USERNAME:-mvm_orthanc}\" \"${MVM_ORTHANC_PASSWORD:-CHANGE_ME_DEV_ORTHANC}\" | base64)\" http://127.0.0.1:8042/system >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - mvm-dev-net
+
+  temporal:
+    image: temporalio/auto-setup:1.25.2
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Isolated non-superuser Temporal role & dedicated databases (D-087);
+      # zero access to business database `mvm` or `mvm_owner` credentials.
+      DB: postgres12
+      DB_PORT: "5432"
+      DBNAME: temporal
+      VISIBILITY_DBNAME: temporal_visibility
+      POSTGRES_USER: ${MVM_TEMPORAL_POSTGRES_USER:-mvm_temporal}
+      POSTGRES_PWD: ${MVM_TEMPORAL_POSTGRES_PASSWORD:-CHANGE_ME_DEV_TEMPORAL}
+      POSTGRES_SEEDS: postgres
+      DYNAMIC_CONFIG_FILE_PATH: ""
+    ports:
+      - "127.0.0.1:7233:7233"
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "127.0.0.1:7233"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    networks:
+      - mvm-dev-net
+
+  temporal-ui:
+    image: temporalio/ui:2.32.0
+    restart: unless-stopped
+    depends_on:
+      temporal:
+        condition: service_healthy
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_CORS_ORIGINS: http://127.0.0.1:3000,http://localhost:3000
+    ports:
+      - "127.0.0.1:8233:8080"
+    networks:
+      - mvm-dev-net
+
+  besu-dev:
+    image: hyperledger/besu:24.12.2
+    restart: unless-stopped
+    # Prerequisite: generate ./besu/generated/dev/genesis.json & node key per infra/docker/besu/README.md
+    command:
+      - --genesis-file=/config/genesis.json
+      - --node-private-key-file=/config/key
+      - --data-path=/var/lib/besu
+      - --rpc-http-enabled=true
+      - --rpc-http-host=0.0.0.0
+      - --rpc-http-port=8545
+      - --rpc-http-api=ETH,NET,WEB3,QBFT,TXPOOL
+      - --host-allowlist=*
+      - --min-gas-price=0
+    ports:
+      - "127.0.0.1:8545:8545"
+    volumes:
+      - ./besu/generated/dev:/config:ro
+      - besu_dev_data:/var/lib/besu
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --post-data='{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' --header='Content-Type: application/json' http://127.0.0.1:8545 | grep -q result"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - mvm-dev-net
+
+  oidc-mock:
+    image: python:3.12-slim-bookworm
+    restart: unless-stopped
+    working_dir: /app
+    environment:
+      # Hard guard: service refuses to start unless MVM_ENV is dev or test.
+      MVM_ENV: ${MVM_ENV:-dev}
+      MVM_OIDC_MOCK_HOST: 0.0.0.0
+      MVM_OIDC_MOCK_PORT: "8090"
+      MVM_OIDC_ISSUER: ${MVM_OIDC_ISSUER:-http://127.0.0.1:8090}
+      MVM_OIDC_AUDIENCE: ${MVM_OIDC_AUDIENCE:-mvm-platform}
+      MVM_OIDC_CLIENT_ID: ${MVM_OIDC_CLIENT_ID:-mvm-web-dev}
+      PYTHONPATH: /app/src
+    command: ["python", "-m", "mvm_oidc_mock"]
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - ../oidc-mock:/app:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - mvm-dev-net
+
+volumes:
+  postgres_data:
+  minio_data:
+  orthanc_data:
+  besu_dev_data:
+  signer_wal_data:
+
+networks:
+  mvm-dev-net:
+    driver: bridge
+  mvm-signer-internal:
+    driver: bridge
+    internal: true

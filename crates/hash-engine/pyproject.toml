@@ -1,0 +1,17 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "mvm-hash-engine"
+version = "0.1.0"
+description = "Rust + PyO3 + Rayon SHA-256/BLAKE3 file hashing, restricted RFC 8785 JCS, and Merkle v1 engine"
+requires-python = ">=3.10"
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+]
+
+[tool.maturin]
+module-name = "mvm_hash_engine"
+features = ["extension-module"]

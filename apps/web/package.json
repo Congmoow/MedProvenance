@@ -1,0 +1,31 @@
+{
+  "name": "@mvm/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Next.js Web Console for the Blockchain-Anchored Medical Imaging Dataset Management and Version Traceability Platform (no client-side wallet/viem dependency; all chain anchoring goes through institutional backend API + signer).",
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 3000",
+    "build": "next build",
+    "start": "next start -H 127.0.0.1 -p 3000",
+    "typecheck": "tsc --noEmit",
+    "lint": "next lint",
+    "openapi:types": "openapi-typescript ../../docs/contracts/openapi.yaml -o src/lib/api-schema.d.ts",
+    "mock:api": "npx --yes @stoplight/prism-cli mock -h 127.0.0.1 -p 4010 ../../docs/contracts/openapi.yaml"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.66.0",
+    "next": "^15.1.7",
+    "openapi-fetch": "^0.13.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "eslint": "^9.20.0",
+    "eslint-config-next": "^15.1.7",
+    "openapi-typescript": "^7.6.1",
+    "typescript": "^5.7.3"
+  }
+}

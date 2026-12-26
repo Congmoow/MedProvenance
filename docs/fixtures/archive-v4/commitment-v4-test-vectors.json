@@ -1,0 +1,129 @@
+{
+  "note": "ReleaseCommitment 11-field shape unchanged; Manifest v4 encoded as 0x0400 (1024), Merkle v2 encoded as 0x0200 (512).",
+  "vectors": [
+    {
+      "id": "root",
+      "commitment_object": {
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "dataset_commit_id": "018f2b1c-0000-7000-8000-000000000401",
+        "parent_commit_id": null,
+        "manifest_digest": "4c8be3a175aca57f7273adf49a606e13cc25a5e1f5b22f4f169372f8f8cfdab6",
+        "merkle_root": "110779fabe1de96e6f716a2c2c7c75d57286129929fde2470290a691c36180a5",
+        "file_count": 4,
+        "hash_algorithm": "SHA-256",
+        "manifest_schema_version": "4.0",
+        "merkle_schema_version": "2.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "publisher": "0x5f3a9c2d1e8b7a6c4d5e6f708192a3b4c5d6e7f8"
+      },
+      "expected_commitment_digest": "888391771ce2e4c53df5d55a8806f17adaeba8ad1a605429eb26382abea89f40",
+      "chain_encoding": {
+        "datasetId": "0x00000000000000000000000000000000018f2b1c000070008000000000000001",
+        "datasetCommitId": "0x00000000000000000000000000000000018f2b1c000070008000000000000401",
+        "parentCommitId": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "manifestDigest": "0x4c8be3a175aca57f7273adf49a606e13cc25a5e1f5b22f4f169372f8f8cfdab6",
+        "merkleRoot": "0x110779fabe1de96e6f716a2c2c7c75d57286129929fde2470290a691c36180a5",
+        "commitmentDigest": "0x888391771ce2e4c53df5d55a8806f17adaeba8ad1a605429eb26382abea89f40",
+        "fileCount": 4,
+        "hashAlgorithmId": "0xa43c6e9e5e4663c93fbf7aac5f84be0879b278e0ceb5bc67aed93230075257aa",
+        "manifestSchemaVersion": 1024,
+        "merkleSchemaVersion": 512,
+        "canonicalizationSchemeId": "0xc096a9253eefaa488186a87da0d65d45bef954bfb5ff31b94af44e975332cbaf",
+        "commitmentPublisher": "0x5f3a9c2d1e8b7a6c4d5e6f708192a3b4c5d6e7f8"
+      }
+    },
+    {
+      "id": "child",
+      "commitment_object": {
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "dataset_commit_id": "018f2b1c-0000-7000-8000-000000000402",
+        "parent_commit_id": "018f2b1c-0000-7000-8000-000000000401",
+        "manifest_digest": "2e584cbaeac0f7ba48bb9799994c4fcc1688038f0f977ae9a0179ac49f8a9c54",
+        "merkle_root": "093419942afd306df0e61daa91f04713de2cdc61e485a80a7bc5577dee0c37e5",
+        "file_count": 4,
+        "hash_algorithm": "SHA-256",
+        "manifest_schema_version": "4.0",
+        "merkle_schema_version": "2.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "publisher": "0x5f3a9c2d1e8b7a6c4d5e6f708192a3b4c5d6e7f8"
+      },
+      "expected_commitment_digest": "042e5f3d899c11c8f699355c477035e5cd2b466a54754c0df4e53daa5edd602b",
+      "chain_encoding": {
+        "datasetId": "0x00000000000000000000000000000000018f2b1c000070008000000000000001",
+        "datasetCommitId": "0x00000000000000000000000000000000018f2b1c000070008000000000000402",
+        "parentCommitId": "0x00000000000000000000000000000000018f2b1c000070008000000000000401",
+        "manifestDigest": "0x2e584cbaeac0f7ba48bb9799994c4fcc1688038f0f977ae9a0179ac49f8a9c54",
+        "merkleRoot": "0x093419942afd306df0e61daa91f04713de2cdc61e485a80a7bc5577dee0c37e5",
+        "commitmentDigest": "0x042e5f3d899c11c8f699355c477035e5cd2b466a54754c0df4e53daa5edd602b",
+        "fileCount": 4,
+        "hashAlgorithmId": "0xa43c6e9e5e4663c93fbf7aac5f84be0879b278e0ceb5bc67aed93230075257aa",
+        "manifestSchemaVersion": 1024,
+        "merkleSchemaVersion": 512,
+        "canonicalizationSchemeId": "0xc096a9253eefaa488186a87da0d65d45bef954bfb5ff31b94af44e975332cbaf",
+        "commitmentPublisher": "0x5f3a9c2d1e8b7a6c4d5e6f708192a3b4c5d6e7f8"
+      }
+    },
+    {
+      "id": "delete_case",
+      "commitment_object": {
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "dataset_commit_id": "018f2b1c-0000-7000-8000-000000000403",
+        "parent_commit_id": "018f2b1c-0000-7000-8000-000000000402",
+        "manifest_digest": "2030a6965177e61e8aae3f49d8b2568a2ba8cce3efae6508c7768b34326566b7",
+        "merkle_root": "a9732260c68ab21fc2a6c8f0a53c08b9ccd1030c57e220777448273ee0d9f586",
+        "file_count": 3,
+        "hash_algorithm": "SHA-256",
+        "manifest_schema_version": "4.0",
+        "merkle_schema_version": "2.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "publisher": "0x5f3a9c2d1e8b7a6c4d5e6f708192a3b4c5d6e7f8"
+      },
+      "expected_commitment_digest": "6c0dea900156a10ea77825e6ff692a3010c5336d9c30ace468a35acea04946a4",
+      "chain_encoding": {
+        "datasetId": "0x00000000000000000000000000000000018f2b1c000070008000000000000001",
+        "datasetCommitId": "0x00000000000000000000000000000000018f2b1c000070008000000000000403",
+        "parentCommitId": "0x00000000000000000000000000000000018f2b1c000070008000000000000402",
+        "manifestDigest": "0x2030a6965177e61e8aae3f49d8b2568a2ba8cce3efae6508c7768b34326566b7",
+        "merkleRoot": "0xa9732260c68ab21fc2a6c8f0a53c08b9ccd1030c57e220777448273ee0d9f586",
+        "commitmentDigest": "0x6c0dea900156a10ea77825e6ff692a3010c5336d9c30ace468a35acea04946a4",
+        "fileCount": 3,
+        "hashAlgorithmId": "0xa43c6e9e5e4663c93fbf7aac5f84be0879b278e0ceb5bc67aed93230075257aa",
+        "manifestSchemaVersion": 1024,
+        "merkleSchemaVersion": 512,
+        "canonicalizationSchemeId": "0xc096a9253eefaa488186a87da0d65d45bef954bfb5ff31b94af44e975332cbaf",
+        "commitmentPublisher": "0x5f3a9c2d1e8b7a6c4d5e6f708192a3b4c5d6e7f8"
+      }
+    },
+    {
+      "id": "restore",
+      "commitment_object": {
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "dataset_commit_id": "018f2b1c-0000-7000-8000-000000000404",
+        "parent_commit_id": "018f2b1c-0000-7000-8000-000000000402",
+        "manifest_digest": "1927b81ddee83ae28c26002f17483aae9981fc389471d3a85013850f9c39c567",
+        "merkle_root": "110779fabe1de96e6f716a2c2c7c75d57286129929fde2470290a691c36180a5",
+        "file_count": 4,
+        "hash_algorithm": "SHA-256",
+        "manifest_schema_version": "4.0",
+        "merkle_schema_version": "2.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "publisher": "0x5f3a9c2d1e8b7a6c4d5e6f708192a3b4c5d6e7f8"
+      },
+      "expected_commitment_digest": "4701aec56418ca7c2caa7839b695ea594edf17af1d500574560ce677ea6f3afd",
+      "chain_encoding": {
+        "datasetId": "0x00000000000000000000000000000000018f2b1c000070008000000000000001",
+        "datasetCommitId": "0x00000000000000000000000000000000018f2b1c000070008000000000000404",
+        "parentCommitId": "0x00000000000000000000000000000000018f2b1c000070008000000000000402",
+        "manifestDigest": "0x1927b81ddee83ae28c26002f17483aae9981fc389471d3a85013850f9c39c567",
+        "merkleRoot": "0x110779fabe1de96e6f716a2c2c7c75d57286129929fde2470290a691c36180a5",
+        "commitmentDigest": "0x4701aec56418ca7c2caa7839b695ea594edf17af1d500574560ce677ea6f3afd",
+        "fileCount": 4,
+        "hashAlgorithmId": "0xa43c6e9e5e4663c93fbf7aac5f84be0879b278e0ceb5bc67aed93230075257aa",
+        "manifestSchemaVersion": 1024,
+        "merkleSchemaVersion": 512,
+        "canonicalizationSchemeId": "0xc096a9253eefaa488186a87da0d65d45bef954bfb5ff31b94af44e975332cbaf",
+        "commitmentPublisher": "0x5f3a9c2d1e8b7a6c4d5e6f708192a3b4c5d6e7f8"
+      }
+    }
+  ]
+}

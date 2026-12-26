@@ -1,0 +1,49 @@
+[project]
+name = "mvm-platform-workspace"
+version = "0.1.0"
+description = "Blockchain-anchored medical imaging dataset management and version traceability platform (Stage 0 Monorepo workspace)."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3",
+  "ruff>=0.9",
+  "mypy>=1.14",
+  "PyYAML>=6.0.2",
+  "jsonschema>=4.23",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+src = [
+  "packages/protocol/src",
+  "packages/sdk-python/src",
+  "services/imaging-worker/src",
+  "infra/oidc-mock/src",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = [
+  "packages/protocol/tests",
+  "packages/sdk-python/tests",
+  "services/imaging-worker/tests",
+  "infra/oidc-mock/tests",
+]
+pythonpath = [
+  "packages/protocol/src",
+  "packages/sdk-python/src",
+  "services/imaging-worker/src",
+  "infra/oidc-mock/src",
+]
+
+[tool.mypy]
+python_version = "3.10"
+warn_unused_ignores = true
+warn_redundant_casts = true
+disallow_untyped_defs = false

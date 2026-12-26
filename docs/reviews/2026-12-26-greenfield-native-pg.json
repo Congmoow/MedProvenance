@@ -1,0 +1,98 @@
+{
+  "mode": "pure-greenfield-d091",
+  "started_at_utc": "2026-12-26T07:49:32.659255+00:00",
+  "status": "PASS",
+  "package": "@embedded-postgres/windows-x64@16.6.0-beta.15",
+  "source": "https://github.com/leinelissen/embedded-postgres",
+  "server_binary": "postgres (PostgreSQL) 16.6",
+  "psycopg_version": "3.2.9",
+  "source_sha256": {
+    "greenfield-baseline.sql": "e272f0be41213e0eca4ab2276ab15a254315984ed87d91d6927b7a031519c60c",
+    "signer-sqlite-schema.sql": "d9ae2ca767e3ef8ebb112929b13ae5712d535c9a106e272da2267e29a981e605",
+    "../fixtures/archive-v4/manifest-v4-test-vectors.json": "18a51d3e5dbd4462ce72aae70c323c7f969b3c01c9aa85d9a8317f269a374e63",
+    "../fixtures/archive-v4/merkle-v2-test-vectors.json": "0a80b88677e04bdc9f05e15abe9c17ae9fb7b6c897417cca8e44c77cca6749c0",
+    "../fixtures/archive-v4/commitment-v4-test-vectors.json": "24f9e83851fcc39dda651dbefb46e36fe9adcb872427437b266cddc11d40d026",
+    "../fixtures/archive-v3/manifest-v3-test-vectors.json": "8ed31dccfa0171a9a45ed1eb5a779fb60f473917ab7b39eaf8024e6758a35deb",
+    "../reference/manifest_v4.py": "c9a600e23d4dd3489a8ff448e7f9d8be545afbd0a79ea0b03ddf79e156a7e391",
+    "../reference/version_control.py": "eced86141df555734474567312244cf771311c40a3417d7a40d5b87a724c8d1b"
+  },
+  "cluster_directory": "C:\\Users\\Administrator\\AppData\\Local\\Temp\\mvm-pg16-gf-9eoqlh_q",
+  "listen_address": "127.0.0.1",
+  "port": 64174,
+  "auth": "trust; isolated loopback contract-test cluster only",
+  "service_registered": false,
+  "server_version": "PostgreSQL 16.6, compiled by Visual C++ build 1942, 64-bit",
+  "greenfield_baseline": {
+    "status": "PASS",
+    "table_count": 42,
+    "not_valid_constraints": 0,
+    "statement_triggers": 3,
+    "mvm_runtime_least_privilege": "PASS",
+    "rejection_checks_count": 23,
+    "rejections": {
+      "dup_oidc_identity": "23505",
+      "dup_image_instance_file": "23505",
+      "legacy_request_digest_v1": "23514",
+      "invalid_actor_kind": "23514",
+      "late_copy_commit_items": "55000",
+      "late_copy_manifest_entries": "55000",
+      "quarantined_commit_item_blocked": "23514",
+      "purge_referenced_file_blocked": "55000",
+      "purge_terminal_immutable": "55000",
+      "manifest_mixed_v4_m1": "23514",
+      "derived_index_digest_frozen": "55000",
+      "branch_name_not_null": "23502",
+      "branch_request_terminal_frozen": "55000",
+      "idempotency_frozen": "55000",
+      "idempotency_delete_denied": "42501",
+      "export_terminal_frozen": "55000",
+      "evidence_build_one_active": "23505",
+      "evidence_terminal_frozen": "55000",
+      "anchor_mixed_v4_m1": "23514",
+      "submitted_at_frozen": "55000",
+      "receipt_missing_block_hash": "23514",
+      "non_atomic_reconcile_failed": "23514",
+      "reconcile_failed_terminal": "55000"
+    },
+    "dual_session_g4": {
+      "status": "PASS",
+      "cases": [
+        {
+          "first": "item",
+          "lock_wait_observed": true,
+          "second": "OK",
+          "items": 1
+        },
+        {
+          "first": "finalize",
+          "lock_wait_observed": true,
+          "second": "55000",
+          "items": 0
+        }
+      ]
+    },
+    "dual_session_ref_lock": {
+      "status": "PASS",
+      "lock_wait_observed": true,
+      "second": "ACQUIRED_AFTER_RELEASE"
+    }
+  },
+  "signer_sqlite_schema": {
+    "status": "PASS",
+    "journal_mode": "wal",
+    "tables": [
+      "anchor_fence",
+      "attempt",
+      "wallet"
+    ],
+    "rejections": {
+      "zero_address_wallet": "IntegrityError",
+      "duplicate_anchor_attempt_number": "IntegrityError",
+      "duplicate_wallet_nonce": "IntegrityError",
+      "invalid_attempt_state": "IntegrityError"
+    }
+  },
+  "server_stopped": true,
+  "stop_exit_code": 0,
+  "finished_at_utc": "2026-12-26T07:49:40.638578+00:00"
+}

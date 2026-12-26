@@ -1,0 +1,5731 @@
+openapi: 3.1.0
+info:
+  title: 医学影像可信版本平台 API 契约
+  version: 1.0.0
+  description: 实现前契约，不代表服务已上线。冻结协议唯一来源为03；本文不改协议字节。游标为服务端认证的不透明令牌，绑定用户/过滤/固定Commit与摘要/排序和末项；无效、错用或过期返回422 VALIDATION_ERROR。集合默认(created_at
+    DESC,id DESC)，快照、changeset及diff按object_id ASC，变更列表读取固定快照。limit默认50，最大200。所有写请求（POST/PATCH/DELETE）必须携带Idempotency-Key，并通过通用idempotency_records表或专用请求表（commit_requests/branch_requests/release_requests/export_jobs）在同一数据库事务中原子持久化；范围为认证用户+方法+规范路径（专用请求表另按03数据集+用户范围），同键异载荷返回409
+    IDEMPOTENCY_KEY_REUSED，先查幂等再校验已变化的版本。响应分页不提供不稳定total。所有响应禁止携带患者标识或存储凭据。
+servers:
+- url: /api/v1
+security:
+- BearerAuth: []
+paths:
+  /datasets:
+    post:
+      operationId: createDataset
+      summary: createDataset
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dataset'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DatasetCreate'
+    get:
+      operationId: listDatasets
+      summary: listDatasets
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatasetPage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}:
+    get:
+      operationId: getDataset
+      summary: getDataset
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: &id001
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          not: &id010
+            const: 00000000-0000-0000-0000-000000000000
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dataset'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+    patch:
+      operationId: updateDataset
+      summary: updateDataset
+      description: 仅数据集 OWNER 可编辑名称/描述或归档为 ARCHIVED；须携带 Idempotency-Key。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dataset'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DatasetUpdate'
+  /datasets/{dataset_id}/objects:
+    post:
+      operationId: uploadObject
+      summary: uploadObject
+      description: 服务端生成UUIDv7。完整读回、摘要和脱敏校验后原子绑定 dataset_file_objects 并返回READY；上传不会自动加入Workspace。metadata_snapshot表单字段编码为application/json。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObjectUpload'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ObjectUploadRequest'
+            encoding:
+              metadata_snapshot:
+                contentType: application/json
+  /datasets/{dataset_id}/objects:batch-register:
+    post:
+      operationId: batchRegisterObjects
+      summary: batchRegisterObjects
+      description: 基于 preflight 命中的本数据集已授权 READY file_object_id 批量免传字节注册新逻辑对象（上限 1000 项，服务端生成 UUIDv7 并复核语义与归属；未绑定返回
+        422 FILE_NOT_IN_DATASET，已隔离返回 409 FILE_QUARANTINED）。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObjectBatchRegisterResponse'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ObjectBatchRegisterRequest'
+  /datasets/{dataset_id}/files:
+    post:
+      operationId: uploadFile
+      summary: uploadFile
+      description: 仅上传物理文件字节并执行格式检测、DICOM/NIfTI 语义提取与脱敏校验，通过后原子绑定 dataset_file_objects 并返回 READY，用于修订既有 object_id
+        而不创建孤立 data_objects。semantic_metadata 表单字段编码为 application/json。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileUpload'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FileUploadRequest'
+            encoding:
+              semantic_metadata:
+                contentType: application/json
+  /datasets/{dataset_id}/files/preflight:
+    post:
+      operationId: preflightDatasetFiles
+      summary: preflightDatasetFiles
+      description: 数据集作用域秒传预检（只读核对，不产生写副作用；须具备该数据集上传权限并携带 Idempotency-Key）。仅查询当前数据集 dataset_file_objects 与本数据集历史
+        Commit 成员中的 READY 文件，严禁探测全局 file_objects 或泄露他方数据集文件存在性。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FilePreflightResponse'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FilePreflightRequest'
+  /datasets/{dataset_id}/workspaces:
+    post:
+      operationId: createWorkspace
+      summary: createWorkspace
+      description: target_ref_id固定工作区所属分支；未提供时使用main。省略base_commit_id时在同一事务绑定当前头。显式null要求空头，UUID要求精确匹配，冲突返回409 REF_MOVED。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceCreate'
+    get:
+      operationId: listWorkspaces
+      summary: listWorkspaces
+      description: 当前用户在数据集内有权编辑的工作区。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspacePage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /workspaces/{workspace_id}:
+    get:
+      operationId: getWorkspace
+      summary: getWorkspace
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /workspaces/{workspace_id}/changes:
+    get:
+      operationId: listWorkspaceChanges
+      summary: listWorkspaceChanges
+      description: 分页读取工作区当前未提交变更清单。
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceChangePage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+    post:
+      operationId: recordChange
+      summary: recordChange
+      description: 记录单个工作区对象净变化；after_state.sha256 必须为 READY 且已通过 dataset_file_objects 绑定至当前数据集或存在于当前数据集历史 Commit
+        成员中，未绑定返回 422 FILE_NOT_IN_DATASET，已隔离返回 409 FILE_QUARANTINED（无权访问返回 403 FORBIDDEN）。
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkspaceChange'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeRequest'
+  /workspaces/{workspace_id}/changes:batch:
+    post:
+      operationId: recordChangesBatch
+      summary: recordChangesBatch
+      description: 批量记录工作区对象净变化（单批 1–1000 项，单事务校验并推进一次 workspace_lock_version，供 100K 规模批量导入使用；任一项未绑定/隔离或存在重复 object_id
+        整体回滚）。
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchChangeResponse'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchChangeRequest'
+  /workspaces/{workspace_id}/staging:
+    get:
+      operationId: getStagingIndex
+      summary: getStagingIndex
+      description: 读取工作区当前暂存索引及其 staging_digest。
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StagingIndex'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+    post:
+      operationId: stageChanges
+      summary: stageChanges
+      description: 将指定 object_ids（最多 1000 项）或全部变更（stage_all=true）固定加入 Staging Index。
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StagingIndex'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageRequest'
+  /workspaces/{workspace_id}/staging:unstage-batch:
+    post:
+      operationId: unstageChangesBatch
+      summary: unstageChangesBatch
+      description: 批量取消指定 object_ids（最多 1000 项）或全部已暂存项（unstage_all=true），保留工作区未提交编辑。
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StagingIndex'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UnstageBatchRequest'
+  /workspaces/{workspace_id}/staging/preview:
+    get:
+      operationId: previewStaging
+      summary: previewStaging
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StagingPreview'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /workspaces/{workspace_id}/commit:
+    post:
+      operationId: createCommit
+      summary: createCommit
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitRequest'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommitCreate'
+  /commit-requests/{request_id}:
+    get:
+      operationId: getCommitRequest
+      summary: getCommitRequest
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: request_id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitRequest'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /workspaces/{workspace_id}/refresh:
+    post:
+      operationId: refreshWorkspace
+      summary: refreshWorkspace
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshRequest'
+  /workspaces/{workspace_id}/close:
+    post:
+      operationId: closeWorkspace
+      summary: closeWorkspace
+      description: 关闭不再使用的 OPEN 工作区；须匹配 expected_workspace_lock_version，COMMITTING 时返回 409 WORKSPACE_BUSY，已 CLOSED
+        使用新幂等键返回 409 INVALID_STATE_TRANSITION。
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkspaceCloseRequest'
+  /workspaces/{workspace_id}/staging/{object_id}:
+    delete:
+      operationId: unstageObject
+      summary: unstageObject
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: workspace_id
+        in: path
+        required: true
+        schema: *id001
+      - name: object_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - name: expected_workspace_lock_version
+        in: query
+        required: true
+        schema: &id004
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StagingIndex'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/commits/{commit_id}/objects:
+    get:
+      operationId: listCommitObjects
+      summary: listCommitObjects
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObjectPage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/commits/{commit_id}/exports:
+    post:
+      operationId: createExport
+      summary: createExport
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportCreate'
+  /exports/{export_id}:
+    get:
+      operationId: getExport
+      summary: getExport
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: export_id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExportJob'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/commits/{commit_id}:
+    get:
+      operationId: getCommit
+      summary: getCommit
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatasetCommitDetail'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/commits/{commit_id}/changeset:
+    get:
+      operationId: getCommitChangeset
+      summary: getCommitChangeset
+      description: 按 object_id 升序分页返回该 Commit 的冻结 Changeset 元数据与变更项。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangesetDetail'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/commits/{commit_id}/diff:
+    get:
+      operationId: diffCommit
+      summary: diffCommit
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: against
+        in: query
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitDiff'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/commits/{commit_id}/restore:
+    post:
+      operationId: restoreCommit
+      summary: restoreCommit
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Workspace'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestoreRequest'
+  /datasets/{dataset_id}/refs:
+    get:
+      operationId: listRefs
+      summary: listRefs
+      description: 返回稳定Ref身份、分支基点、头部和归档状态；列表结果不能替代固定Commit作为实验输入。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatasetRefPage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/branches:
+    post:
+      operationId: createBranch
+      summary: createBranch
+      description: 固定source_ref_id与base_commit_id创建用途分支；首次创建返回201，幂等重放返回同一Ref。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatasetRef'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchCreate'
+    get:
+      operationId: listBranches
+      summary: listBranches
+      description: 按名称和状态分页返回用途分支。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: name
+        in: query
+        required: false
+        schema: &id002
+          type: string
+      - name: purpose
+        in: query
+        required: false
+        schema: *id002
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - ARCHIVED
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatasetRefPage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/branches/{ref_id}/archive:
+    post:
+      operationId: archiveBranch
+      summary: archiveBranch
+      description: 仅WORK分支可归档；要求expected_ref_lock_version匹配。归档不删除历史、发布或实验依赖。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: ref_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatasetRef'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BranchArchive'
+  /datasets/{dataset_id}/commits/{commit_id}/verify:
+    post:
+      operationId: verifyCommit
+      summary: verifyCommit
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationJob'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyRequest'
+  /datasets/{dataset_id}/commits/{commit_id}/verifications:
+    get:
+      operationId: listCommitVerifications
+      summary: listCommitVerifications
+      description: 分页返回该 Commit 的完整性验证记录列表（按 started_at DESC, id DESC）。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationPage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /verification/{verification_id}:
+    get:
+      operationId: getVerification
+      summary: getVerification
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: verification_id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerificationRecord'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/commits/{commit_id}/evidence:
+    get:
+      operationId: resolveEvidence
+      summary: resolveEvidence
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - name: expected_manifest_digest
+        in: query
+        required: true
+        schema: &id003
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceBundle'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '202':
+          description: 异步构建中；轮询 poll_url，完成后以原幂等键重试登记
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceBuildJob'
+  /datasets/{dataset_id}/commits/{commit_id}/evidence/{evidence_bundle_digest}:
+    get:
+      operationId: getEvidence
+      summary: getEvidence
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - name: evidence_bundle_digest
+        in: path
+        required: true
+        schema: *id003
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceBundle'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /evidence-jobs/{job_id}:
+    get:
+      operationId: getEvidenceJob
+      summary: getEvidenceJob
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: job_id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceBuildJob'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/commits/{commit_id}/release:
+    post:
+      operationId: releaseCommit
+      summary: releaseCommit
+      description: 发起链上 Release。受理前及 Release 工作流核验阶段均须确认目标 Commit 全部引用物理文件 content_status=READY（未被异步深度质检或人工隔离为 QUARANTINED，否则返回
+        409 FILE_QUARANTINED 或锚定前 FAILED）。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseRequest'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReleaseCreate'
+    get:
+      operationId: getRelease
+      summary: getRelease
+      description: 返回当前非FAILED记录；没有时返回最近FAILED历史；没有任何记录为404。ABANDONED 与 RECONCILE_FAILED 均占用非FAILED唯一槽。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseRecord'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /release-requests/{release_request_id}:
+    get:
+      operationId: getReleaseRequest
+      summary: getReleaseRequest
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: release_request_id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseRequest'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /release-requests/{release_request_id}/abandon:
+    post:
+      operationId: abandonRelease
+      summary: abandonRelease
+      description: 仅授权运维/审核者；提交放弃原因与预期状态后，服务端关闭签名器栅栏并汇总本地/数据库/链上全部尝试独立核验，自行组装落盘不可变放弃证据对象。证明全部已签名/广播交易不可能再落链且无已确认锚定，才原子置Request/Record/Anchor为ABANDONED。仅RPC超时不能放弃。
+      parameters:
+      - name: release_request_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseRequest'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AbandonRelease'
+  /chain/transactions/{tx_hash}:
+    get:
+      operationId: getChainTransaction
+      summary: getChainTransaction
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: tx_hash
+        in: path
+        required: true
+        schema: &id015
+          type: string
+          pattern: ^0x[0-9a-f]{64}$
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChainTransaction'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /experiments:
+    get:
+      operationId: listExperiments
+      summary: listExperiments
+      description: 分页返回当前认证用户有权访问的实验列表。
+      parameters:
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperimentPage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+    post:
+      operationId: createExperiment
+      summary: createExperiment
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Experiment'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExperimentCreate'
+  /experiments/{experiment_id}/inputs:
+    post:
+      operationId: registerExperimentInput
+      summary: registerExperimentInput
+      description: 服务端构建包并执行本次完整重放验证，产生evidence_verification_id；客户端不能指定旧PASS跳过核验。202时不写输入占位且不固化202幂等结果。包就绪后以原键同载荷重试，最终原子登记；显式空object_ids代表空子集。
+      parameters:
+      - name: experiment_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperimentInput'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+        '202':
+          description: 异步构建中；轮询 poll_url，完成后以原幂等键重试登记
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceBuildJob'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExperimentInputCreate'
+  /experiments/{experiment_id}/runs:
+    post:
+      operationId: createExperimentRun
+      summary: createExperimentRun
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: experiment_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperimentRun'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExperimentRunCreate'
+  /experiments/{experiment_id}:
+    get:
+      operationId: getExperiment
+      summary: getExperiment
+      description: 身份与权限在每次请求重新验证。
+      parameters:
+      - name: experiment_id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperimentDetail'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /auth/configuration:
+    get:
+      operationId: getAuthConfiguration
+      summary: getAuthConfiguration
+      description: 返回部署固定的机构身份提供方和公共客户端配置。Web 使用授权码及 PKCE 登录，API 校验签发方、受众、有效期和本地用户状态。
+      parameters: []
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthConfiguration'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      security: []
+  /datasets/{dataset_id}/commits/{commit_id}/objects/{object_id}/viewer:
+    get:
+      operationId: resolveViewer
+      summary: resolveViewer
+      description: 固定快照内定位成员后返回带权限检查的浏览代理 URL，详见影像接入契约。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - name: object_id
+        in: path
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ViewerSource'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /users/me:
+    get:
+      operationId: getCurrentUser
+      summary: getCurrentUser
+      description: 身份与权限在每次请求重新验证。
+      parameters: []
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/members:
+    get:
+      operationId: listMembers
+      summary: listMembers
+      description: 数据集 OWNER 查看权限清单。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemberPage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+    post:
+      operationId: grantMember
+      summary: grantMember
+      description: 仅 OWNER 可新增或调整普通成员，事务记录授权审计，禁止覆盖 OWNER。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatasetMember'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MemberGrant'
+  /datasets/{dataset_id}/members/{user_id}:
+    delete:
+      operationId: revokeMember
+      summary: revokeMember
+      description: 仅 OWNER 可撤销普通成员，返回撤销前记录并审计。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: user_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatasetMember'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/subjects:
+    post:
+      operationId: createSubject
+      summary: createSubject
+      description: 授权导入者登记病例。服务端生成去标识病例码并原子写入 subjects 与 dataset_subjects 归属。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Subject'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubjectCreate'
+    get:
+      operationId: listSubjects
+      summary: listSubjects
+      description: 仅列出该数据集获准使用的去标识病例。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubjectPage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/commits:
+    get:
+      operationId: listHistory
+      summary: listHistory
+      description: 首屏固定目标头。沿单父路径向根分页，后续游标绑定该头和 ref_id。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: ref_id
+        in: query
+        required: true
+        schema: *id001
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommitPage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/audit-events:
+    get:
+      operationId: listAudit
+      summary: listAudit
+      description: 仅有该数据集审计权限者，隐藏载荷和患者信息。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/commits/{commit_id}/indexes:
+    get:
+      operationId: listIndexes
+      summary: listIndexes
+      description: 只列该 Commit 来源摘要匹配的 READY 索引（含 OBJECT_HISTORY/CASE_HISTORY/DIFF/STATS/MERKLE_TREE）；取载荷再次鉴权。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: index_type
+        in: query
+        required: false
+        schema: &id026
+          type: string
+          enum:
+          - OBJECT_HISTORY
+          - CASE_HISTORY
+          - STATS
+          - DIFF
+          - MERKLE_TREE
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IndexPage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/commits/{commit_id}/views:resolve:
+    post:
+      operationId: resolveClinicalView
+      summary: resolveClinicalView
+      description: 解析固定 Commit 的临床语义稀疏视图（按病例/模态/角色/划分过滤并默认剔除 QUARANTINED），返回冻结 Subset Manifest v1 摘要与分页成员清单（可选授权短链），供
+        Proof-Carrying DataLoader / 虚拟挂载与三层零信任缓存使用。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClinicalViewManifest'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClinicalViewRequest'
+  /datasets/{dataset_id}/commits/{commit_id}/proofs/merkle:
+    get:
+      operationId: getMerkleInclusionProof
+      summary: getMerkleInclusionProof
+      description: 导出单对象或病例级包含证明（现行 Merkle v2 为下层 case_siblings + 上层 0x03 dataset_siblings 两级证明，100K 单叶约 544 B；向下兼容
+        Merkle v1），供审稿人/离线核验器在不下载全库的前提下对照链上 merkleRoot 核验。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: expected_manifest_digest
+        in: query
+        required: true
+        schema: *id003
+      - name: object_id
+        in: query
+        required: false
+        schema: *id001
+      - name: case_id
+        in: query
+        required: false
+        schema: *id002
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MerkleProofBundle'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/commits/{commit_id}/shards:
+    get:
+      operationId: listCommitCaseShards
+      summary: listCommitCaseShards
+      description: 分页读取 Manifest v4 固定 Commit 的病例分片承诺列表（100K ProstateX 111 病例顶层仅约 25 KB）及可选 CaseShard v1 短期授权下载链接，支持病例级稀疏挂载、结构共享增量同步与离线单病例核验。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: commit_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      - name: expected_manifest_digest
+        in: query
+        required: true
+        schema: *id003
+      - name: case_id
+        in: query
+        required: false
+        schema: *id002
+      - name: include_download_urls
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseShardPage'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/splits:validate:
+    post:
+      operationId: validateDatasetSplit
+      summary: validateDatasetSplit
+      description: 在固定 Commit 上执行训练/验证/测试防泄露门禁，核验跨划分零病例重叠及零物理影像 SHA-256 重合；违规返回冲突明细或 409 SUBJECT_SPLIT_LEAKAGE，通过时返回各划分冻结
+        Subset Manifest v1 摘要。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SplitGuardReport'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SplitGuardRequest'
+  /datasets/{dataset_id}/subjects/{subject_id}/blast-radius:
+    get:
+      operationId: getSubjectBlastRadius
+      summary: getSubjectBlastRadius
+      description: 沿 CASE_HISTORY 派生索引与实验血缘图反向追踪指定去标识病例在数据集内的污染/撤回爆炸半径（受影响 Commit、Ref 头部、链上 Release 与 ExperimentRun）。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: subject_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/Limit'
+      - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubjectBlastRadius'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+  /datasets/{dataset_id}/subjects/{subject_id}/redaction-workspace:
+    post:
+      operationId: createRedactionWorkspace
+      summary: createRedactionWorkspace
+      description: 为伦理撤回或脏病例一键创建合规清理工作区：锁定目标 Ref 当前头，预填该病例全部对象的 DELETED 变更（source_layer=curation）并记录 SUBJECT_REDACTION_INITIATED
+        审计，提交后生成干净新 Commit 供重训/Machine Unlearning。
+      parameters:
+      - name: dataset_id
+        in: path
+        required: true
+        schema: *id001
+      - name: subject_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RedactionWorkspaceResponse'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RedactionWorkspaceRequest'
+  /experiments/{experiment_id}/runs/{run_id}/result:
+    post:
+      operationId: recordRunResult
+      summary: recordRunResult
+      description: 实验所有者提交运行结果。锁定 run，核对所属实验、时间顺序与合法状态，终态冻结，同键可重放。
+      parameters:
+      - name: experiment_id
+        in: path
+        required: true
+        schema: *id001
+      - name: run_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperimentRun'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RunResult'
+  /experiments/{experiment_id}/runs/{run_id}/artifacts:
+    post:
+      operationId: registerArtifact
+      summary: registerArtifact
+      description: 验证实验所有权及文件访问权、READY 和摘要。按 run 与 file_object 去重，同文件异类型返回409。
+      parameters:
+      - name: experiment_id
+        in: path
+        required: true
+        schema: *id001
+      - name: run_id
+        in: path
+        required: true
+        schema: *id001
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: 成功；资源身份固定，状态含义见契约
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperimentArtifact'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactRegistration'
+components:
+  schemas:
+    JsonValue:
+      anyOf:
+      - type: 'null'
+      - type: boolean
+      - type: integer
+        minimum: -9007199254740991
+        maximum: 9007199254740991
+      - *id002
+      - type: array
+        items:
+          $ref: '#/components/schemas/JsonValue'
+      - type: object
+        additionalProperties:
+          $ref: '#/components/schemas/JsonValue'
+    AnnotationTarget:
+      type: object
+      additionalProperties: false
+      properties:
+        object_id: *id001
+        file_sha256: *id003
+        semantic_metadata_digest:
+          anyOf:
+          - *id003
+          - type: 'null'
+      required:
+      - object_id
+      - file_sha256
+      - semantic_metadata_digest
+    MetadataSnapshot:
+      type: object
+      properties:
+        semantic:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/JsonValue'
+        annotation_targets:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AnnotationTarget'
+      additionalProperties:
+        $ref: '#/components/schemas/JsonValue'
+      description: 完整冻结元数据；DICOM/NIfTI semantic 字段白名单、数字规范字符串、标注约束按03§6和§12.2校验。不可从当前业务表补齐。JSON数字仅安全整数；小数为规范十进制字符串。
+    ObjectState:
+      type: object
+      additionalProperties: false
+      properties:
+        object_state_schema_version:
+          const: '1.0'
+        object_id: *id001
+        case_id: &id005
+          type: string
+          minLength: 1
+        role: &id006
+          type: string
+          enum:
+          - image
+          - annotation
+          - metadata
+          - other
+        format: &id007
+          type: string
+          enum:
+          - DICOM
+          - NIfTI
+          - JSON
+          - CSV
+          - PNG
+          - OTHER
+        relative_path: &id008
+          type: string
+          minLength: 1
+          description: NFC、相对路径、/分隔；禁止空段、.、..、反斜杠、冒号和NUL。
+        size_bytes: *id004
+        sha256: *id003
+        metadata_snapshot:
+          $ref: '#/components/schemas/MetadataSnapshot'
+      required:
+      - object_state_schema_version
+      - object_id
+      - case_id
+      - role
+      - format
+      - relative_path
+      - size_bytes
+      - sha256
+      - metadata_snapshot
+      allOf:
+      - if:
+          properties:
+            role:
+              const: annotation
+        then:
+          properties:
+            metadata_snapshot:
+              required:
+              - annotation_targets
+        else:
+          properties:
+            metadata_snapshot:
+              not:
+                required:
+                - annotation_targets
+    ManifestEntry:
+      type: object
+      additionalProperties: false
+      properties:
+        object_id: *id001
+        case_id: *id005
+        role: *id006
+        format: *id007
+        relative_path: *id008
+        size_bytes: *id004
+        sha256: *id003
+        metadata_digest: *id003
+        semantic_metadata_digest:
+          anyOf:
+          - *id003
+          - type: 'null'
+      required:
+      - object_id
+      - case_id
+      - role
+      - format
+      - relative_path
+      - size_bytes
+      - sha256
+      - metadata_digest
+      - semantic_metadata_digest
+    ErrorDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        release_request_id: *id001
+        expected_ref_target:
+          anyOf:
+          - *id001
+          - type: 'null'
+        actual_ref_target:
+          anyOf:
+          - *id001
+          - type: 'null'
+        expected_lock_version: *id004
+        actual_lock_version: *id004
+        object_ids:
+          type: array
+          items: *id001
+        paths:
+          type: array
+          items: *id002
+        field: *id002
+        reason: *id002
+        retry_after_seconds: *id004
+      required: []
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum:
+          - UNAUTHENTICATED
+          - FORBIDDEN
+          - NOT_FOUND
+          - VERSION_IMMUTABLE
+          - REF_MOVED
+          - WORKSPACE_MOVED
+          - WORKSPACE_BUSY
+          - OBJECT_CONFLICT
+          - PATH_CONFLICT
+          - RESTORE_RESTART_REQUIRED
+          - IDEMPOTENCY_KEY_REUSED
+          - IDEMPOTENCY_KEY_REQUIRED
+          - INVALID_STATE_TRANSITION
+          - ANNOTATION_TARGET_REQUIRED
+          - ANNOTATION_TARGET_MISSING
+          - ANNOTATION_TARGET_STALE
+          - INVALID_TARGET_ORDER
+          - FILE_NOT_IN_DATASET
+          - FILE_QUARANTINED
+          - SUBJECT_SPLIT_LEAKAGE
+          - VALIDATION_ERROR
+          - MANIFEST_MISMATCH
+          - DEPENDENCY_UNAVAILABLE
+          - EVIDENCE_UNAVAILABLE
+          - ABANDONMENT_UNSAFE
+          - EMPTY_CHANGESET
+          - BRANCH_NAME_EXISTS
+          - BRANCH_NAME_INVALID
+          - BASE_COMMIT_NOT_READY
+          - SOURCE_COMMIT_NOT_REACHABLE
+          - SOURCE_REF_MOVED
+          - BRANCH_ARCHIVED
+          - MAIN_ARCHIVE_FORBIDDEN
+          - RESTORE_OUTSIDE_BRANCH_HISTORY
+          - INTERNAL_ERROR
+        message: *id002
+        request_id: *id001
+        details:
+          $ref: '#/components/schemas/ErrorDetails'
+      required:
+      - code
+      - message
+      - request_id
+    DatasetCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description: *id002
+        data_type:
+          type: string
+          enum:
+          - DICOM
+          - NIFTI
+          - MIXED
+      required:
+      - name
+      - data_type
+    DatasetUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description: *id002
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - ARCHIVED
+      required: []
+      minProperties: 1
+      description: 至少提供一个待更新字段；仅数据集 OWNER 可编辑名称/描述或将 ACTIVE 数据集归档为 ARCHIVED。非法状态转换返回 409 INVALID_STATE_TRANSITION。
+    Dataset:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        name: *id002
+        description: *id002
+        data_type:
+          type: string
+          enum:
+          - DICOM
+          - NIFTI
+          - MIXED
+        owner_id: *id001
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - ARCHIVED
+        created_at: &id009
+          type: string
+          format: date-time
+        updated_at: *id009
+      required:
+      - id
+      - name
+      - description
+      - data_type
+      - owner_id
+      - status
+      - created_at
+      - updated_at
+    ObjectUploadRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        file:
+          type: string
+          format: binary
+        subject_id: *id001
+        object_type:
+          type: string
+          enum:
+          - CASE
+          - IMAGE
+          - ANNOTATION
+          - METADATA
+          - OTHER
+        stable_key: *id002
+        relative_path: *id002
+        role: *id006
+        format: *id007
+        metadata_snapshot:
+          $ref: '#/components/schemas/MetadataSnapshot'
+      required:
+      - file
+      - subject_id
+      - object_type
+      - stable_key
+      - relative_path
+      - role
+      description: format 和 metadata_snapshot.semantic 仅为可选校验提示。服务端从读回字节独立提取并比对（DICOM 顶层 8 键、精确十进制与 NIfTI 16 元素矩阵/-0.0
+        归零遵循 D-088），冲突返回 422；验收通过后原子绑定 dataset_file_objects。标注（SEG/NIfTI Mask）须提供 annotation_targets；DICOM-SR 建议归为
+        role=metadata；.xlsx/.xls/.txt/.xml/.zip 归为 format=OTHER。
+    ObjectUpload:
+      type: object
+      additionalProperties: false
+      properties:
+        object_id:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$
+          not: *id010
+        file_object_id: *id001
+        sha256: *id003
+        size_bytes: *id004
+        content_status:
+          const: READY
+        state:
+          $ref: '#/components/schemas/ObjectState'
+      required:
+      - object_id
+      - file_object_id
+      - sha256
+      - size_bytes
+      - content_status
+      - state
+    ObjectBatchRegisterItem:
+      type: object
+      additionalProperties: false
+      properties:
+        subject_id: *id001
+        object_type:
+          type: string
+          enum:
+          - CASE
+          - IMAGE
+          - ANNOTATION
+          - METADATA
+          - OTHER
+        stable_key: *id002
+        relative_path: *id002
+        role: *id006
+        file_object_id: *id001
+        expected_sha256: *id003
+        metadata_snapshot:
+          $ref: '#/components/schemas/MetadataSnapshot'
+      required:
+      - subject_id
+      - object_type
+      - stable_key
+      - relative_path
+      - role
+      - file_object_id
+      - expected_sha256
+    ObjectBatchRegisterRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/ObjectBatchRegisterItem'
+      required:
+      - items
+      description: 基于本数据集已授权且 content_status=READY 的既有 file_object_id 免上传字节批量注册新逻辑对象（服务端生成 UUIDv7，上限 1000 项，闭合 preflight
+        秒传链路）。服务端核对 (dataset_id, file_object_id) 归属、expected_sha256 与 READY 状态（未绑定返回 422 FILE_NOT_IN_DATASET，已隔离返回
+        409 FILE_QUARANTINED），并独立读回/校验权威语义元数据，禁止客户端覆盖。
+    ObjectBatchRegisterResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        dataset_id: *id001
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ObjectUpload'
+      required:
+      - dataset_id
+      - items
+    FileUploadRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        file:
+          type: string
+          format: binary
+        format: *id007
+        semantic_metadata:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/JsonValue'
+      required:
+      - file
+      description: 仅上传物理文件字节而不新建逻辑对象，用于为既有 object_id 提交文件修订。format 和 semantic_metadata 仅为可选校验提示，服务端从读回字节独立检测并提取，冲突返回
+        422。
+    FileUpload:
+      type: object
+      additionalProperties: false
+      properties:
+        file_object_id: *id001
+        sha256: *id003
+        size_bytes: *id004
+        format: *id007
+        semantic_metadata:
+          anyOf:
+          - type: object
+            additionalProperties:
+              $ref: '#/components/schemas/JsonValue'
+          - type: 'null'
+        content_status:
+          const: READY
+      required:
+      - file_object_id
+      - sha256
+      - size_bytes
+      - format
+      - semantic_metadata
+      - content_status
+    FilePreflightCandidate:
+      type: object
+      additionalProperties: false
+      properties:
+        sha256: *id003
+        size_bytes: *id004
+      required:
+      - sha256
+      - size_bytes
+    FilePreflightRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        files:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/FilePreflightCandidate'
+      required:
+      - files
+      description: 数据集作用域秒传预检请求；使用 POST Body 避免文件摘要进入 URL 日志。单次最多 1000 项（批量超千文件时客户端须自动分片调用）；服务端仅在当前数据集授权域（dataset_file_objects
+        与本数据集历史 Commit 成员）内核对，严禁探测全局 file_objects。
+    FilePreflightMatch:
+      type: object
+      additionalProperties: false
+      properties:
+        sha256: *id003
+        file_object_id: *id001
+        size_bytes: *id004
+      required:
+      - sha256
+      - file_object_id
+      - size_bytes
+    FilePreflightResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        dataset_id: *id001
+        existing_in_dataset:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilePreflightMatch'
+        missing_in_dataset:
+          type: array
+          items: *id003
+      required:
+      - dataset_id
+      - existing_in_dataset
+      - missing_in_dataset
+      description: 仅返回已绑定至当前数据集或存在于本数据集历史 Commit 成员中的 READY 文件；即使相同字节已存在于其他数据集的全局 file_objects，本数据集仍返回 missing_in_dataset
+        并须走完整上传与脱敏检验。
+    WorkspaceCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        target_ref_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        base_commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+      required: []
+    Workspace:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        dataset_id: *id001
+        target_ref_id: *id001
+        base_commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        owner_id: *id001
+        status:
+          type: string
+          enum:
+          - OPEN
+          - COMMITTING
+          - CLOSED
+        lock_version: *id004
+        base_ref_lock_version: *id004
+        restored_from_commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        created_at: *id009
+        updated_at: *id009
+      required:
+      - id
+      - dataset_id
+      - target_ref_id
+      - base_commit_id
+      - owner_id
+      - status
+      - lock_version
+      - base_ref_lock_version
+      - restored_from_commit_id
+      - created_at
+      - updated_at
+    WorkspaceCloseRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_workspace_lock_version: *id004
+      required:
+      - expected_workspace_lock_version
+    ChangeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_workspace_lock_version: *id004
+        object_id: *id001
+        after_state:
+          anyOf:
+          - $ref: '#/components/schemas/ObjectState'
+          - type: 'null'
+        actor_kind:
+          type: string
+          enum: &id011
+          - HUMAN
+          - QC_WORKER
+          - AI_AGENT
+          default: HUMAN
+        source_layer:
+          type: string
+          minLength: 1
+          maxLength: 64
+          default: default
+        provenance_meta: &id012
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/JsonValue'
+      required:
+      - expected_workspace_lock_version
+      - object_id
+      - after_state
+      description: after_state 非空时，其 sha256 对应的 file_object 必须为 READY 且已通过 dataset_file_objects 绑定至当前数据集，或存在于当前数据集历史
+        Commit 成员中；跨数据集探测或引用未绑定文件摘要将被拒绝（422 FILE_NOT_IN_DATASET，无数据集权限返回 403 FORBIDDEN），已被深度质检或合规隔离的文件返回 409 FILE_QUARANTINED。actor_kind/source_layer/provenance_meta
+        为非协议工作区协作元数据（D-090），不进入冻结 Manifest v3/Changeset v1。
+    BatchChangeItem:
+      type: object
+      additionalProperties: false
+      properties:
+        object_id: *id001
+        after_state:
+          anyOf:
+          - $ref: '#/components/schemas/ObjectState'
+          - type: 'null'
+        actor_kind:
+          type: string
+          enum: *id011
+          default: HUMAN
+        source_layer:
+          type: string
+          minLength: 1
+          maxLength: 64
+          default: default
+        provenance_meta: *id012
+      required:
+      - object_id
+      - after_state
+    BatchChangeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_workspace_lock_version: *id004
+        items:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/BatchChangeItem'
+      required:
+      - expected_workspace_lock_version
+      - items
+      description: 批量记录工作区对象净变化（单批 1–1000 项，单数据库事务原子校验并推进一次 workspace_lock_version，用于 100K 规模批量导入与 Worker/Agent
+        双轨 WAL 写入）。批内禁止重复 object_id；所有非空 after_state.sha256 均须属于当前数据集且 content_status=READY，任一项失败整体回滚。
+    WorkspaceChange:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        workspace_id: *id001
+        object_id: *id001
+        change_type: &id013
+          type: string
+          enum:
+          - ADDED
+          - DELETED
+          - MODIFIED
+          - MOVED
+          - MOVED_AND_MODIFIED
+          - UNCHANGED
+        change_revision: *id004
+        before_state:
+          anyOf:
+          - $ref: '#/components/schemas/ObjectState'
+          - type: 'null'
+        after_state:
+          anyOf:
+          - $ref: '#/components/schemas/ObjectState'
+          - type: 'null'
+        actor_kind:
+          type: string
+          enum: *id011
+        source_layer: *id002
+        provenance_meta: *id012
+        workspace_lock_version: *id004
+      required:
+      - id
+      - workspace_id
+      - object_id
+      - change_type
+      - change_revision
+      - before_state
+      - after_state
+      - workspace_lock_version
+    BatchChangeResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        workspace_id: *id001
+        workspace_lock_version: *id004
+        recorded_count: *id004
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceChange'
+      required:
+      - workspace_id
+      - workspace_lock_version
+      - recorded_count
+      - items
+    StageRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_workspace_lock_version: *id004
+        object_ids:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          uniqueItems: true
+          items: *id001
+        stage_all:
+          type: boolean
+          default: false
+        source_layers:
+          type: array
+          minItems: 1
+          maxItems: 32
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+      required:
+      - expected_workspace_lock_version
+      anyOf:
+      - required:
+        - object_ids
+      - properties:
+          stage_all:
+            const: true
+        required:
+        - stage_all
+      - required:
+        - source_layers
+      description: 将指定 object_ids（最多 1000 项）、指定逻辑叠加层（source_layers，如 annotations/curation）或工作区全部未暂存变更（stage_all=true）固定加入
+        Staging Index；三者至少提供一个。
+    UnstageBatchRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_workspace_lock_version: *id004
+        object_ids:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          uniqueItems: true
+          items: *id001
+        unstage_all:
+          type: boolean
+          default: false
+      required:
+      - expected_workspace_lock_version
+      anyOf:
+      - required:
+        - object_ids
+      - properties:
+          unstage_all:
+            const: true
+        required:
+        - unstage_all
+      description: 批量取消指定 object_ids（最多 1000 项）或全部已暂存项（unstage_all=true），保留工作区未提交编辑并推进一次 workspace_lock_version。
+    StagingItem:
+      type: object
+      additionalProperties: false
+      properties:
+        object_id: *id001
+        source_change_revision: *id004
+        before_state:
+          anyOf:
+          - $ref: '#/components/schemas/ObjectState'
+          - type: 'null'
+        staged_state:
+          anyOf:
+          - $ref: '#/components/schemas/ObjectState'
+          - type: 'null'
+        staged_state_digest: *id003
+        selected:
+          type: boolean
+      required:
+      - object_id
+      - source_change_revision
+      - before_state
+      - staged_state
+      - staged_state_digest
+      - selected
+    StagingIndex:
+      type: object
+      additionalProperties: false
+      properties:
+        workspace_id: *id001
+        workspace_lock_version: *id004
+        staging_digest: *id003
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StagingItem'
+      required:
+      - workspace_id
+      - workspace_lock_version
+      - staging_digest
+      - items
+    LayerSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        source_layer: *id002
+        change_count: *id004
+      required:
+      - source_layer
+      - change_count
+    AnomalyBucket:
+      type: object
+      additionalProperties: false
+      properties:
+        category:
+          type: string
+          enum:
+          - QUARANTINED_FILE
+          - PHI_RISK
+          - SPATIAL_GEOMETRY_DRIFT
+          - CROSS_CASE_DUPLICATE_PIXEL
+          - SUBJECT_SPLIT_LEAKAGE
+          - ANNOTATION_TARGET_STALE
+        severity:
+          type: string
+          enum:
+          - BLOCKING
+          - WARNING
+        count: *id004
+        sample_object_ids:
+          type: array
+          items: *id001
+      required:
+      - category
+      - severity
+      - count
+      - sample_object_ids
+    SemanticTriageSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        subject_count: *id004
+        series_count: *id004
+        auto_clean_count: *id004
+        review_required_count: *id004
+        human_change_count: *id004
+        qc_worker_change_count: *id004
+        ai_agent_change_count: *id004
+        by_layer:
+          type: array
+          items:
+            $ref: '#/components/schemas/LayerSummary'
+        anomaly_buckets:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnomalyBucket'
+      required:
+      - subject_count
+      - series_count
+      - auto_clean_count
+      - review_required_count
+      - human_change_count
+      - qc_worker_change_count
+      - ai_agent_change_count
+      - by_layer
+      - anomaly_buckets
+    DomainGuardReport:
+      type: object
+      additionalProperties: false
+      properties:
+        blocking_passed:
+          type: boolean
+        subject_split_leakage_cases:
+          type: array
+          items: *id002
+        cross_case_duplicate_sha256:
+          type: array
+          items: *id003
+        quarantined_object_ids:
+          type: array
+          items: *id001
+      required:
+      - blocking_passed
+      - subject_split_leakage_cases
+      - cross_case_duplicate_sha256
+      - quarantined_object_ids
+    StagingPreview:
+      type: object
+      additionalProperties: false
+      properties:
+        workspace_id: *id001
+        workspace_lock_version: *id004
+        base_commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        staging_digest: *id003
+        selected_object_count: *id004
+        result_entry_count: *id004
+        added: *id004
+        deleted: *id004
+        modified: *id004
+        moved: *id004
+        moved_and_modified: *id004
+        valid:
+          type: boolean
+        conflicts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Error'
+        semantic_triage:
+          $ref: '#/components/schemas/SemanticTriageSummary'
+        domain_guard_checks:
+          $ref: '#/components/schemas/DomainGuardReport'
+      required:
+      - workspace_id
+      - workspace_lock_version
+      - base_commit_id
+      - staging_digest
+      - selected_object_count
+      - result_entry_count
+      - added
+      - deleted
+      - modified
+      - moved
+      - moved_and_modified
+      - valid
+      - conflicts
+    CommitCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        message: *id002
+        expected_workspace_lock_version: *id004
+      required:
+      - message
+      - expected_workspace_lock_version
+    CommitRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        dataset_id: *id001
+        workspace_id: *id001
+        target_ref_id: *id001
+        candidate_commit_uuid: *id001
+        commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        changeset_digest:
+          anyOf:
+          - *id003
+          - type: 'null'
+        manifest_digest:
+          anyOf:
+          - *id003
+          - type: 'null'
+        merkle_root:
+          anyOf:
+          - *id003
+          - type: 'null'
+        status:
+          type: string
+          enum:
+          - PENDING
+          - PREPARING
+          - READY
+          - COMMITTED
+          - FAILED
+        error_code:
+          anyOf:
+          - *id002
+          - type: 'null'
+        poll_url: &id014
+          type: string
+          format: uri-reference
+        created_at: *id009
+        updated_at: *id009
+      required:
+      - id
+      - dataset_id
+      - workspace_id
+      - target_ref_id
+      - candidate_commit_uuid
+      - commit_id
+      - changeset_digest
+      - manifest_digest
+      - merkle_root
+      - status
+      - error_code
+      - poll_url
+      - created_at
+      - updated_at
+      allOf:
+      - if:
+          properties:
+            status:
+              const: COMMITTED
+        then:
+          properties:
+            commit_id: *id001
+            changeset_digest: *id003
+            manifest_digest: *id003
+            merkle_root: *id003
+        else:
+          properties:
+            commit_id:
+              type: 'null'
+            changeset_digest:
+              type: 'null'
+            manifest_digest:
+              type: 'null'
+            merkle_root:
+              type: 'null'
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_workspace_lock_version: *id004
+      required:
+      - expected_workspace_lock_version
+    RestoreRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        target_ref_id: *id001
+        expected_ref_target:
+          anyOf:
+          - *id001
+          - type: 'null'
+        expected_ref_lock_version: *id004
+      required:
+      - target_ref_id
+      - expected_ref_target
+      - expected_ref_lock_version
+    DatasetCommitDetail:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        dataset_id: *id001
+        commit_number: *id004
+        label: *id002
+        message: *id002
+        authored_at: *id009
+        restored_from_commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        status:
+          const: COMMITTED
+        parent_commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        changeset_id: *id001
+        changeset_digest: *id003
+        manifest_digest: *id003
+        merkle_root: *id003
+        manifest_object_id: *id001
+        manifest_schema_version:
+          type: string
+          enum:
+          - '4.0'
+          - '3.0'
+        merkle_schema_version:
+          type: string
+          enum:
+          - '2.0'
+          - '1.0'
+        entry_count: *id004
+        case_shard_count: *id004
+        created_by: *id001
+        created_at: *id009
+      required:
+      - id
+      - dataset_id
+      - commit_number
+      - label
+      - message
+      - authored_at
+      - restored_from_commit_id
+      - status
+      - parent_commit_id
+      - changeset_id
+      - changeset_digest
+      - manifest_digest
+      - merkle_root
+      - manifest_object_id
+      - entry_count
+      - created_by
+      - created_at
+    ChangesetItem:
+      type: object
+      additionalProperties: false
+      properties:
+        object_id: *id001
+        change_type:
+          type: string
+          enum:
+          - ADDED
+          - DELETED
+          - MODIFIED
+          - MOVED
+          - MOVED_AND_MODIFIED
+        before_state:
+          anyOf:
+          - $ref: '#/components/schemas/ObjectState'
+          - type: 'null'
+        after_state:
+          anyOf:
+          - $ref: '#/components/schemas/ObjectState'
+          - type: 'null'
+      required:
+      - object_id
+      - change_type
+      - before_state
+      - after_state
+    ChangesetDetail:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        dataset_id: *id001
+        commit_id: *id001
+        changeset_schema_version:
+          const: '1.0'
+        changeset_digest: *id003
+        changeset_object_id: *id001
+        parent_commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        parent_manifest_digest:
+          anyOf:
+          - *id003
+          - type: 'null'
+        author_id: *id001
+        authored_at: *id009
+        message: *id002
+        restored_from_commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        restored_from_manifest_digest:
+          anyOf:
+          - *id003
+          - type: 'null'
+        item_count: *id004
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChangesetItem'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - id
+      - dataset_id
+      - commit_id
+      - changeset_schema_version
+      - changeset_digest
+      - changeset_object_id
+      - parent_commit_id
+      - parent_manifest_digest
+      - author_id
+      - authored_at
+      - message
+      - restored_from_commit_id
+      - restored_from_manifest_digest
+      - item_count
+      - items
+      - next_cursor
+      - has_more
+    DiffItem:
+      type: object
+      additionalProperties: false
+      properties:
+        object_id: *id001
+        change_type: *id013
+        before_state:
+          anyOf:
+          - $ref: '#/components/schemas/ObjectState'
+          - type: 'null'
+        after_state:
+          anyOf:
+          - $ref: '#/components/schemas/ObjectState'
+          - type: 'null'
+      required:
+      - object_id
+      - change_type
+      - before_state
+      - after_state
+    CommitDiff:
+      type: object
+      additionalProperties: false
+      properties:
+        dataset_id: *id001
+        commit_id: *id001
+        against_commit_id: *id001
+        manifest_digest: *id003
+        against_manifest_digest: *id003
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiffItem'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - dataset_id
+      - commit_id
+      - against_commit_id
+      - manifest_digest
+      - against_manifest_digest
+      - items
+      - next_cursor
+      - has_more
+    BranchCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        source_ref_id: *id001
+        base_commit_id: *id001
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: \S
+        purpose:
+          type: string
+          pattern: \S
+        expected_source_head:
+          anyOf:
+          - *id001
+          - type: 'null'
+        expected_source_lock_version:
+          anyOf:
+          - *id004
+          - type: 'null'
+      required:
+      - source_ref_id
+      - base_commit_id
+      - name
+      - purpose
+    BranchArchive:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_ref_lock_version: *id004
+      required:
+      - expected_ref_lock_version
+    DatasetRef:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        dataset_id: *id001
+        name: *id002
+        kind:
+          type: string
+          enum:
+          - MAIN
+          - WORK
+        state:
+          type: string
+          enum:
+          - ACTIVE
+          - ARCHIVED
+        fork_commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        fork_manifest_digest:
+          anyOf:
+          - *id003
+          - type: 'null'
+        origin_ref_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        origin_head_commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        origin_ref_lock_version:
+          anyOf:
+          - *id004
+          - type: 'null'
+        purpose: *id002
+        target_commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        lock_version: *id004
+        created_by: *id001
+        created_at: *id009
+        updated_by: *id001
+        updated_at: *id009
+        archived_by:
+          anyOf:
+          - *id001
+          - type: 'null'
+        archived_at:
+          anyOf:
+          - *id009
+          - type: 'null'
+      required:
+      - id
+      - dataset_id
+      - name
+      - kind
+      - state
+      - fork_commit_id
+      - fork_manifest_digest
+      - origin_ref_id
+      - origin_head_commit_id
+      - origin_ref_lock_version
+      - purpose
+      - target_commit_id
+      - lock_version
+      - created_by
+      - created_at
+      - updated_by
+      - updated_at
+      - archived_by
+      - archived_at
+    ExportCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        object_ids:
+          type: array
+          uniqueItems: true
+          items: *id001
+        expected_manifest_digest: *id003
+      required:
+      - object_ids
+      - expected_manifest_digest
+    ExportJob:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        dataset_id: *id001
+        commit_id: *id001
+        manifest_digest: *id003
+        object_ids:
+          type: array
+          items: *id001
+        subset_manifest_digest: *id003
+        status:
+          type: string
+          enum:
+          - PENDING
+          - RUNNING
+          - COMPLETED
+          - FAILED
+        download_url:
+          anyOf:
+          - *id014
+          - type: 'null'
+        expires_at:
+          anyOf:
+          - *id009
+          - type: 'null'
+        poll_url: *id014
+        error:
+          anyOf:
+          - $ref: '#/components/schemas/Error'
+          - type: 'null'
+      required:
+      - id
+      - dataset_id
+      - commit_id
+      - manifest_digest
+      - object_ids
+      - subset_manifest_digest
+      - status
+      - download_url
+      - expires_at
+      - poll_url
+      - error
+    VerifyRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        verification_scope:
+          type: string
+          enum:
+          - FULL
+          - EVIDENCE_REPLAY
+          default: FULL
+        expected_manifest_digest: *id003
+        evidence_bundle_digest_expected:
+          anyOf:
+          - *id003
+          - type: 'null'
+        trust_basis:
+          type: string
+          enum:
+          - CHAIN_ANCHOR
+          - LOCAL_SNAPSHOT
+      required:
+      - expected_manifest_digest
+      - trust_basis
+    VerificationJob:
+      type: object
+      additionalProperties: false
+      properties:
+        verification_id: *id001
+        dataset_id: *id001
+        commit_id: *id001
+        poll_url: *id014
+      required:
+      - verification_id
+      - dataset_id
+      - commit_id
+      - poll_url
+    EvidenceIssue:
+      type: object
+      additionalProperties: false
+      properties:
+        commit_id: *id001
+        component:
+          type: string
+          enum:
+          - MANIFEST
+          - CHANGESET
+          - BUNDLE
+          - FILE
+          - CHAIN
+        object_digest:
+          anyOf:
+          - *id003
+          - type: 'null'
+        reason:
+          type: string
+          enum:
+          - MISSING
+          - UNREACHABLE
+          - ACCESS_DENIED
+          - MISMATCH
+          - INVALID_SCHEMA
+        message: *id002
+      required:
+      - commit_id
+      - component
+      - object_digest
+      - reason
+      - message
+    VerificationRecord:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        commit_id: *id001
+        verification_scope:
+          type: string
+          enum:
+          - FULL
+          - EVIDENCE_REPLAY
+        trust_basis:
+          type: string
+          enum:
+          - CHAIN_ANCHOR
+          - LOCAL_SNAPSHOT
+        evidence_bundle_object_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        evidence_availability:
+          type: string
+          enum:
+          - AVAILABLE
+          - MISSING
+          - UNREACHABLE
+          - ACCESS_DENIED
+          - NOT_CHECKED
+        changeset_replay_status:
+          type: string
+          enum:
+          - PASS
+          - MISMATCH
+          - NOT_RUN
+        status:
+          type: string
+          enum:
+          - RUNNING
+          - PASS
+          - FILE_MISMATCH
+          - MANIFEST_MISMATCH
+          - CHANGESET_MISMATCH
+          - EVIDENCE_MISMATCH
+          - MERKLE_MISMATCH
+          - CHAIN_MISMATCH
+          - INCOMPLETE
+          - ERROR
+        started_at: *id009
+        completed_at:
+          anyOf:
+          - *id009
+          - type: 'null'
+        report_object_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        evidence_issues:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceIssue'
+        manifest_digest_expected: *id003
+        manifest_digest_actual:
+          anyOf:
+          - *id003
+          - type: 'null'
+        changeset_digest_expected:
+          anyOf:
+          - *id003
+          - type: 'null'
+        changeset_digest_actual:
+          anyOf:
+          - *id003
+          - type: 'null'
+        merkle_root_expected: *id003
+        merkle_root_actual:
+          anyOf:
+          - *id003
+          - type: 'null'
+        commitment_digest_expected:
+          anyOf:
+          - *id003
+          - type: 'null'
+        commitment_digest_actual:
+          anyOf:
+          - *id003
+          - type: 'null'
+        evidence_bundle_digest_expected:
+          anyOf:
+          - *id003
+          - type: 'null'
+        evidence_bundle_digest_actual:
+          anyOf:
+          - *id003
+          - type: 'null'
+      required:
+      - id
+      - commit_id
+      - verification_scope
+      - trust_basis
+      - evidence_bundle_object_id
+      - evidence_availability
+      - changeset_replay_status
+      - status
+      - started_at
+      - completed_at
+      - report_object_id
+      - evidence_issues
+      - manifest_digest_expected
+      - manifest_digest_actual
+      - changeset_digest_expected
+      - changeset_digest_actual
+      - merkle_root_expected
+      - merkle_root_actual
+      - commitment_digest_expected
+      - commitment_digest_actual
+      - evidence_bundle_digest_expected
+      - evidence_bundle_digest_actual
+      allOf:
+      - if:
+          properties:
+            completed_at:
+              type: string
+        then:
+          properties:
+            report_object_id: *id001
+            status:
+              type: string
+              enum:
+              - PASS
+              - FILE_MISMATCH
+              - MANIFEST_MISMATCH
+              - CHANGESET_MISMATCH
+              - EVIDENCE_MISMATCH
+              - MERKLE_MISMATCH
+              - CHAIN_MISMATCH
+              - INCOMPLETE
+              - ERROR
+        else:
+          properties:
+            status:
+              const: RUNNING
+            report_object_id:
+              type: 'null'
+    EvidenceNode:
+      type: object
+      additionalProperties: false
+      properties:
+        commit_id: *id001
+        manifest_digest: *id003
+        changeset_digest: *id003
+        parent_commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        parent_manifest_digest:
+          anyOf:
+          - *id003
+          - type: 'null'
+      required:
+      - commit_id
+      - manifest_digest
+      - changeset_digest
+      - parent_commit_id
+      - parent_manifest_digest
+    BundleDescriptor:
+      type: object
+      additionalProperties: false
+      properties:
+        evidence_bundle_schema_version:
+          const: '1.0'
+        canonicalization_scheme:
+          const: RFC8785-JCS
+        dataset_id: *id001
+        dataset_commit_id: *id001
+        manifest_digest: *id003
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceNode'
+      required:
+      - evidence_bundle_schema_version
+      - canonicalization_scheme
+      - dataset_id
+      - dataset_commit_id
+      - manifest_digest
+      - nodes
+    DownloadObject:
+      type: object
+      additionalProperties: false
+      properties:
+        sha256: *id003
+        size_bytes: *id004
+        download_url: *id014
+        expires_at: *id009
+      required:
+      - sha256
+      - size_bytes
+      - download_url
+      - expires_at
+    EvidenceBundle:
+      type: object
+      additionalProperties: false
+      properties:
+        evidence_bundle_object_id: *id001
+        evidence_bundle_digest: *id003
+        descriptor:
+          $ref: '#/components/schemas/BundleDescriptor'
+        objects:
+          type: array
+          items:
+            $ref: '#/components/schemas/DownloadObject'
+        bundle_download_url: *id014
+        expires_at: *id009
+      required:
+      - evidence_bundle_object_id
+      - evidence_bundle_digest
+      - descriptor
+      - objects
+      - bundle_download_url
+      - expires_at
+    EvidenceBuildJob:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        dataset_id: *id001
+        commit_id: *id001
+        expected_manifest_digest: *id003
+        status:
+          type: string
+          enum:
+          - PENDING
+          - RUNNING
+          - COMPLETED
+          - FAILED
+        evidence_bundle_digest:
+          anyOf:
+          - *id003
+          - type: 'null'
+        evidence_verification_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        poll_url: *id014
+        error:
+          anyOf:
+          - $ref: '#/components/schemas/Error'
+          - type: 'null'
+      required:
+      - id
+      - dataset_id
+      - commit_id
+      - expected_manifest_digest
+      - status
+      - evidence_bundle_digest
+      - evidence_verification_id
+      - poll_url
+      - error
+    ReleaseCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        release_note:
+          anyOf:
+          - *id002
+          - type: 'null'
+      required: []
+    ReleaseRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        release_request_id: *id001
+        dataset_commit_id: *id001
+        manifest_digest: *id003
+        merkle_root: *id003
+        commitment_digest: &id016
+          anyOf:
+          - *id003
+          - type: 'null'
+        publisher_address: &id017
+          type: string
+          pattern: ^0x[0-9a-f]{40}$
+        published_by_user_id: *id001
+        tx_hash: &id018
+          anyOf:
+          - *id015
+          - type: 'null'
+        anchor_status: &id019
+          anyOf:
+          - type: string
+            enum:
+            - PENDING
+            - SUBMITTED
+            - CONFIRMED
+            - RECONCILE_FAILED
+            - ABANDONED
+          - type: 'null'
+        status:
+          type: string
+          enum:
+          - PENDING
+          - RUNNING
+          - RETRYABLE
+          - CONFIRMED
+          - FAILED
+          - RECONCILE_FAILED
+          - ABANDONED
+        poll_url: *id014
+        release_note:
+          anyOf:
+          - *id002
+          - type: 'null'
+        error_code:
+          anyOf:
+          - *id002
+          - type: 'null'
+        created_at: *id009
+        updated_at: *id009
+      required:
+      - release_request_id
+      - dataset_commit_id
+      - manifest_digest
+      - merkle_root
+      - commitment_digest
+      - publisher_address
+      - published_by_user_id
+      - tx_hash
+      - anchor_status
+      - status
+      - poll_url
+      - release_note
+      - error_code
+      - created_at
+      - updated_at
+    ReleaseRecord:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        release_request_id: *id001
+        dataset_commit_id: *id001
+        manifest_digest: *id003
+        merkle_root: *id003
+        commitment_digest: *id016
+        publisher_address: *id017
+        published_by_user_id: *id001
+        tx_hash: *id018
+        anchor_status: *id019
+        chain_anchor_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        status:
+          type: string
+          enum:
+          - PENDING
+          - VERIFYING
+          - READY_TO_ANCHOR
+          - ANCHORING
+          - RETRYABLE
+          - RELEASED
+          - FAILED
+          - RECONCILE_FAILED
+          - ABANDONED
+        published_at:
+          anyOf:
+          - *id009
+          - type: 'null'
+      required:
+      - id
+      - release_request_id
+      - dataset_commit_id
+      - manifest_digest
+      - merkle_root
+      - commitment_digest
+      - publisher_address
+      - published_by_user_id
+      - tx_hash
+      - anchor_status
+      - chain_anchor_id
+      - status
+      - published_at
+    AbandonRelease:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+        expected_status:
+          type: string
+          enum:
+          - READY_TO_ANCHOR
+          - ANCHORING
+          - RETRYABLE
+        operator_notes:
+          anyOf:
+          - *id002
+          - type: 'null'
+      required:
+      - reason
+      - expected_status
+      description: 授权运维/审核者提交放弃原因与预期发布状态；服务端负责关闭签名器栅栏、汇总签名器本地/数据库/链上全部尝试并独立核验，自行组装落盘不可变放弃证据对象后原子推进三表为 ABANDONED。
+    ChainTransaction:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        chain_anchor_id: *id001
+        network_id: *id002
+        tx_hash:
+          anyOf:
+          - *id015
+          - type: 'null'
+        receipt_status:
+          type: string
+          enum:
+          - PREPARED
+          - SUBMITTED
+          - CONFIRMED
+          - REVERTED
+          - UNKNOWN
+        block_number:
+          anyOf:
+          - *id004
+          - type: 'null'
+        block_hash:
+          anyOf:
+          - *id015
+          - type: 'null'
+        prepared_at: *id009
+        submitted_at:
+          anyOf:
+          - *id009
+          - type: 'null'
+        confirmed_at:
+          anyOf:
+          - *id009
+          - type: 'null'
+        error_message:
+          anyOf:
+          - *id002
+          - type: 'null'
+      required:
+      - id
+      - chain_anchor_id
+      - network_id
+      - tx_hash
+      - receipt_status
+      - block_number
+      - block_hash
+      - prepared_at
+      - submitted_at
+      - confirmed_at
+      - error_message
+      allOf:
+      - if:
+          properties:
+            receipt_status:
+              const: PREPARED
+        then:
+          properties:
+            submitted_at:
+              type: 'null'
+      - if:
+          properties:
+            receipt_status:
+              type: string
+              enum:
+              - SUBMITTED
+              - CONFIRMED
+              - REVERTED
+              - UNKNOWN
+        then:
+          properties:
+            tx_hash: *id015
+            submitted_at: *id009
+    ExperimentCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+        purpose: *id002
+      required:
+      - name
+      - purpose
+    Experiment:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        name: *id002
+        purpose: *id002
+        owner_id: *id001
+        created_at: *id009
+      required:
+      - id
+      - name
+      - purpose
+      - owner_id
+      - created_at
+    ExperimentInputCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        dataset_id: *id001
+        dataset_commit_id: *id001
+        expected_manifest_digest: *id003
+        expected_evidence_bundle_digest:
+          anyOf:
+          - *id003
+          - type: 'null'
+        object_ids:
+          type: array
+          items: *id001
+          uniqueItems: true
+        preprocess_config_digest: *id003
+        code_commit_id:
+          type: string
+          minLength: 1
+        require_chain_anchor:
+          type: boolean
+          default: false
+      required:
+      - dataset_id
+      - dataset_commit_id
+      - expected_manifest_digest
+      - object_ids
+      - preprocess_config_digest
+      - code_commit_id
+    ExperimentInput:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        experiment_id: *id001
+        dataset_id: *id001
+        dataset_commit_id: *id001
+        changeset_id: *id001
+        changeset_digest: *id003
+        dataset_manifest_digest: *id003
+        dataset_merkle_root: *id003
+        release_commitment_digest:
+          anyOf:
+          - *id003
+          - type: 'null'
+        evidence_bundle_object_id: *id001
+        evidence_bundle_digest: *id003
+        evidence_verification_id: *id001
+        case_list:
+          type: array
+          items: *id002
+        object_list:
+          type: array
+          items: *id001
+        subset_manifest_digest: *id003
+        preprocess_config_digest: *id003
+        code_commit_id: *id002
+      required:
+      - id
+      - experiment_id
+      - dataset_id
+      - dataset_commit_id
+      - changeset_id
+      - changeset_digest
+      - dataset_manifest_digest
+      - dataset_merkle_root
+      - release_commitment_digest
+      - evidence_bundle_object_id
+      - evidence_bundle_digest
+      - evidence_verification_id
+      - case_list
+      - object_list
+      - subset_manifest_digest
+      - preprocess_config_digest
+      - code_commit_id
+    ExperimentRunCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        experiment_input_id: *id001
+        code_repository: *id014
+        code_commit_id: *id002
+        parameters: &id020
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/JsonValue'
+        environment: &id021
+          type: object
+          additionalProperties: *id002
+        container_image_digest: *id003
+        started_at: &id022
+          anyOf:
+          - *id009
+          - type: 'null'
+        completed_at: &id023
+          anyOf:
+          - *id009
+          - type: 'null'
+        status: &id024
+          type: string
+          enum:
+          - PENDING
+          - RUNNING
+          - SUCCEEDED
+          - FAILED
+      required:
+      - experiment_input_id
+      - code_repository
+      - code_commit_id
+      - parameters
+      - environment
+      - container_image_digest
+      - started_at
+      - completed_at
+      - status
+      allOf:
+      - if:
+          properties:
+            status:
+              const: PENDING
+        then:
+          properties:
+            started_at:
+              type: 'null'
+        else:
+          properties:
+            started_at: *id009
+      - if:
+          properties:
+            status:
+              type: string
+              enum:
+              - PENDING
+              - RUNNING
+        then:
+          properties:
+            completed_at:
+              type: 'null'
+        else:
+          properties:
+            completed_at: *id009
+    ExperimentRun:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        experiment_id: *id001
+        experiment_input_id: *id001
+        code_repository: *id014
+        code_commit_id: *id002
+        parameters: *id020
+        environment: *id021
+        container_image_digest: *id003
+        started_at: *id022
+        completed_at: *id023
+        status: *id024
+        parameters_digest: *id003
+        metrics_json: &id025
+          type: object
+          additionalProperties: true
+        error_code:
+          anyOf:
+          - *id002
+          - type: 'null'
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExperimentArtifact'
+      required:
+      - id
+      - experiment_id
+      - experiment_input_id
+      - code_repository
+      - code_commit_id
+      - parameters
+      - environment
+      - container_image_digest
+      - started_at
+      - completed_at
+      - status
+      - parameters_digest
+      - metrics_json
+      - error_code
+      - artifacts
+      allOf:
+      - if:
+          properties:
+            status:
+              const: PENDING
+        then:
+          properties:
+            started_at:
+              type: 'null'
+        else:
+          properties:
+            started_at: *id009
+      - if:
+          properties:
+            status:
+              type: string
+              enum:
+              - PENDING
+              - RUNNING
+        then:
+          properties:
+            completed_at:
+              type: 'null'
+        else:
+          properties:
+            completed_at: *id009
+    ArtifactRegistration:
+      type: object
+      additionalProperties: false
+      properties:
+        file_object_id: *id001
+        artifact_type: *id002
+      required:
+      - file_object_id
+      - artifact_type
+    ExperimentArtifact:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        run_id: *id001
+        created_at: *id009
+        file_object_id: *id001
+        artifact_type: *id002
+      required:
+      - id
+      - run_id
+      - created_at
+      - file_object_id
+      - artifact_type
+    RunResult:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+          - RUNNING
+          - SUCCEEDED
+          - FAILED
+        started_at: *id009
+        completed_at:
+          anyOf:
+          - *id009
+          - type: 'null'
+        metrics_json: *id025
+        error_code:
+          anyOf:
+          - *id002
+          - type: 'null'
+      required:
+      - status
+      - started_at
+      - completed_at
+      - metrics_json
+      - error_code
+      allOf:
+      - if:
+          properties:
+            status:
+              const: PENDING
+        then:
+          properties:
+            started_at:
+              type: 'null'
+        else:
+          properties:
+            started_at: *id009
+      - if:
+          properties:
+            status:
+              type: string
+              enum:
+              - PENDING
+              - RUNNING
+        then:
+          properties:
+            completed_at:
+              type: 'null'
+        else:
+          properties:
+            completed_at: *id009
+    UserProfile:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        display_name: *id002
+        platform_role:
+          type: string
+          enum:
+          - RESEARCHER
+          - DATA_STEWARD
+          - REVIEWER
+          - SYS_ADMIN
+      required:
+      - id
+      - display_name
+      - platform_role
+    MemberGrant:
+      type: object
+      additionalProperties: false
+      properties:
+        user_id: *id001
+        role:
+          type: string
+          enum:
+          - EDITOR
+          - REVIEWER
+          - VIEWER
+      required:
+      - user_id
+      - role
+    DatasetMember:
+      type: object
+      additionalProperties: false
+      properties:
+        user_id: *id001
+        role:
+          type: string
+          enum:
+          - OWNER
+          - EDITOR
+          - REVIEWER
+          - VIEWER
+        created_at: *id009
+      required:
+      - user_id
+      - role
+      - created_at
+    SubjectCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        deidentification_profile: *id002
+      required:
+      - deidentification_profile
+    Subject:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        subject_code: *id002
+        deidentification_profile: *id002
+      required:
+      - id
+      - subject_code
+      - deidentification_profile
+    AuditEvent:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        action: *id002
+        resource_type: *id002
+        resource_id: *id001
+        created_at: *id009
+      required:
+      - id
+      - action
+      - resource_type
+      - resource_id
+      - created_at
+    IndexItem:
+      type: object
+      additionalProperties: false
+      properties:
+        index_type: *id026
+        index_digest: *id003
+        payload_digest: *id003
+        payload_download_url: *id014
+        expires_at: *id009
+      required:
+      - index_type
+      - index_digest
+      - payload_digest
+      - payload_download_url
+      - expires_at
+    ClinicalViewFilter:
+      type: object
+      additionalProperties: false
+      properties:
+        case_ids:
+          type: array
+          items: *id002
+        roles:
+          type: array
+          items: *id006
+        formats:
+          type: array
+          items: *id007
+        modalities:
+          type: array
+          items: *id002
+        split_tag: *id002
+        exclude_quarantined:
+          type: boolean
+          default: true
+      required: []
+    ClinicalViewRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_manifest_digest: *id003
+        filters:
+          $ref: '#/components/schemas/ClinicalViewFilter'
+        include_download_urls:
+          type: boolean
+          default: false
+      required:
+      - expected_manifest_digest
+      description: 基于固定 Commit 与 expected_manifest_digest 解析临床语义稀疏视图（供 Proof-Carrying DataLoader / 虚拟挂载 / mvm-cache-daemon
+        懒加载与实时 SHA-256 校验）。过滤项放 POST Body 避免病例列表进入 URL 日志；不匹配摘要返回 409 MANIFEST_MISMATCH。
+    ClinicalViewEntry:
+      type: object
+      additionalProperties: false
+      properties:
+        object_id: *id001
+        case_id: *id002
+        role: *id006
+        format: *id007
+        relative_path: *id002
+        sha256: *id003
+        size_bytes: *id004
+        leaf_hash:
+          anyOf:
+          - *id003
+          - type: 'null'
+        content_status:
+          type: string
+          enum:
+          - READY
+          - QUARANTINED
+        download_url:
+          anyOf:
+          - *id014
+          - type: 'null'
+        expires_at:
+          anyOf:
+          - *id009
+          - type: 'null'
+      required:
+      - object_id
+      - case_id
+      - role
+      - format
+      - relative_path
+      - sha256
+      - size_bytes
+      - leaf_hash
+      - content_status
+      - download_url
+      - expires_at
+    ClinicalViewManifest:
+      type: object
+      additionalProperties: false
+      properties:
+        dataset_id: *id001
+        commit_id: *id001
+        manifest_digest: *id003
+        merkle_root: *id003
+        subset_manifest_digest: *id003
+        matched_object_count: *id004
+        excluded_quarantined_count: *id004
+        total_unique_bytes: *id004
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClinicalViewEntry'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - dataset_id
+      - commit_id
+      - manifest_digest
+      - merkle_root
+      - subset_manifest_digest
+      - matched_object_count
+      - excluded_quarantined_count
+      - total_unique_bytes
+      - entries
+      - next_cursor
+      - has_more
+    CaseShardRef:
+      type: object
+      additionalProperties: false
+      properties:
+        case_id: *id002
+        entry_count: *id004
+        case_manifest_digest: *id003
+        case_merkle_root: *id003
+        download_url:
+          anyOf:
+          - *id014
+          - type: 'null'
+        expires_at:
+          anyOf:
+          - *id009
+          - type: 'null'
+      required:
+      - case_id
+      - entry_count
+      - case_manifest_digest
+      - case_merkle_root
+      description: Manifest v4 / Merkle v2 的病例分片承诺引用（D-091）；前 4 个核心字段组成上层树叶子输入（SHA256(0x03 || JCS(case_shard_ref))），download_url/expires_at
+        仅为在线响应元数据不参与摘要。
+    CaseShardPage:
+      type: object
+      additionalProperties: false
+      properties:
+        dataset_id: *id001
+        commit_id: *id001
+        manifest_digest: *id003
+        manifest_schema_version:
+          type: string
+          enum:
+          - '4.0'
+          - '3.0'
+        merkle_schema_version:
+          type: string
+          enum:
+          - '2.0'
+          - '1.0'
+        total_entry_count: *id004
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CaseShardRef'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - dataset_id
+      - commit_id
+      - manifest_digest
+      - manifest_schema_version
+      - merkle_schema_version
+      - total_entry_count
+      - items
+      - next_cursor
+      - has_more
+    MerkleProofStep:
+      type: object
+      additionalProperties: false
+      properties:
+        position:
+          type: string
+          enum:
+          - LEFT
+          - RIGHT
+        hash: *id003
+      required:
+      - position
+      - hash
+    MerkleInclusionProof:
+      type: object
+      additionalProperties: false
+      properties:
+        object_id: *id001
+        case_id: *id002
+        leaf_index: *id004
+        case_leaf_count: *id004
+        leaf_hash: *id003
+        entry:
+          $ref: '#/components/schemas/ManifestEntry'
+        case_siblings:
+          type: array
+          items:
+            $ref: '#/components/schemas/MerkleProofStep'
+        case_shard_ref:
+          $ref: '#/components/schemas/CaseShardRef'
+        shard_index: *id004
+        case_shard_count: *id004
+        shard_leaf_hash: *id003
+        dataset_siblings:
+          type: array
+          items:
+            $ref: '#/components/schemas/MerkleProofStep'
+        siblings:
+          type: array
+          items:
+            $ref: '#/components/schemas/MerkleProofStep'
+      required:
+      - object_id
+      - case_id
+      - leaf_index
+      - leaf_hash
+      - entry
+    MerkleProofBundle:
+      type: object
+      additionalProperties: false
+      properties:
+        dataset_id: *id001
+        commit_id: *id001
+        manifest_digest: *id003
+        merkle_root: *id003
+        merkle_schema_version:
+          type: string
+          enum:
+          - '2.0'
+          - '1.0'
+        leaf_count: *id004
+        case_shard_count: *id004
+        tree_height: *id004
+        proofs:
+          type: array
+          items:
+            $ref: '#/components/schemas/MerkleInclusionProof'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - dataset_id
+      - commit_id
+      - manifest_digest
+      - merkle_root
+      - merkle_schema_version
+      - leaf_count
+      - tree_height
+      - proofs
+      - next_cursor
+      - has_more
+      description: 支持现行 Merkle v2 两级病例分片包含证明（下层 case_siblings 验证 case_merkle_root + 上层 0x03 域分离 dataset_siblings
+        验证链上 merkle_root，100K 规模单叶总计约 544 B；整病例抽检仅需 CaseShard v1 原文 + ~224 B 上层兄弟节点），同时向下兼容 Merkle v1 扁平证明（siblings）。
+    SplitPartitionSpec:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        object_ids:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: *id001
+      required:
+      - name
+      - object_ids
+    SplitGuardRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        commit_id: *id001
+        expected_manifest_digest: *id003
+        splits:
+          type: array
+          minItems: 2
+          maxItems: 16
+          items:
+            $ref: '#/components/schemas/SplitPartitionSpec'
+        enforce_pixel_disjoint:
+          type: boolean
+          default: true
+      required:
+      - commit_id
+      - expected_manifest_digest
+      - splits
+      description: 在固定 Commit 上执行训练/验证/测试划分防泄露门禁：校验跨划分零病例重叠（subject/case_id 互斥）及零物理影像像素重合（sha256 互斥），通过时输出各划分冻结
+        Subset Manifest v1 摘要，违规可阻断并返回 409 SUBJECT_SPLIT_LEAKAGE。
+    SplitPartitionDigest:
+      type: object
+      additionalProperties: false
+      properties:
+        name: *id002
+        object_count: *id004
+        case_count: *id004
+        subset_manifest_digest: *id003
+      required:
+      - name
+      - object_count
+      - case_count
+      - subset_manifest_digest
+    SplitLeakageConflict:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum:
+          - SUBJECT_OVERLAP
+          - PIXEL_SHA256_OVERLAP
+        key: *id002
+        splits:
+          type: array
+          items: *id002
+        object_ids:
+          type: array
+          items: *id001
+      required:
+      - kind
+      - key
+      - splits
+      - object_ids
+    SplitGuardReport:
+      type: object
+      additionalProperties: false
+      properties:
+        dataset_id: *id001
+        commit_id: *id001
+        manifest_digest: *id003
+        passed:
+          type: boolean
+        partitions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SplitPartitionDigest'
+        conflicts:
+          type: array
+          items:
+            $ref: '#/components/schemas/SplitLeakageConflict'
+      required:
+      - dataset_id
+      - commit_id
+      - manifest_digest
+      - passed
+      - partitions
+      - conflicts
+    BlastRadiusCommit:
+      type: object
+      additionalProperties: false
+      properties:
+        commit_id: *id001
+        commit_number: *id004
+        manifest_digest: *id003
+        object_count: *id004
+        released:
+          type: boolean
+        release_commitment_digest:
+          anyOf:
+          - *id003
+          - type: 'null'
+      required:
+      - commit_id
+      - commit_number
+      - manifest_digest
+      - object_count
+      - released
+      - release_commitment_digest
+    BlastRadiusRef:
+      type: object
+      additionalProperties: false
+      properties:
+        ref_id: *id001
+        name: *id002
+        kind:
+          type: string
+          enum:
+          - MAIN
+          - WORK
+        head_contains_subject:
+          type: boolean
+      required:
+      - ref_id
+      - name
+      - kind
+      - head_contains_subject
+    BlastRadiusExperiment:
+      type: object
+      additionalProperties: false
+      properties:
+        experiment_id: *id001
+        experiment_input_id: *id001
+        dataset_commit_id: *id001
+        subset_manifest_digest: *id003
+        run_ids:
+          type: array
+          items: *id001
+        artifact_count: *id004
+      required:
+      - experiment_id
+      - experiment_input_id
+      - dataset_commit_id
+      - subset_manifest_digest
+      - run_ids
+      - artifact_count
+    SubjectBlastRadius:
+      type: object
+      additionalProperties: false
+      properties:
+        dataset_id: *id001
+        subject_id: *id001
+        case_id: *id002
+        affected_commits:
+          type: array
+          items:
+            $ref: '#/components/schemas/BlastRadiusCommit'
+        affected_refs:
+          type: array
+          items:
+            $ref: '#/components/schemas/BlastRadiusRef'
+        affected_experiments:
+          type: array
+          items:
+            $ref: '#/components/schemas/BlastRadiusExperiment'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - dataset_id
+      - subject_id
+      - case_id
+      - affected_commits
+      - affected_refs
+      - affected_experiments
+      - next_cursor
+      - has_more
+      description: 沿 CASE_HISTORY 派生索引与 experiment_inputs/runs 血缘图反向追踪指定病例的污染/撤回爆炸半径（仅返回调用方授权范围内记录）。
+    RedactionWorkspaceRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        target_ref_id: *id001
+        expected_ref_target:
+          anyOf:
+          - *id001
+          - type: 'null'
+        expected_ref_lock_version: *id004
+        reason:
+          type: string
+          enum:
+          - ETHICS_WITHDRAWAL
+          - PHI_CONTAMINATION
+          - CORRUPTED_ANNOTATION
+          - OTHER
+        operator_notes:
+          anyOf:
+          - *id002
+          - type: 'null'
+        mark_files_for_gc_review:
+          type: boolean
+          default: false
+      required:
+      - target_ref_id
+      - expected_ref_target
+      - expected_ref_lock_version
+      - reason
+      description: 面向病例伦理撤回或脏数据清理的一键合规工作区创建：在目标 Ref 当前头部原子新建工作区，自动填入该病例全部对象的 DELETED 变更（source_layer=curation）并写不可变
+        SUBJECT_REDACTION_INITIATED 审计，供复核后提交新 Commit 驱动模型重训/Unlearning；历史链上锚点保持不可篡改审计留痕。
+    RedactionWorkspaceResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        workspace:
+          $ref: '#/components/schemas/Workspace'
+        removed_object_count: *id004
+        affected_commit_count: *id004
+        affected_experiment_count: *id004
+      required:
+      - workspace
+      - removed_object_count
+      - affected_commit_count
+      - affected_experiment_count
+    ExperimentDetail:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        name: *id002
+        purpose: *id002
+        owner_id: *id001
+        created_at: *id009
+        inputs:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExperimentInput'
+        runs:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExperimentRun'
+      required:
+      - id
+      - name
+      - purpose
+      - owner_id
+      - created_at
+      - inputs
+      - runs
+    DatasetPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Dataset'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - items
+      - next_cursor
+      - has_more
+    ObjectPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ManifestEntry'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+        commit_id: *id001
+        manifest_digest: *id003
+      required:
+      - items
+      - next_cursor
+      - has_more
+      - commit_id
+      - manifest_digest
+    DatasetRefPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DatasetRef'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - items
+      - next_cursor
+      - has_more
+    MemberPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DatasetMember'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - items
+      - next_cursor
+      - has_more
+    SubjectPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Subject'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - items
+      - next_cursor
+      - has_more
+    CommitPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DatasetCommitDetail'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - items
+      - next_cursor
+      - has_more
+    WorkspacePage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Workspace'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - items
+      - next_cursor
+      - has_more
+    WorkspaceChangePage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WorkspaceChange'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - items
+      - next_cursor
+      - has_more
+    VerificationPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/VerificationRecord'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - items
+      - next_cursor
+      - has_more
+    ExperimentPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Experiment'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - items
+      - next_cursor
+      - has_more
+    AuditPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditEvent'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - items
+      - next_cursor
+      - has_more
+    IndexPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IndexItem'
+        next_cursor:
+          anyOf:
+          - *id002
+          - type: 'null'
+        has_more:
+          type: boolean
+      required:
+      - items
+      - next_cursor
+      - has_more
+    AuthConfiguration:
+      type: object
+      additionalProperties: false
+      properties:
+        issuer: *id014
+        client_id: *id002
+        audience: *id002
+      required:
+      - issuer
+      - client_id
+      - audience
+    ViewerSource:
+      type: object
+      additionalProperties: false
+      properties:
+        commit_id: *id001
+        object_id: *id001
+        sha256: *id003
+        format: *id007
+        content_url: *id014
+        expires_at: *id009
+      required:
+      - commit_id
+      - object_id
+      - sha256
+      - format
+      - content_url
+      - expires_at
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+        maxLength: 2048
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+  responses:
+    Error401:
+      description: 未认证；业务码映射见errors.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error403:
+      description: 无数据集权限；业务码映射见errors.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error404:
+      description: 不存在或不可见；业务码映射见errors.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error409:
+      description: 冲突；业务码映射见errors.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error422:
+      description: 参数或规范错误；业务码映射见errors.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error500:
+      description: 内部错误，使用request_id关联脱敏日志；业务码映射见errors.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error503:
+      description: 依赖暂时不可用；业务码映射见errors.md
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+      headers:
+        Retry-After:
+          description: 重试等待秒数
+          schema:
+            type: integer
+            minimum: 1

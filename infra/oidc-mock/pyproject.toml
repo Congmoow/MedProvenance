@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mvm-oidc-mock"
+version = "0.1.0"
+description = "Guarded dev/test-only OIDC Discovery + JWKS + PKCE S256 mock identity provider for MVM platform."
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]

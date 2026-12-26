@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mvm-protocol"
+version = "0.1.0"
+description = "Protocol adapter package wrapping frozen Manifest v3 / Merkle v1 / Workflow / Trust-Root contracts."
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+validation = ["jsonschema>=4.23"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

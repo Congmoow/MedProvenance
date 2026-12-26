@@ -1,0 +1,60 @@
+# syntax=docker/dockerfile:1.7
+# Multi-stage Linux container target for MVM Python imaging/research worker
+# (packages/protocol + future services/imaging-worker) plus the Rust PyO3/Rayon
+# native extension (crates/hash-engine) built via Maturin.
+#
+# Why Linux Docker?
+# On Windows hosts without MSVC C++ Build Tools or with non-ASCII workspace paths,
+# building PyO3 wheels natively hits ABI/linker and MinGW path friction. Building
+# inside this Linux container produces a clean CPython 3.12 + Rust wheel and runtime.
+#
+# Build from repository root:
+#   docker build -f infra/docker/Dockerfile.python -t mvm-python-base:dev .
+
+FROM python:3.12-slim-bookworm AS rust-builder
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    CARGO_HOME=/usr/local/cargo \
+    RUSTUP_HOME=/usr/local/rustup \
+    PATH=/usr/local/cargo/bin:$PATH
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential \
+      ca-certificates \
+      curl \
+      pkg-config \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+       | sh -s -- -y --profile minimal --default-toolchain stable \
+    && pip install --no-cache-dir maturin>=1.7
+
+WORKDIR /build
+COPY crates/hash-engine ./crates/hash-engine
+
+RUN mkdir -p /wheels \
+    && cd /build/crates/hash-engine \
+    && maturin build --release --features extension-module --out /wheels
+
+FROM python:3.12-slim-bookworm AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONUTF8=1
+
+RUN useradd --create-home --shell /bin/bash --uid 10001 mvm
+
+WORKDIR /app
+
+COPY --from=rust-builder /wheels /wheels
+COPY docs/contracts /app/docs/contracts
+COPY docs/reference /app/docs/reference
+COPY packages/protocol /app/packages/protocol
+
+RUN pip install --no-cache-dir /wheels/*.whl \
+    && pip install --no-cache-dir ./packages/protocol \
+    && rm -rf /wheels \
+    && chown -R mvm:mvm /app
+
+USER mvm
+
+CMD ["python", "-c", "import mvm_protocol, mvm_hash_engine; print('mvm-python-base ready')"]

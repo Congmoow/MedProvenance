@@ -1,0 +1,36 @@
+# Prevent build-context bloat and keep validation caches / local secrets out of images (D-087)
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Python caches & virtual environments
+**/.venv
+**/venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+
+# Node / Next.js artifacts
+**/node_modules
+**/.next
+**/out
+**/dist
+
+# .NET / Avalonia build outputs
+**/bin
+**/obj
+.vs
+.vscode
+.idea
+
+# Rust build outputs
+**/target
+
+# Local contract/database validation caches & datasets
+docs/contracts/.native-validation
+datasets
+**/*.log
