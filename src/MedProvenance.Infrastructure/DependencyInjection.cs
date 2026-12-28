@@ -42,8 +42,11 @@ public static class DependencyInjection
         services.AddOptions<Chain.ChainOptions>().BindConfiguration("Chain");
         services.AddSingleton<ChainServices>();
         services.AddScoped<Releases>();
+        services.AddScoped<Abandonment>();
         services.AddScoped<EvidenceService>();
         services.AddScoped<Verifications>();
+        services.AddScoped<Exports>();
+        services.AddScoped<VersionIndexes>();
         services.AddSingleton<IHashEngine, ManagedStreamingHashEngine>();
         return services;
     }

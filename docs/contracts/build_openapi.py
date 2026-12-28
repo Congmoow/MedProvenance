@@ -39,6 +39,9 @@ add('DatasetUpdate',{'name':{'type':'string','minLength':1,'maxLength':200},'des
 S['DatasetUpdate']['minProperties']=1
 S['DatasetUpdate']['description']='至少提供一个待更新字段；仅数据集 OWNER 可编辑名称/描述或将 ACTIVE 数据集归档为 ARCHIVED。非法状态转换返回 409 INVALID_STATE_TRANSITION。'
 add('Dataset',{'id':U,'name':STR,'description':STR,'data_type':enum('DICOM','NIFTI','MIXED'),'owner_id':U,'status':enum('ACTIVE','ARCHIVED'),'created_at':T,'updated_at':T})
+S['Dataset']['properties']['membership_role']=enum('OWNER','EDITOR','REVIEWER','VIEWER')
+S['Dataset']['properties'].update(main_commit_id=nullable(U),head_label=nullable(STR),entry_count=N,
+    case_count=N,total_bytes=N,cover_object_id=nullable(U),release_status=nullable(STR))
 add('ObjectUploadRequest',{'file':{'type':'string','format':'binary'},'subject_id':U,'object_type':enum('CASE','IMAGE','ANNOTATION','METADATA','OTHER'),'stable_key':STR,'relative_path':STR,'role':state['role'],'format':state['format'],'metadata_snapshot':ref('MetadataSnapshot')},('format','metadata_snapshot'))
 S['ObjectUploadRequest']['description']='format 和 metadata_snapshot.semantic 仅为可选校验提示。服务端从读回字节独立提取并比对（DICOM 顶层 8 键、精确十进制与 NIfTI 16 元素矩阵/-0.0 归零遵循 D-088），冲突返回 422；验收通过后原子绑定 dataset_file_objects。标注（SEG/NIfTI Mask）须提供 annotation_targets；DICOM-SR 建议归为 role=metadata；.xlsx/.xls/.txt/.xml/.zip 归为 format=OTHER。'
 add('ObjectUpload',{'object_id':V7,'file_object_id':U,'sha256':D,'size_bytes':N,'content_status':{'const':'READY'},'state':ref('ObjectState')})
@@ -102,6 +105,9 @@ for digest in ['manifest_digest','changeset_digest','merkle_root','commitment_di
     for side in ['expected','actual']: vprops[digest+'_'+side] = D if side=='expected' and digest in ['manifest_digest','merkle_root'] else nullable(D)
 add('EvidenceIssue',{'commit_id':U,'component':enum('MANIFEST','CHANGESET','BUNDLE','FILE','CHAIN'),'object_digest':nullable(D),'reason':enum('MISSING','UNREACHABLE','ACCESS_DENIED','MISMATCH','INVALID_SCHEMA'),'message':STR})
 add('VerificationRecord',vprops)
+# 展示和受权取件信息不参与冻结协议字节，字段可选以兼容旧客户端。
+S['DatasetCommitDetail']['properties']['creator_display_name']=STR
+S['VerificationRecord']['properties'].update(report_download_url=nullable(URL),report_expires_at=nullable(T))
 S['VerificationRecord']['allOf']=[{'if':{'properties':{'completed_at':{'type':'string'}}},'then':{'properties':{'report_object_id':U,'status':enum('PASS','FILE_MISMATCH','MANIFEST_MISMATCH','CHANGESET_MISMATCH','EVIDENCE_MISMATCH','MERKLE_MISMATCH','CHAIN_MISMATCH','INCOMPLETE','ERROR')}},'else':{'properties':{'status':{'const':'RUNNING'},'report_object_id':{'type':'null'}}}}]
 add('EvidenceNode',{'commit_id':U,'manifest_digest':D,'changeset_digest':D,'parent_commit_id':nullable(U),'parent_manifest_digest':nullable(D)})
 add('BundleDescriptor',{'evidence_bundle_schema_version':{'const':'1.0'},'canonicalization_scheme':{'const':'RFC8785-JCS'},'dataset_id':U,'dataset_commit_id':U,'manifest_digest':D,'nodes':arr(ref('EvidenceNode'))})
@@ -246,6 +252,9 @@ add('AuthConfiguration',{'issuer':URL,'client_id':STR,'audience':STR})
 op('/auth/configuration','get','getAuthConfiguration','AuthConfiguration',description='返回部署固定的机构身份提供方和公共客户端配置。Web 使用授权码及 PKCE 登录，API 校验签发方、受众、有效期和本地用户状态。')
 paths['/auth/configuration']['get']['security']=[]
 add('ViewerSource',{'commit_id':U,'object_id':U,'sha256':D,'format':state['format'],'content_url':URL,'expires_at':T})
+S['ViewerSource']['properties'].update(thumbnail_url=nullable(URL),modality=nullable(STR),
+    frame_count=nullable(N),study_uid=nullable(STR),series_uid=nullable(STR),
+    rendering=enum('DICOM_VOLUME','DICOM_2D','NIFTI_VOLUME','REPORT','MASK','OTHER'))
 op('/datasets/{dataset_id}/commits/{commit_id}/objects/{object_id}/viewer','get','resolveViewer','ViewerSource',description='固定快照内定位成员后返回带权限检查的浏览代理 URL，详见影像接入契约。')
 op('/users/me','get','getCurrentUser','UserProfile')
 op('/datasets/{dataset_id}/members','get','listMembers','MemberPage',paged=True,description='数据集 OWNER 查看权限清单。')

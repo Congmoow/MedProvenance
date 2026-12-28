@@ -20,6 +20,7 @@ public static class WorkerHost
         builder.Services.AddScoped<CommitProcessor>();
         builder.Services.AddScoped<History>();
         builder.Services.AddScoped<ReleaseProcessor>();
+        builder.Services.AddScoped<FenceProcessor>();
         builder.Services.Configure<SignerEndpoint>(builder.Configuration.GetSection("Signer"));
         builder.Services.AddSingleton<InstitutionalSigner>();
         builder.Services.AddSingleton<ReleaseActivities>();

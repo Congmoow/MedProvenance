@@ -68,11 +68,25 @@ public sealed class TemporalWorkerHostService(ILogger<TemporalWorkerHostService>
                         SELECT q.id AS release_request_id,q.commit_id AS dataset_commit_id
                         FROM outbox_events o JOIN release_requests q ON q.id=o.aggregate_id
                         WHERE o.event_type='ReleaseRequested' AND o.available_at<=now()
-                          AND q.status IN ('PENDING','RUNNING','RETRYABLE') ORDER BY o.created_at
+                          AND q.status IN ('PENDING','RUNNING','RETRYABLE')
+                          AND coalesce(q.error_code,'') NOT IN ('ABANDON_PENDING','ABANDONMENT_UNSAFE') ORDER BY o.created_at
                         """, cancellationToken: ct))).ToArray();
                     evidence = (await sql.QueryAsync<EvidenceTask>(new CommandDefinition("""
                         SELECT id,'evidence' AS kind FROM evidence_build_jobs WHERE status IN ('PENDING','RUNNING')
                         UNION ALL SELECT id,'verify' AS kind FROM verification_records WHERE status='RUNNING'
+                        UNION ALL SELECT id,'export' AS kind FROM export_jobs WHERE status IN ('PENDING','RUNNING')
+                        UNION ALL SELECT d.id,'index' AS kind FROM derived_indexes d
+                            JOIN dataset_commits c ON c.id=d.commit_id
+                            WHERE d.status='BUILDING' AND (d.index_type NOT IN ('OBJECT_HISTORY','CASE_HISTORY')
+                                OR c.parent_commit_id IS NULL OR EXISTS(
+                                    SELECT 1 FROM derived_indexes p WHERE p.commit_id=c.parent_commit_id
+                                      AND p.index_type=d.index_type AND p.builder_version=d.builder_version
+                                      AND p.status='READY'))
+                        UNION ALL SELECT e.request_id,'abandon' AS kind FROM audit_events e
+                            JOIN release_records r ON r.chain_anchor_id=e.resource_id
+                            JOIN release_requests q ON r.release_request_id=q.id
+                            WHERE e.action='ABANDON_REQUESTED' AND q.error_code='ABANDON_PENDING'
+                              AND NOT EXISTS (SELECT 1 FROM audit_events d WHERE d.request_id=e.request_id AND d.action='ABANDON_DENIED')
                         """, cancellationToken: ct))).ToArray();
                 }
                 foreach (var task in evidence)

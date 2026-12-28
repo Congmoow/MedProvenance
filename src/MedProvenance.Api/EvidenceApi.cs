@@ -81,6 +81,18 @@ internal sealed class Downloads(IDataProtectionProvider provider, PlatformSessio
             if (item.Kind is not ("PROTOCOL" or "CONTENT" or "EXPORT" or "REPORT" or "INDEX")) throw Errors.Hidden();
             var file = await store.ByDigestAsync(item.Digest);
             file.RequireReady();
+            if (item.Kind == "EXPORT")
+            {
+                var access = await db.RequiredAsync<bool>("""
+                    SELECT EXISTS(SELECT 1 FROM export_jobs j WHERE j.commit_id=@commit
+                        AND j.artifact_file_object_id=@fileObjectId AND j.status='COMPLETED'
+                        AND j.requested_by_user_id=@actor AND NOT EXISTS(
+                            SELECT 1 FROM commit_items i JOIN file_objects f ON f.id=i.file_object_id
+                            WHERE i.commit_id=j.commit_id AND j.object_ids_json ? i.object_id::text
+                              AND f.content_status<>'READY'))
+                    """, new { item.Commit, file.FileObjectId, actor = db.User.Id });
+                if (!access) throw Errors.Hidden();
+            }
             if (item.Kind == "CONTENT")
             {
                 var member = await db.RequiredAsync<bool>("""
@@ -104,6 +116,32 @@ internal static class EvidenceApi
     public static void MapEvidence(this RouteGroupBuilder api)
     {
         var commits = api.MapGroup("/datasets/{dataset:guid}/commits/{id:guid}");
+        commits.MapPost("/exports", async (Guid dataset, Guid id, ExportInput input, Exports exports, HttpRequest req) =>
+            Results.Json((await exports.SubmitAsync(dataset, id, input, req.Key())).Response(), statusCode: 202))
+            .WithName("createExport");
+        api.MapGet("/exports/{id:guid}", async (Guid id, Exports exports, ContentStore store, Downloads files) =>
+        {
+            var job = await exports.GetAsync(id);
+            if (job.ArtifactFileObjectId is not { } output) return Results.Ok(job.Response());
+            var file = await store.InternalFileAsync(output);
+            var expiry = DateTimeOffset.UtcNow.AddMinutes(10);
+            return Results.Ok(job.Response(files.Issue(job.DatasetId, job.CommitId, file.Sha256, "EXPORT", expiry), expiry));
+        }).WithName("getExport");
+        commits.MapGet("/indexes", async (Guid dataset, Guid id, string? index_type, VersionIndexes service,
+            Downloads files, PlatformSession db, HttpContext http) =>
+        {
+            await service.QueueAsync(dataset, id, index_type);
+            var expiry = DateTimeOffset.UtcNow.AddMinutes(10);
+            return await HttpContract.PageAsync<IndexRow>(http, db,
+                (p, n) => service.ListAsync(id, index_type, p, n), row => new(row.BuiltAt!.Value, row.Id), index_type ?? "", row => new
+                {
+                    row.IndexType,
+                    row.IndexDigest,
+                    row.PayloadDigest,
+                    payload_download_url = files.Issue(dataset, id, row.PayloadDigest!, "INDEX", expiry),
+                    expires_at = expiry
+                });
+        }).WithName("listIndexes");
         commits.MapGet("/evidence", async (Guid dataset, Guid id, string expected_manifest_digest, History history,
             EvidenceService evidence, Downloads files) =>
         {
@@ -125,8 +163,25 @@ internal static class EvidenceApi
             Results.Ok((await evidence.JobAsync(id)).View())).WithName("getEvidenceJob");
         commits.MapPost("/verify", async (Guid dataset, Guid id, VerifyInput input, Verifications verify, HttpRequest req) =>
             Results.Json(await verify.StartAsync(dataset, id, input, req.Key()), statusCode: 202)).WithName("verifyCommit");
-        api.MapGet("/verification/{id:guid}", async (Guid id, Verifications service) =>
-            Results.Ok(await service.GetAsync(id))).WithName("getVerification");
+        api.MapGet("/verification/{id:guid}", async (Guid id, Verifications service, PlatformSession db,
+            ContentStore store, Downloads files) =>
+        {
+            var result = await service.GetAsync(id);
+            if (result.ReportObjectId is not { } reportId) return Results.Ok(result);
+            var dataset = await db.RequiredAsync<Guid>("SELECT dataset_id FROM dataset_commits WHERE id=@commitId",
+                new { result.CommitId });
+            var file = await store.InternalFileAsync(reportId);
+            var expiry = DateTimeOffset.UtcNow.AddMinutes(10);
+            return Results.Ok(result with
+            {
+                ReportDownloadUrl = files.Issue(dataset, result.CommitId, file.Sha256, "REPORT", expiry),
+                ReportExpiresAt = expiry
+            });
+        }).WithName("getVerification");
+        commits.MapGet("/verifications", (Guid dataset, Guid id, Verifications service, PlatformSession db,
+            HttpContext http) => HttpContract.PageAsync<Verification>(http, db,
+                (p, n) => service.ListAsync(dataset, id, p, n), row => new(row.StartedAt, row.Id)))
+            .WithName("listCommitVerifications");
         api.MapGet("/downloads/{token}", (string token, Downloads files) => files.OpenAsync(token));
     }
 }

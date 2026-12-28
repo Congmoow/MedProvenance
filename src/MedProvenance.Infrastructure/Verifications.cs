@@ -11,7 +11,11 @@ public sealed record Verification(Guid Id, Guid CommitId, string ManifestDigestE
     string? CommitmentDigestExpected, string? CommitmentDigestActual, string VerificationScope, string TrustBasis,
     Guid? EvidenceBundleObjectId, string? EvidenceBundleDigestExpected, string? EvidenceBundleDigestActual,
     string EvidenceAvailability, string ChangesetReplayStatus, string Status, DateTime StartedAt,
-    DateTime? CompletedAt, Guid? ReportObjectId, EvidenceIssue[] EvidenceIssues);
+    DateTime? CompletedAt, Guid? ReportObjectId, EvidenceIssue[] EvidenceIssues)
+{
+    public string? ReportDownloadUrl { get; init; }
+    public DateTimeOffset? ReportExpiresAt { get; init; }
+}
 
 public sealed class Verifications(PlatformSession db, History history, EvidenceService evidence, ContentStore store,
     ChainServices chain, Releases releases)

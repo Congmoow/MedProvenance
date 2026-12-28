@@ -10,18 +10,19 @@ public sealed class ReleaseProcessor(PlatformSession db, History history, Releas
 {
     private sealed record Frozen(Guid Id, Guid DatasetId, Guid CommitId, Guid RequestedByUserId, string PublisherAddress,
         string NetworkId, string ContractAddress, string SignerKeyId, string TrustProfileDigest, string ContractProfileDigest,
-        string Status, Guid? ChainAnchorId, string? CommitmentDigest);
+        string Status, Guid? ChainAnchorId, string? CommitmentDigest, string? ErrorCode);
     private const string Current = """
         SELECT q.id,q.dataset_id,q.commit_id,q.requested_by_user_id,q.publisher_address,q.network_id,
             q.contract_address,q.signer_key_id,q.trust_profile_digest,q.contract_profile_digest,q.status,
-            r.chain_anchor_id,r.commitment_digest FROM release_requests q JOIN release_records r ON r.release_request_id=q.id
+            r.chain_anchor_id,r.commitment_digest,q.error_code FROM release_requests q JOIN release_records r ON r.release_request_id=q.id
         WHERE q.id=@request
         """;
 
     private Task<Frozen> LoadAsync(Guid request, bool locked = false) =>
         db.RequiredAsync<Frozen>(Current + (locked ? " FOR UPDATE OF q,r" : ""), new { request });
 
-    private static bool Terminal(Frozen x) => x.Status is "CONFIRMED" or "FAILED" or "ABANDONED" or "RECONCILE_FAILED";
+    private static bool Terminal(Frozen x) => x.Status is "CONFIRMED" or "FAILED" or "ABANDONED" or "RECONCILE_FAILED"
+        || x.ErrorCode is "ABANDON_PENDING" or "ABANDONMENT_UNSAFE";
 
     public async Task<bool> ExecuteAsync(Guid request, Guid commit, int step, CancellationToken ct)
     {

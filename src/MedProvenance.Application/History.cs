@@ -5,7 +5,7 @@ namespace MedProvenance.Application;
 public sealed record CommitInfo(Guid Id, Guid DatasetId, int CommitNumber, string Label, string Message, DateTime AuthoredAt,
     Guid? RestoredFromCommitId, string Status, Guid? ParentCommitId, Guid ChangesetId, string ChangesetDigest,
     string ManifestDigest, string MerkleRoot, Guid ManifestObjectId, string ManifestSchemaVersion, string MerkleSchemaVersion,
-    long EntryCount, long CaseShardCount, Guid CreatedBy, DateTime CreatedAt);
+    long EntryCount, long CaseShardCount, Guid CreatedBy, DateTime CreatedAt, string CreatorDisplayName);
 
 public sealed record ChangesetHeader(Guid ChangesetObjectId, string? ParentManifestDigest,
     string? RestoredFromManifestDigest, long ItemCount);
@@ -15,10 +15,12 @@ public sealed class History(PlatformSession db)
     private const string Query = """
         SELECT c.id,c.dataset_id,c.commit_number,c.label,s.message,s.authored_at,s.restored_from_commit_id,c.status,
             c.parent_commit_id,c.changeset_id,s.changeset_digest,c.manifest_digest,c.merkle_root,c.manifest_object_id,
-            m.manifest_schema_version,m.merkle_schema_version,m.entry_count,m.case_shard_count,c.created_by,c.created_at
+            m.manifest_schema_version,m.merkle_schema_version,m.entry_count,m.case_shard_count,c.created_by,c.created_at,
+            u.display_name AS creator_display_name
         FROM dataset_commits c
         JOIN changesets s ON s.id=c.changeset_id
         JOIN manifests m ON m.commit_id=c.id
+        JOIN users u ON u.id=c.created_by
         """;
 
     public async Task<CommitInfo> ReadAsync(Guid dataset, Guid id)

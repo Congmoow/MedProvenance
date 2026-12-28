@@ -16,6 +16,7 @@ internal static class PlatformApi
         Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
         builder.Services.AddScoped<PlatformSession>();
         builder.Services.AddScoped<Datasets>();
+        builder.Services.AddScoped<Collaboration>();
         builder.Services.AddScoped<ContentStore>();
         builder.Services.AddScoped<Imports>();
         builder.Services.AddScoped<Workspaces>();
@@ -114,6 +115,7 @@ internal static class PlatformApi
             HttpContract.PageAsync<DatasetRef>(http, db, (p, n) => datasets.RefsAsync(id, p, n), r => new(r.CreatedAt, r.Id)))
             .WithName("listRefs");
         api.MapImports();
+        api.MapCollaboration();
         api.MapWorkspaces();
         api.MapCommits();
         api.MapEvidence();
@@ -124,6 +126,9 @@ internal static class PlatformApi
             Results.Ok(await service.ByCommitAsync(dataset, id))).WithName("getRelease");
         api.MapGet("/release-requests/{id:guid}", async (Guid id, Releases service) =>
             Results.Ok(await service.GetAsync(id))).WithName("getReleaseRequest");
+        api.MapPost("/release-requests/{id:guid}/abandon", async (Guid id, AbandonInput input,
+            Abandonment service, HttpRequest req) =>
+            Results.Ok(await service.RequestAsync(id, input, req.Key()))).WithName("abandonRelease");
         api.MapGet("/chain/transactions/{hash}", async (string hash, Releases service) =>
             Results.Ok(await service.TransactionAsync(hash))).WithName("getChainTransaction");
         api.MapPost("/datasets/{dataset:guid}/branches", async (Guid dataset, BranchInput input, Branches service,

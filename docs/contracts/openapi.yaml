@@ -2852,6 +2852,32 @@ components:
           type: string
           format: date-time
         updated_at: *id009
+        membership_role:
+          type: string
+          enum:
+          - OWNER
+          - EDITOR
+          - REVIEWER
+          - VIEWER
+        main_commit_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        head_label:
+          anyOf:
+          - *id002
+          - type: 'null'
+        entry_count: *id004
+        case_count: *id004
+        total_bytes: *id004
+        cover_object_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        release_status:
+          anyOf:
+          - *id002
+          - type: 'null'
       required:
       - id
       - name
@@ -3623,6 +3649,7 @@ components:
         case_shard_count: *id004
         created_by: *id001
         created_at: *id009
+        creator_display_name: *id002
       required:
       - id
       - dataset_id
@@ -4099,6 +4126,14 @@ components:
         evidence_bundle_digest_actual:
           anyOf:
           - *id003
+          - type: 'null'
+        report_download_url:
+          anyOf:
+          - *id014
+          - type: 'null'
+        report_expires_at:
+          anyOf:
+          - *id009
           - type: 'null'
       required:
       - id
@@ -5646,6 +5681,35 @@ components:
         format: *id007
         content_url: *id014
         expires_at: *id009
+        thumbnail_url:
+          anyOf:
+          - *id014
+          - type: 'null'
+        modality:
+          anyOf:
+          - *id002
+          - type: 'null'
+        frame_count:
+          anyOf:
+          - *id004
+          - type: 'null'
+        study_uid:
+          anyOf:
+          - *id002
+          - type: 'null'
+        series_uid:
+          anyOf:
+          - *id002
+          - type: 'null'
+        rendering:
+          type: string
+          enum:
+          - DICOM_VOLUME
+          - DICOM_2D
+          - NIFTI_VOLUME
+          - REPORT
+          - MASK
+          - OTHER
       required:
       - commit_id
       - object_id

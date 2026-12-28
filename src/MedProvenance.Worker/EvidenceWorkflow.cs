@@ -37,6 +37,9 @@ public sealed class EvidenceActivities(IServiceScopeFactory scopes, ILogger<Evid
             switch (task.Kind)
             {
                 case "verify": await services.GetRequiredService<Verifications>().ProcessAsync(task.Id); break;
+                case "export": await services.GetRequiredService<Exports>().ProcessAsync(task.Id); break;
+                case "index": await services.GetRequiredService<VersionIndexes>().ProcessAsync(task.Id); break;
+                case "abandon": await services.GetRequiredService<FenceProcessor>().ProcessAsync(task.Id); break;
                 case "evidence": await services.GetRequiredService<EvidenceService>().BuildAsync(task.Id); break;
                 default: throw new InvalidOperationException("未知核验任务。");
             }
