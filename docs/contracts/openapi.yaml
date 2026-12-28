@@ -4949,6 +4949,11 @@ components:
         exclude_quarantined:
           type: boolean
           default: true
+        object_ids:
+          type: array
+          items: *id001
+          uniqueItems: true
+          description: 与其他筛选条件取交集。省略时不限对象，显式空数组返回空子集。
       required: []
     ClinicalViewRequest:
       type: object
@@ -4991,6 +4996,11 @@ components:
         expires_at:
           anyOf:
           - *id009
+          - type: 'null'
+        metadata_digest: *id003
+        semantic_metadata_digest:
+          anyOf:
+          - *id003
           - type: 'null'
       required:
       - object_id

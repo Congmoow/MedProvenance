@@ -55,6 +55,68 @@ pub unsafe extern "C" fn mvm_sha256_bytes(input: *const u8, len: usize, output: 
     })
 }
 
+/// 缓存取件使用分块更新，避免重新按路径打开已验证的文件。
+pub struct MvmSha256State(sha2::Sha256);
+
+#[no_mangle]
+pub extern "C" fn mvm_sha256_stream_new() -> *mut MvmSha256State {
+    catch_unwind(|| Box::into_raw(Box::new(MvmSha256State(sha2::Sha256::default()))))
+        .unwrap_or(ptr::null_mut())
+}
+
+/// # Safety
+/// state 必须是未释放且无并发访问的上下文，input 指向 len 个可读字节。
+#[no_mangle]
+pub unsafe extern "C" fn mvm_sha256_stream_update(
+    state: *mut MvmSha256State,
+    input: *const u8,
+    len: usize,
+) -> i32 {
+    use sha2::Digest;
+    guarded(|| {
+        if state.is_null() || (input.is_null() && len > 0) {
+            return MVM_STATUS_NULL_POINTER;
+        }
+        if len > 0 {
+            unsafe {
+                (*state).0.update(slice::from_raw_parts(input, len));
+            }
+        }
+        MVM_STATUS_OK
+    })
+}
+
+/// # Safety
+/// state 须保持有效且独占。output 指向 32 个可写字节。调用完成后仍需释放上下文。
+#[no_mangle]
+pub unsafe extern "C" fn mvm_sha256_stream_finish(
+    state: *mut MvmSha256State,
+    output: *mut u8,
+) -> i32 {
+    use sha2::Digest;
+    guarded(|| {
+        if state.is_null() || output.is_null() {
+            return MVM_STATUS_NULL_POINTER;
+        }
+        let value = unsafe { (*state).0.finalize_reset() };
+        unsafe {
+            ptr::copy_nonoverlapping(value.as_ptr(), output, 32);
+        }
+        MVM_STATUS_OK
+    })
+}
+
+/// # Safety
+/// 仅可传入本库分配且尚未释放的上下文，释放后不得再次调用。
+#[no_mangle]
+pub unsafe extern "C" fn mvm_sha256_stream_free(state: *mut MvmSha256State) {
+    if !state.is_null() {
+        let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+            drop(Box::from_raw(state));
+        }));
+    }
+}
+
 /// Opaque handle backing the streaming Merkle v1 C ABI builder.
 pub struct MvmMerkleBuilderHandle {
     inner: MerkleV1Builder,

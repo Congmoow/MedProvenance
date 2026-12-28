@@ -12,7 +12,8 @@ public static class HashEngines
         "mvm_sha256_bytes","mvm_canonical_jcs","mvm_free_buffer","mvm_hash_file_sha256","mvm_hash_file_sha256_cancelable",
         "mvm_sha256_canonical_jcs","mvm_merkle_leaf_hash_v1","mvm_merkle_builder_new","mvm_merkle_builder_free",
         "mvm_merkle_builder_push_entry_json","mvm_merkle_builder_push_leaf_hash","mvm_merkle_builder_finalize",
-        "mvm_merkle_v2_root_from_shards","mvm_verify_merkle_v2_proof"
+        "mvm_merkle_v2_root_from_shards","mvm_verify_merkle_v2_proof",
+        "mvm_sha256_stream_new","mvm_sha256_stream_update","mvm_sha256_stream_finish","mvm_sha256_stream_free"
     ];
 
     public static IHashEngine Configured() => Create(Environment.GetEnvironmentVariable("MVM_HASH_ENGINE"),

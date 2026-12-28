@@ -36,6 +36,15 @@ public sealed class NativeEngineTests
         var managed = new ManagedStreamingHashEngine();
         Assert.Equal(managed.Sha256([]), rust.Sha256([]));
         Assert.Equal(managed.Sha256([0, 255, 0, 1]), rust.Sha256([0, 255, 0, 1]));
+        foreach (var engine in new IHashEngine[] { managed, rust })
+        {
+            using var stream = new StreamingDigest(engine);
+            stream.Add([0, 255]);
+            stream.Add([]);
+            stream.Add([0, 1]);
+            Assert.Equal(engine.Sha256([0, 255, 0, 1]), stream.Finish());
+            Assert.Throws<ObjectDisposedException>(() => stream.Add([1]));
+        }
         foreach (var value in new[]{"""{"\ue000":1,"😀":2,"检查":"\n\tü"}""",
             """[true,0,9007199254740991,-9007199254740991,null]"""})
         {

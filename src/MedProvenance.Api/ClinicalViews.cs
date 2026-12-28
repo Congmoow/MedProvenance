@@ -5,7 +5,7 @@ using MedProvenance.Protocol;
 namespace MedProvenance.Api;
 
 internal sealed record ClinicalFilters(string[]? CaseIds = null, string[]? Roles = null, string[]? Formats = null,
-    string[]? Modalities = null, string? SplitTag = null, bool ExcludeQuarantined = true);
+    string[]? Modalities = null, string? SplitTag = null, bool ExcludeQuarantined = true, Guid[]? ObjectIds = null);
 internal sealed record ClinicalInput(string ExpectedManifestDigest, ClinicalFilters? Filters = null, bool IncludeDownloadUrls = false);
 
 internal sealed class ClinicalViews(PlatformSession db, History history, ContentStore store, Downloads links)
@@ -176,6 +176,7 @@ internal sealed class ClinicalViews(PlatformSession db, History history, Content
     {
         var detail = await FixedAsync(dataset, commit, input.ExpectedManifestDigest);
         var filter = input.Filters ?? new ClinicalFilters();
+        if (filter.ObjectIds is { } ids && (ids.Contains(Guid.Empty) || ids.Distinct().Count() != ids.Length)) throw Errors.Invalid();
         if (filter.Roles?.Any(x => x is not ("image" or "annotation" or "metadata" or "other")) == true
             || filter.Formats?.Any(x => x is not ("DICOM" or "NIfTI" or "PNG" or "JSON" or "CSV" or "OTHER")) == true)
             throw Errors.Invalid();
@@ -192,12 +193,13 @@ internal sealed class ClinicalViews(PlatformSession db, History history, Content
               JOIN commit_items i ON i.commit_id=h.commit_id AND i.object_id=m.object_id
               JOIN file_objects f ON f.id=m.file_object_id
             WHERE h.commit_id=@commit AND (CAST(@caseIds AS text[]) IS NULL OR m.case_id=ANY(@caseIds))
+              AND (CAST(@objectIds AS uuid[]) IS NULL OR m.object_id=ANY(@objectIds))
               AND (CAST(@roles AS text[]) IS NULL OR m.role=ANY(@roles))
               AND (CAST(@formats AS text[]) IS NULL OR m.format=ANY(@formats))
               AND (CAST(@modalities AS text[]) IS NULL OR i.metadata_snapshot->'semantic'->>'Modality'=ANY(@modalities))
               AND (CAST(@splitTag AS text) IS NULL OR i.metadata_snapshot->>'split_tag'=@splitTag)
             ORDER BY m.object_id
-            """, new { commit, filter.CaseIds, filter.Roles, filter.Formats, filter.Modalities, filter.SplitTag });
+            """, new { commit, filter.CaseIds, filter.Roles, filter.Formats, filter.Modalities, filter.SplitTag, filter.ObjectIds });
         var rows = matched.Where(r => r.ContentStatus == "READY" || !filter.ExcludeQuarantined && r.ContentStatus == "QUARANTINED").ToArray();
         var subset = new SubsetManifest("1.0", dataset, commit, detail.ManifestDigest, "RFC8785-JCS", rows.Select(x => x.Entry()).ToArray());
         var hash = CanonicalJson.Digest(subset);
@@ -229,6 +231,8 @@ internal sealed class ClinicalViews(PlatformSession db, History history, Content
                 e.Sha256,
                 e.SizeBytes,
                 e.LeafHash,
+                e.MetadataDigest,
+                e.SemanticMetadataDigest,
                 e.ContentStatus,
                 download_url = input.IncludeDownloadUrls && e.ContentStatus == "READY" ?
                     links.Issue(dataset, commit, e.Sha256, "CONTENT", expiry, e.ObjectId) : null,

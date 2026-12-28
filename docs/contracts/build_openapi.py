@@ -153,9 +153,11 @@ add('AuditEvent',{'id':U,'action':STR,'resource_type':STR,'resource_id':U,'creat
 add('IndexItem',{'index_type':enum('OBJECT_HISTORY','CASE_HISTORY','STATS','DIFF','MERKLE_TREE'),'index_digest':D,'payload_digest':D,'payload_download_url':URL,'expires_at':T})
 # D-090: Clinical-Sparse Mount, Merkle Inclusion Proofs, Split Leakage Guard, Subject Blast Radius & Redaction
 add('ClinicalViewFilter',{'case_ids':arr(STR),'roles':arr(state['role']),'formats':arr(state['format']),'modalities':arr(STR),'split_tag':STR,'exclude_quarantined':{'type':'boolean','default':True}},('case_ids','roles','formats','modalities','split_tag','exclude_quarantined'))
+S['ClinicalViewFilter']['properties']['object_ids']={**arr(U),'uniqueItems':True,'description':'与其他筛选条件取交集。省略时不限对象，显式空数组返回空子集。'}
 add('ClinicalViewRequest',{'expected_manifest_digest':D,'filters':ref('ClinicalViewFilter'),'include_download_urls':{'type':'boolean','default':False}},('filters','include_download_urls'))
 S['ClinicalViewRequest']['description']='基于固定 Commit 与 expected_manifest_digest 解析临床语义稀疏视图（供 Proof-Carrying DataLoader / 虚拟挂载 / mvm-cache-daemon 懒加载与实时 SHA-256 校验）。过滤项放 POST Body 避免病例列表进入 URL 日志；不匹配摘要返回 409 MANIFEST_MISMATCH。'
 add('ClinicalViewEntry',{'object_id':U,'case_id':STR,'role':state['role'],'format':state['format'],'relative_path':STR,'sha256':D,'size_bytes':N,'leaf_hash':nullable(D),'content_status':enum('READY','QUARANTINED'),'download_url':nullable(URL),'expires_at':nullable(T)})
+S['ClinicalViewEntry']['properties'].update(metadata_digest=D,semantic_metadata_digest=nullable(D))
 add('ClinicalViewManifest',{'dataset_id':U,'commit_id':U,'manifest_digest':D,'merkle_root':D,'subset_manifest_digest':D,'matched_object_count':N,'excluded_quarantined_count':N,'total_unique_bytes':N,'entries':arr(ref('ClinicalViewEntry')),'next_cursor':nullable(STR),'has_more':{'type':'boolean'}})
 add('CaseShardRef',{'case_id':STR,'entry_count':N,'case_manifest_digest':D,'case_merkle_root':D,'download_url':nullable(URL),'expires_at':nullable(T)},('download_url','expires_at'))
 S['CaseShardRef']['description']='Manifest v4 / Merkle v2 的病例分片承诺引用（D-091）；前 4 个核心字段组成上层树叶子输入（SHA256(0x03 || JCS(case_shard_ref))），download_url/expires_at 仅为在线响应元数据不参与摘要。'
