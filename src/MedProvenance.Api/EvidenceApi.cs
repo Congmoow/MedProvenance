@@ -8,16 +8,16 @@ using Microsoft.AspNetCore.DataProtection;
 
 namespace MedProvenance.Api;
 
-internal sealed record DownloadTicket(Guid Dataset, Guid Commit, string Digest, string Kind);
+internal sealed record DownloadTicket(Guid Dataset, Guid Commit, string Digest, string Kind, Guid? ObjectId = null);
 internal sealed class Downloads(IDataProtectionProvider provider, PlatformSession db,
     EvidenceService evidence, ContentStore store, History history)
 {
     private ITimeLimitedDataProtector Protector => provider.CreateProtector(
         "MedProvenance.Content.v1", db.User.Id.ToString()).ToTimeLimitedDataProtector();
 
-    public string Issue(Guid dataset, Guid commit, string digest, string kind, DateTimeOffset expiry)
+    public string Issue(Guid dataset, Guid commit, string digest, string kind, DateTimeOffset expiry, Guid? objectId = null)
     {
-        var ticket = new DownloadTicket(dataset, commit, digest, kind);
+        var ticket = new DownloadTicket(dataset, commit, digest, kind, objectId);
         return "/api/v1/downloads/" + Protector.Protect(ContractJson.Encode(ticket), expiry);
     }
 
@@ -48,7 +48,7 @@ internal sealed class Downloads(IDataProtectionProvider provider, PlatformSessio
         });
     }
 
-    public async Task<IResult> OpenAsync(string token)
+    public async Task<IResult> OpenAsync(string token, int? frame, double? center, double? width)
     {
         DownloadTicket item;
         try { item = CanonicalJson.Decode<DownloadTicket>(Protector.Unprotect(token)); }
@@ -78,7 +78,7 @@ internal sealed class Downloads(IDataProtectionProvider provider, PlatformSessio
                 temp.Position = 0;
                 return Results.Stream(temp, "application/zip", $"evidence-{item.Commit:D}.zip");
             }
-            if (item.Kind is not ("PROTOCOL" or "CONTENT" or "EXPORT" or "REPORT" or "INDEX")) throw Errors.Hidden();
+            if (item.Kind is not ("PROTOCOL" or "CONTENT" or "EXPORT" or "REPORT" or "INDEX" or "THUMBNAIL" or "OHIF")) throw Errors.Hidden();
             var file = await store.ByDigestAsync(item.Digest);
             file.RequireReady();
             if (item.Kind == "EXPORT")
@@ -93,14 +93,32 @@ internal sealed class Downloads(IDataProtectionProvider provider, PlatformSessio
                     """, new { item.Commit, file.FileObjectId, actor = db.User.Id });
                 if (!access) throw Errors.Hidden();
             }
-            if (item.Kind == "CONTENT")
+            if (item.Kind is "CONTENT" or "THUMBNAIL" or "OHIF")
             {
                 var member = await db.RequiredAsync<bool>("""
-                    SELECT EXISTS(SELECT 1 FROM commit_items WHERE commit_id=@commit AND file_object_id=@id)
-                    """, new { item.Commit, id = file.FileObjectId });
+                    SELECT EXISTS(SELECT 1 FROM commit_items WHERE commit_id=@commit AND file_object_id=@id AND object_id=@objectId)
+                    """, new { item.Commit, item.ObjectId, id = file.FileObjectId });
                 if (!member) throw Errors.Hidden();
             }
+            if (item.Kind == "OHIF")
+            {
+                await temp.DisposeAsync();
+                var expiration = DateTimeOffset.UtcNow.AddMinutes(10);
+                return Results.Ok(await Viewer.DicomJsonAsync(item, db, store, (id, digest) =>
+                    Issue(item.Dataset, item.Commit, digest, "CONTENT", expiration, id)));
+            }
             await store.ReadVerifiedAsync(file.Blob, temp);
+            if (item.Kind == "THUMBNAIL")
+            {
+                await using (temp)
+                {
+                    if (frame is < 0 || width is <= 0 || (center != null && !double.IsFinite(center.Value))
+                        || (width != null && !double.IsFinite(width.Value))) throw Errors.Invalid();
+                    var preview = Imaging.SlicePreview.Open(temp, frame, center, width);
+                    if (frame >= preview.FrameCount) throw Errors.Invalid();
+                    return Results.File(FramePng.Encode(preview), "image/png");
+                }
+            }
             return Results.Stream(temp, file.MediaType, file.Sha256, enableRangeProcessing: true);
         }
         catch
@@ -182,6 +200,9 @@ internal static class EvidenceApi
             HttpContext http) => HttpContract.PageAsync<Verification>(http, db,
                 (p, n) => service.ListAsync(dataset, id, p, n), row => new(row.StartedAt, row.Id)))
             .WithName("listCommitVerifications");
-        api.MapGet("/downloads/{token}", (string token, Downloads files) => files.OpenAsync(token));
+        commits.MapGet("/objects/{objectId:guid}/viewer", async (Guid dataset, Guid id, Guid objectId, Viewer handler) =>
+            Results.Ok(await handler.ResolveAsync(dataset, id, objectId))).WithName("resolveViewer");
+        api.MapGet("/downloads/{token}", (string token, int? frame, double? center, double? width, Downloads files) =>
+            files.OpenAsync(token, frame, center, width));
     }
 }

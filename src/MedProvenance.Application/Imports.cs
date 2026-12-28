@@ -146,7 +146,12 @@ public sealed class Imports(PlatformSession db, ContentStore store, IObjectStora
                 modality = header.Format,
                 outcome = "READY",
                 checks = new[] { "FORMAT", "HEADER", "STORAGE_READBACK" },
-                pending_deep_check = header.NeedsDeepCheck
+                pending_deep_check = header.NeedsDeepCheck,
+                semantic_digest = header.SemanticDigest,
+                target_hashes = descriptor?.MetadataSnapshot is { } metadata &&
+                    metadata.TryGetProperty("annotation_targets", out var targets)
+                        ? targets.EnumerateArray().Select(t => t.GetProperty("file_sha256").GetString()).Distinct().ToArray()
+                        : []
             });
             return row;
         }

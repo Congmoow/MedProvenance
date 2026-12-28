@@ -115,7 +115,7 @@ services:
       ORTHANC__OVERWRITE_INSTANCES: "false"
     ports:
       # Loopback-only internal projection; browser MUST access DICOM via authenticated API proxy.
-      - "127.0.0.1:8042:8042"
+      - "127.0.0.1:${MVM_ORTHANC_HOST_PORT:-8042}:8042"
     volumes:
       - orthanc_data:/var/lib/orthanc/db
     healthcheck:
@@ -123,6 +123,14 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    networks:
+      - mvm-dev-net
+
+  ohif:
+    image: ohif/app:v3.11.0@sha256:dee5c696c712082fdd4321b6f5ad94846dc97df5d970548ca0e1d5289667b047
+    profiles: [viewer]
+    ports:
+      - "127.0.0.1:${MVM_OHIF_HOST_PORT:-18082}:80"
     networks:
       - mvm-dev-net
 

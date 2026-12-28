@@ -138,7 +138,7 @@ public sealed class ObjectStorage : IObjectStoragePort, IDisposable
     }
 }
 
-public sealed class PlatformReadiness(ISqlConnectionFactory connections, ObjectStorage storage,
+public sealed class PlatformReadiness(ISqlConnectionFactory connections, ObjectStorage storage, OrthancProjection projection,
     ILogger<PlatformReadiness> logger)
 {
     public async Task<bool> CheckAsync(CancellationToken cancellation)
@@ -158,9 +158,13 @@ public sealed class PlatformReadiness(ISqlConnectionFactory connections, ObjectS
                 SELECT 1 FROM idempotency_records LIMIT 0;
                 """, cancellationToken: deadline.Token));
             component = "MinIO";
-            if (await storage.ProbeAsync(deadline.Token)) return true;
-            logger.LogWarning("MinIO 版本控制或暂存桶检查失败");
-            return false;
+            if (!await storage.ProbeAsync(deadline.Token))
+            {
+                logger.LogWarning("MinIO 版本控制或暂存桶检查失败");
+                return false;
+            }
+            component = "Orthanc";
+            return !projection.Enabled || await projection.ReadyAsync(deadline.Token);
         }
         catch (Exception ex) when (!cancellation.IsCancellationRequested)
         {

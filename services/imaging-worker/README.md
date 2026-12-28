@@ -1,10 +1,17 @@
-# `services/imaging-worker` (`mvm_imaging_worker`)
+# Imaging quality control worker
 
-Dedicated Python Temporal Worker for heavy/scientific medical imaging activities (D-087 / D-089):
+This package runs the `InspectMedicalImage` Temporal activity on `mvm-imaging-qc`. The C# worker coordinates dispatch, writes immutable findings and enforces quarantine. No PostgreSQL credentials or signing keys are needed by this Python process.
 
-The package is a Stage 0 activity skeleton. The queue names and activity responsibilities below are the target boundary. Temporal execution, durable business state, and live image ingestion remain Stage 1 implementation work.
+From the repository root, use Python 3.12 to install the package into the development environment. Supply credentials through the process environment.
 
-- **`mvm-imaging-qc`**: pixel-level burned-in PHI scanning (prioritizing Secondary Capture / RGB DICOM), complex compressed transfer-syntax validation (`pydicom` / `pylibjpeg`), and 3D NIfTI voxel/affine alignment checks (`nibabel` / `SimpleITK`, enforcing `sform_code > 0` priority with `qform` fallback).
-- **`mvm-research-pipeline`**: deterministic MONAI / SimpleITK preprocessing jobs bound to immutable Commit / Subset Manifest inputs.
+```powershell
+.venv/Scripts/python.exe -m pip install -e services/imaging-worker
+.venv/Scripts/python.exe -B -m mvm_imaging_worker
+```
 
-> Business state, synchronous header extraction, RBAC, PostgreSQL writes, and Besu release anchoring remain owned by `.NET 10` (`src/MedProvenance.*`).
+Set `MVM_TEMPORAL_HOST`, `MVM_TEMPORAL_NAMESPACE`, `MVM_IMAGING_QC_QUEUE`, `MVM_S3_ENDPOINT`, `MVM_S3_BUCKET`, `MVM_S3_ACCESS_KEY` and `MVM_S3_SECRET_KEY` for the target stack. The object store identity only needs versioned reads. Do not commit credentials or real imaging data.
+
+- The worker checks the exact object version and SHA-256 before inspection.
+- Secondary Capture, RGB and uncertain burned-in annotation flags trigger pixel text detection. Reports keep counts and finding codes. Detected text requires review and quarantine. A clean result does not certify deidentification.
+- NIfTI checks use the effective affine and compare supplied target geometry. Unsupported codecs or unverified geometry require review.
+- Run [the live QC regression](../../tests/MedProvenance.Integration.Tests/run_qc.py) against an isolated local deployment to check both queues, image validation and durable state. Use [the sample comparison](../../tests/imaging/run_samples.py) only with authorized local inputs.

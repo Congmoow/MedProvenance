@@ -11,6 +11,12 @@ public sealed record SlicePreview(int Width, int Height, int Frame, int FrameCou
     public static SlicePreview Open(string file, int? requested = null, double? center = null, double? width = null)
     {
         using var source = File.OpenRead(file);
+        return Open(source, requested, center, width);
+    }
+
+    public static SlicePreview Open(Stream source, int? requested = null, double? center = null, double? width = null)
+    {
+        source.Position = 0;
         Span<byte> magic = stackalloc byte[4];
         source.ReadExactly(magic);
         source.Position = 0;

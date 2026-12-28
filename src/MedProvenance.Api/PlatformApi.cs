@@ -24,6 +24,7 @@ internal static class PlatformApi
         builder.Services.AddScoped<History>();
         builder.Services.AddScoped<Branches>();
         builder.Services.AddScoped<Downloads>();
+        builder.Services.AddScoped<Viewer>();
         bool isTest = builder.Environment.IsEnvironment("Test") || builder.Environment.IsDevelopment();
         var approved = builder.Configuration.GetSection("Imports:ApprovedTestReports").Get<string[]>() ?? [];
         builder.Services.AddSingleton(new ImportPolicy(isTest, approved.ToHashSet(StringComparer.Ordinal)));

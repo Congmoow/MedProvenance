@@ -25,6 +25,7 @@ public static class WorkerHost
         builder.Services.AddSingleton<InstitutionalSigner>();
         builder.Services.AddSingleton<ReleaseActivities>();
         builder.Services.AddSingleton<EvidenceActivities>();
+        builder.Services.AddSingleton<ImagingActivities>();
         builder.Services.AddSingleton(new ImportPolicy(builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Test"),
             (builder.Configuration.GetSection("Imports:ApprovedTestReports").Get<string[]>() ?? []).ToHashSet()));
         builder.Services.AddSingleton<CommitActivities>();

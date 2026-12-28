@@ -253,6 +253,7 @@ op('/auth/configuration','get','getAuthConfiguration','AuthConfiguration',descri
 paths['/auth/configuration']['get']['security']=[]
 add('ViewerSource',{'commit_id':U,'object_id':U,'sha256':D,'format':state['format'],'content_url':URL,'expires_at':T})
 S['ViewerSource']['properties'].update(thumbnail_url=nullable(URL),modality=nullable(STR),
+    dicom_json_url=nullable(URL),report_outline=nullable(STR),annotation_targets=nullable(arr(ref('AnnotationTarget'))),
     frame_count=nullable(N),study_uid=nullable(STR),series_uid=nullable(STR),
     rendering=enum('DICOM_VOLUME','DICOM_2D','NIFTI_VOLUME','REPORT','MASK','OTHER'))
 op('/datasets/{dataset_id}/commits/{commit_id}/objects/{object_id}/viewer','get','resolveViewer','ViewerSource',description='固定快照内定位成员后返回带权限检查的浏览代理 URL，详见影像接入契约。')

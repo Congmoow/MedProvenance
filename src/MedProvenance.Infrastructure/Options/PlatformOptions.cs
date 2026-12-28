@@ -33,4 +33,5 @@ public sealed class TemporalOptions
     public string Namespace { get; set; } = "default";
     public string DefaultTaskQueue { get; set; } = "mvm-default";
     public string ImagingQcTaskQueue { get; set; } = "mvm-imaging-qc";
+    public bool EnableImagingQc { get; set; } = true;
 }

@@ -5689,6 +5689,20 @@ components:
           anyOf:
           - *id002
           - type: 'null'
+        dicom_json_url:
+          anyOf:
+          - *id014
+          - type: 'null'
+        report_outline:
+          anyOf:
+          - *id002
+          - type: 'null'
+        annotation_targets:
+          anyOf:
+          - type: array
+            items:
+              $ref: '#/components/schemas/AnnotationTarget'
+          - type: 'null'
         frame_count:
           anyOf:
           - *id004

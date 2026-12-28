@@ -23,7 +23,5 @@ class ImagingWorkerConfig:
             research_task_queue=os.environ.get(
                 "MVM_RESEARCH_PIPELINE_QUEUE", "mvm-research-pipeline"
             ),
-            max_concurrent_activities=int(
-                os.environ.get("MVM_IMAGING_WORKER_CONCURRENCY", "4")
-            ),
+            max_concurrent_activities=int(os.environ.get("MVM_IMAGING_WORKER_CONCURRENCY", "4")),
         )

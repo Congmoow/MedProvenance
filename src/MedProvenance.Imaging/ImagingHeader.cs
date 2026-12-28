@@ -109,7 +109,8 @@ public sealed record ImagingHeader(string Format, string MediaType, string? Requ
             _ => "image"
         }, semantic, Uid(DicomTag.StudyInstanceUID), Uid(DicomTag.SeriesInstanceUID),
            Uid(DicomTag.SOPInstanceUID), Uid(DicomTag.SOPClassUID),
-           Tag(DicomTag.PhotometricInterpretation), profile, profile != "synthetic-test");
+           Tag(DicomTag.PhotometricInterpretation), profile, profile != "synthetic-test"
+             || Tag(DicomTag.BurnedInAnnotation) == "YES" || Tag(DicomTag.PhotometricInterpretation) == "RGB");
     }
 
     public static string DecimalString(string value)

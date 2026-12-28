@@ -27,6 +27,8 @@ public sealed class TemporalWorkerHostService(ILogger<TemporalWorkerHostService>
                     .AddWorkflow<CommitWorkflow>()
                     .AddWorkflow<ReleaseWorkflow>()
                     .AddWorkflow<EvidenceWorkflow>()
+                    .AddWorkflow<ImagingWorkflow>()
+                    .AddAllActivities(services.GetRequiredService<ImagingActivities>())
                     .AddAllActivities(services.GetRequiredService<EvidenceActivities>())
                     .AddAllActivities(services.GetRequiredService<ReleaseActivities>())
                     .AddAllActivities(services.GetRequiredService<CommitActivities>());
@@ -59,11 +61,22 @@ public sealed class TemporalWorkerHostService(ILogger<TemporalWorkerHostService>
                 Guid[] requests;
                 ReleaseWorkflowInput[] releases;
                 EvidenceTask[] evidence;
+                ImagingTask[] inspections = [];
                 await using (var sql = await connections.OpenRuntimeConnectionAsync(ct))
                 {
                     requests = (await sql.QueryAsync<Guid>(new CommandDefinition("""
                         SELECT id FROM commit_requests WHERE status IN ('PENDING','PREPARING','READY') ORDER BY created_at
                         """, cancellationToken: ct))).ToArray();
+                    if (options.Value.EnableImagingQc)
+                        inspections = (await sql.QueryAsync<ImagingTask>(new CommandDefinition("""
+                            SELECT e.id,e.resource_id AS file_id,CAST(@qc AS text) AS queue
+                            FROM audit_events e JOIN file_objects f ON f.id=e.resource_id AND f.content_status='READY'
+                            WHERE e.action='IMPORT_CHECK' AND e.after_json->>'pending_deep_check'='true'
+                              AND NOT EXISTS(SELECT 1 FROM audit_events result
+                                  WHERE result.resource_id=e.resource_id AND result.action='QC_COMPLETED'
+                                    AND result.request_id=e.id)
+                            ORDER BY e.created_at LIMIT 64
+                            """, new { qc = options.Value.ImagingQcTaskQueue }, cancellationToken: ct))).ToArray();
                     releases = (await sql.QueryAsync<ReleaseWorkflowInput>(new CommandDefinition("""
                         SELECT q.id AS release_request_id,q.commit_id AS dataset_commit_id
                         FROM outbox_events o JOIN release_requests q ON q.id=o.aggregate_id
@@ -95,6 +108,20 @@ public sealed class TemporalWorkerHostService(ILogger<TemporalWorkerHostService>
                     {
                         await client.StartWorkflowAsync((EvidenceWorkflow flow) => flow.RunAsync(task),
                             new WorkflowOptions($"{task.Kind}/{task.Id:D}", queue)
+                            {
+                                IdReusePolicy = WorkflowIdReusePolicy.AllowDuplicateFailedOnly,
+                                IdConflictPolicy = WorkflowIdConflictPolicy.UseExisting,
+                                Rpc = new RpcOptions { CancellationToken = ct, Timeout = TimeSpan.FromSeconds(8) }
+                            });
+                    }
+                    catch (WorkflowAlreadyStartedException) { }
+                }
+                foreach (var qc in inspections)
+                {
+                    try
+                    {
+                        await client.StartWorkflowAsync((ImagingWorkflow flow) => flow.RunAsync(qc),
+                            new WorkflowOptions($"qc/{qc.FileId:D}/imaging-qc-v1/{qc.Id:D}", queue)
                             {
                                 IdReusePolicy = WorkflowIdReusePolicy.AllowDuplicateFailedOnly,
                                 IdConflictPolicy = WorkflowIdConflictPolicy.UseExisting,

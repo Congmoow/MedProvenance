@@ -211,6 +211,19 @@ class Stack(ExitStack):
         self.compose("up", "-d", "--wait", "--wait-timeout", "90", "--no-build", "temporal")
         self.callback(self.stop_worker)
 
+    def start_orthanc(self):
+        port = available_port()
+        self.env["MVM_ORTHANC_HOST_PORT"] = str(port)
+        self.env["MVM_ORTHANC_PASSWORD"] = secrets.token_hex(24)
+        self.compose("up", "-d", "--wait", "--wait-timeout", "90", "--no-build", "orthanc")
+        self.stop_api()
+        self.appenv.update(
+            Orthanc__Url=f"http://127.0.0.1:{port}",
+            Orthanc__Username="mvm_orthanc",
+            Orthanc__Password=self.env["MVM_ORTHANC_PASSWORD"],
+        )
+        self.start_api()
+
     def start_worker(self):
         assert self.worker is None
         project = (
@@ -223,6 +236,30 @@ class Stack(ExitStack):
             cwd=project,
             env={**self.appenv, **self.worker_settings},
         )
+
+    def start_qc(self):
+        env = {
+            k: v
+            for k, v in self.appenv.items()
+            if not k.startswith(("Storage__", "Database__", "Signer__", "Chain__"))
+        }
+        env.update(
+            PYTHONPATH=str(ROOT / "services/imaging-worker/src"),
+            MVM_TEMPORAL_HOST=self.appenv["Temporal__TargetHost"],
+            MVM_S3_ENDPOINT=self.appenv["Storage__Endpoint"],
+            MVM_S3_ACCESS_KEY=self.env["MVM_S3_ACCESS_KEY"],
+            MVM_S3_SECRET_KEY=self.env["MVM_S3_SECRET_KEY"],
+            MVM_S3_BUCKET=self.env["MVM_S3_BUCKET"],
+            MVM_IMAGING_WORKER_CONCURRENCY="2",
+        )
+        worker = subprocess.Popen(
+            [sys.executable, "-B", "-X", "utf8", "-m", "mvm_imaging_worker"],
+            cwd=ROOT / "services/imaging-worker",
+            env=env,
+        )
+        self.callback(worker.wait, 15)
+        self.callback(worker.terminate)
+        return worker
 
     def stop_worker(self):
         if self.worker is not None:

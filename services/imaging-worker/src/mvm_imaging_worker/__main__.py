@@ -1,28 +1,30 @@
-"""CLI entrypoint for the Python imaging QC / research Temporal worker skeleton."""
+"""在独立任务队列执行影像质检。"""
 
 from __future__ import annotations
 
-import json
-import sys
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+
+from temporalio.client import Client
+from temporalio.worker import Worker
 
 from .config import ImagingWorkerConfig
+from .deep_qc import inspect_activity
 
 
-def main() -> int:
-    cfg = ImagingWorkerConfig.from_env()
-    print(
-        json.dumps(
-            {
-                "service": "mvm-imaging-worker",
-                "status": "skeleton-ready",
-                "temporal_host": cfg.temporal_host,
-                "queues": [cfg.qc_task_queue, cfg.research_task_queue],
-            },
-            ensure_ascii=False,
+async def run() -> None:
+    config = ImagingWorkerConfig.from_env()
+    client = await Client.connect(config.temporal_host, namespace=config.temporal_namespace)
+    with ThreadPoolExecutor(max_workers=config.max_concurrent_activities) as executor:
+        worker = Worker(
+            client,
+            task_queue=config.qc_task_queue,
+            activity_executor=executor,
+            activities=[inspect_activity],
+            max_concurrent_activities=config.max_concurrent_activities,
         )
-    )
-    return 0
+        await worker.run()
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    asyncio.run(run())
