@@ -1,0 +1,154 @@
+/* 显示偏好只改变门户界面。影像暗盒有自己的固定配色。 */
+:root[data-font-size="16"] {font-size:16px;--density:1px}
+:root[data-font-size="18"] {font-size:18px;--density:2px}
+
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --bg:#10151b;--paper:#19212a;--subtle:#151c24;--hover:#23303c;
+  --ink:#e6edf4;--muted:#b3c1cf;--faint:#97a9bc;
+  --line:#323f4d;--light-line:#2b3642;--control:#415062;
+  --accent:#46cabc;--strong:#77e2d0;--soft:#133a3b;
+  --action:#51d0bf;--action-hover:#73e2d2;--action-text:#082624;
+  --green:#7adcac;--green-bg:#14382d;
+  --amber:#f6c473;--amber-bg:#3b2f20;
+  --red:#ff9aae;--red-bg:#41242e;
+  --indigo:#b4b9ff;--indigo-bg:#2d3152;
+  --slate:#c2cfdd;--slate-bg:#2c3845;
+}
+[data-theme="dark"] .brand {color:var(--ink)}
+[data-theme="dark"] .sidebar nav button {color:var(--muted)}
+[data-theme="dark"] .sidebar nav [aria-current],
+[data-theme="dark"] .sidebar nav button[aria-current]:hover,
+[data-theme="dark"] .menu-line[aria-pressed=true],
+[data-theme="dark"] .avatar {background:var(--soft);color:var(--strong)}
+[data-theme="dark"] .count {background:var(--amber-bg);color:var(--amber)}
+[data-theme="dark"] .led {background:#3fca96}
+[data-theme="dark"] .led.warn {background:var(--amber)}
+[data-theme="dark"] .segments {background:var(--bg)}
+[data-theme="dark"] .instrument .segments {background:#0d1219}
+[data-theme="dark"] .lock-sign {background:var(--slate-bg);color:var(--slate)}
+[data-theme="dark"] .popover {box-shadow:0 15px 44px #0005,0 3px 8px #0002}
+[data-theme="dark"] dialog::backdrop {background:#02070c99}
+[data-theme="dark"] #toast {background:#e2ebf3;color:#14212f}
+[data-theme="dark"] .field textarea {background:var(--subtle)}
+[data-theme="dark"] .skip {color:var(--strong)}
+
+/* 保留主线、分支与核验路径的语义颜色，提高深底上的文字对比度。 */
+[data-theme="dark"] .dataset[aria-pressed=true] {border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+[data-theme="dark"] .graph {background-color:#141b23;background-image:radial-gradient(#31404e .8px,transparent 1px)}
+[data-theme="dark"] .primary-lane {--lane:#49c8b6;--pale:#143634}
+[data-theme="dark"] .seg-lane {--lane:#bb97ed;--pale:#342748}
+[data-theme="dark"] .val-lane {--lane:#f0b359;--pale:#3d3020}
+[data-theme="dark"] .ref-label {color:var(--lane)}
+[data-theme="dark"] .node-badge.RELEASED {color:var(--bg)}
+[data-theme="dark"] .legend span:last-child .icon {color:var(--amber)}
+[data-theme="dark"] .clean {border-color:#305646;background:#172d28}
+[data-theme="dark"] .clean-top>button:first-child {color:var(--green)}
+[data-theme="dark"] .phase.pending .phase-symbol,
+[data-theme="dark"] .phase.working .phase-symbol,
+[data-theme="dark"] .phase.interrupted .phase-symbol,
+[data-theme="dark"] .phase.error .phase-symbol {border-color:currentColor}
+[data-theme="dark"] .matrix-cell.off {background:#30212a}
+[data-theme="dark"] .mismatch {background:#291e26;border-color:#643746}
+[data-theme="dark"] .bad-path {color:#ffafbf}
+[data-theme="dark"] .proof-group {--path:#54d2c2;--path-soft:#1a4144}
+[data-theme="dark"] .proof-group.dataset {--path:#acb5ff;--path-soft:#323856}
+[data-theme="dark"] .sibling {border-color:#526178;background:#344253}
+[data-theme="dark"] .traced .sibling {border-color:var(--path);background:var(--path-soft)}
+[data-theme="dark"] .proof-step.active .sibling {background:var(--path)}
+[data-theme="dark"] .proof-step.active .junction,
+[data-theme="dark"] .proof-step:hover .junction {color:var(--bg)}
+[data-theme="dark"] .impact-start {background:var(--amber-bg);border-color:#705030;color:var(--amber)}
+[data-theme="dark"] .impact-start small {color:#dbc197}
+[data-theme="dark"] .impact-start:after {background:#546577}
+[data-theme="dark"] .relation {--wire:#546577}
+[data-theme="dark"] .relation:has(.impact-item:hover),
+[data-theme="dark"] .relation:has([aria-pressed=true]) {--wire:var(--accent)}
+
+/* 使用原生单选组，保留方向键切换和可见的键盘焦点。 */
+.display-dialog {width:min(484px,calc(100% - 28px))}
+.display-dialog .dialog-head h2 {display:flex;align-items:center;gap:9px}
+.display-dialog .dialog-head h2 .icon {color:var(--accent)}
+.display-dialog .dialog-actions {justify-content:space-between}
+.display-dialog .dialog-actions .primary {min-width:80px}
+.display-dialog .dialog-actions .quiet {padding-inline:6px}
+#display-preferences {display:grid;gap:20px}
+#display-preferences fieldset {border:0;min-width:0;padding:0;margin:0}
+#display-preferences legend {display:flex;align-items:center;gap:9px;padding:0;margin-bottom:10px;font-weight:650}
+#display-preferences legend small {font-weight:400}
+#display-preferences fieldset p,.save-status {font-size:var(--text-small);line-height:1.6}
+#display-preferences fieldset p {margin-top:10px}
+.preference-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.preference-option {cursor:pointer;position:relative;display:grid;min-width:0}
+.preference-option input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.option-body {display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:82px;gap:7px;border:1px solid var(--control);border-radius:9px;font-size:var(--text-ui);background:var(--paper);color:var(--muted);pointer-events:none}
+.option-body b {font-weight:600}
+.option-body small {font:12px var(--mono);color:inherit}
+.option-check {display:none;position:absolute;top:7px;right:7px;color:var(--accent)}
+.preference-option:hover .option-body {border-color:var(--accent);background:var(--hover)}
+.preference-option input:focus-visible+.option-body {outline:3px solid color-mix(in srgb,var(--accent) 40%,transparent);outline-offset:3px}
+.preference-option input:checked+.option-body {border-color:var(--accent);background:var(--soft);color:var(--strong);box-shadow:inset 0 0 0 .5px var(--accent)}
+.preference-option input:checked+.option-body .option-check {display:block}
+.preference-option input[value="14"]+.option-body b {font-size:14px}
+.preference-option input[value="16"]+.option-body b {font-size:16px}
+.preference-option input[value="18"]+.option-body b {font-size:18px}
+.type-example {padding:12px 16px;border-radius:8px;border:1px solid var(--line);background:var(--subtle)}
+.type-example div {display:flex;align-items:center;gap:6px;font-size:var(--text-small);color:var(--muted)}
+.type-example p {margin:5px 0;color:var(--ink);font-size:1rem}
+.type-example code {font-size:var(--text-ui);color:var(--muted)}
+.save-status {margin-top:-7px}
+/* 字号增加时增大控件与行距，避免紧凑布局里的长摘要挤出容器。 */
+:root:not([data-font-size="14"]) .pairs>div {flex-wrap:wrap;row-gap:3px}
+:root:not([data-font-size="14"]) .pairs dd {max-width:100%}
+:root:not([data-font-size="14"]) .pairs:not(.snapshot .pairs) dd {margin-left:auto}
+:root:not([data-font-size="14"]) .pairs:not(.snapshot .pairs) dt {max-width:100%;overflow-wrap:anywhere}
+:root:not([data-font-size="14"]) .section-head {flex-wrap:wrap}
+:root:not([data-font-size="14"]) .segments .btn {min-height:calc(30px + 2 * var(--density))}
+:root:not([data-font-size="14"]) .switcher {width:min(358px,calc(100vw - 24px))}
+:root:not([data-font-size="14"]) .select select {padding-block:5px}
+:root:not([data-font-size="14"]) .notice p {text-wrap:pretty}
+:root:not([data-font-size="14"]) .role-grid .btn {padding-inline:6px}
+:root:not([data-font-size="14"]) .junction {width:24px;height:24px}
+@media(min-width:981px) {
+  :root:not([data-font-size="14"]) .topbar {gap:6px}
+  :root:not([data-font-size="14"]) .topbar .btn.scenario {font-size:0;gap:0}
+  :root:not([data-font-size="14"]) .sidebar nav button {gap:10px;padding-inline:10px}
+  :root:not([data-font-size="14"]) .compact nav button {padding-inline:0}
+}
+@media(max-width:960px) {
+  :root:not([data-font-size="14"]) .switch-trigger span,
+  :root:not([data-font-size="14"]) .switch-trigger .icon:last-child {display:none}
+  :root:not([data-font-size="14"]) .switch-trigger {width:36px;padding-inline:0}
+}
+@media(max-width:760px) {
+  :root:not([data-font-size="14"]) .topbar {min-height:calc(var(--top) + 4 * var(--density))}
+  :root:not([data-font-size="14"]) .top-actions,
+  :root:not([data-font-size="14"]) .context {gap:3px}
+  :root:not([data-font-size="14"]) .crumb {font-size:var(--text-small)}
+  :root:not([data-font-size="14"]) .version-wrap .copy {font-size:var(--text-mini)}
+}
+@media(max-width:590px) {
+  :root:not([data-font-size="14"]) .context>.menu-wrap>.crumb {font-size:var(--text-mini)}
+  :root:not([data-font-size="14"]) .topbar .snapshot-key .icon-btn {min-height:25px}
+  :root:not([data-font-size="14"]) .tabs {gap:7px}
+  :root:not([data-font-size="14"]) .tabs .btn {white-space:normal;min-height:56px}
+  :root:not([data-font-size="14"]) .result-tools .segments .btn {flex:1;white-space:normal}
+  :root:not([data-font-size="14"]) .cache-metric {grid-template-columns:100px minmax(25px,1fr) auto}
+}
+@media(max-width:380px) {
+  :root:not([data-font-size="14"]) .snapshot-key>.icon,
+  :root:not([data-font-size="14"]) .branch-wrap .icon {display:none}
+  :root:not([data-font-size="14"]) .topbar .mobile-only {width:28px}
+  :root:not([data-font-size="14"]) .tabs .btn .icon {display:none}
+}
+@media(max-width:480px) {
+  :root:not([data-font-size="14"]) .phase {display:grid;grid-template-columns:32px minmax(0,1fr);gap:1px 12px;min-height:66px;text-align:left}
+  :root:not([data-font-size="14"]) .phase-symbol {grid-row:1/3}
+  :root:not([data-font-size="14"]) .phase small {margin-left:0;overflow-wrap:anywhere}
+  :root:not([data-font-size="14"]) .phase:not(:first-child):before {top:-15px;height:30px}
+  .preference-options {gap:7px}
+  .option-body {font-size:min(var(--text-ui),14px)}
+  .option-check {top:4px;right:4px}
+  .option-check .icon {width:13px;height:13px}
+  .type-example {padding:10px 12px}
+}
