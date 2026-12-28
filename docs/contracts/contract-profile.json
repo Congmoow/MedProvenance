@@ -1,0 +1,10 @@
+{
+  "profile_schema_version": "1.0",
+  "builder_version": "mvm-index/1.0.0",
+  "index_schema_version": "1.0",
+  "evidence_bundle_schema_version": "1.0",
+  "context_schema_version": "1.0",
+  "storage_versioning": true,
+  "object_lock_mode": "DISABLED",
+  "release_verification": "FULL_CURRENT_BYTES"
+}

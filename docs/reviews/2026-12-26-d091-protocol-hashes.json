@@ -1,0 +1,52 @@
+{
+  "decision": "D-091",
+  "date": "2026-12-26",
+  "note": "User-approved upgrade of §6/§8/§9 to Manifest v4 + CaseShard v1 + Merkle v2; §11.1 and §12.1 remain byte-identical to 2026-11-08 baseline.",
+  "frozen_protocol_sections": [
+    {
+      "section": "## 6. Manifest 规范",
+      "start_marker": "## 6. Manifest 规范",
+      "end_marker": "## 7. 版本差异规范",
+      "normalized_byte_length": 13291,
+      "sha256": "90ec76a619e3820c9a1d8321aee941e13a992c0ae2373ec4bd462d66e43a8d5a",
+      "unchanged_since_2026_11_08": false,
+      "historical_v3_sha256": "46eee19addb0264dcc5ce577d5b21d7ea872934c0d757ecd46c507313880c192"
+    },
+    {
+      "section": "## 8. Merkle Tree 规范",
+      "start_marker": "## 8. Merkle Tree 规范",
+      "end_marker": "## 9. ReleaseCommitment 和链上锚定模型",
+      "normalized_byte_length": 1391,
+      "sha256": "d00eb091934bf6f6f5ae44db549625f732e62e123423ec098cb1748ac6bc39be",
+      "unchanged_since_2026_11_08": false,
+      "historical_v3_sha256": "ab0fc1eb39b5b4fc1dd9ab18c8960284c29971600424904ca303e9a5d06f7f62"
+    },
+    {
+      "section": "## 9. ReleaseCommitment 和链上锚定模型",
+      "start_marker": "## 9. ReleaseCommitment 和链上锚定模型",
+      "end_marker": "### 9.2 `chain_anchors`",
+      "normalized_byte_length": 5835,
+      "sha256": "ea94158e15609058fa795fd0b0753b7547c9c20c1eda381910299f111e34230c",
+      "unchanged_since_2026_11_08": false,
+      "historical_v3_sha256": "6e6d282e4949444bfdaebf57b4855c4be652bc78aaa96e234c416e531a841022"
+    },
+    {
+      "section": "### 11.1 实验子集 Manifest v1",
+      "start_marker": "### 11.1 实验子集 Manifest v1",
+      "end_marker": "## 12. 版本操作的确定性契约",
+      "normalized_byte_length": 2217,
+      "sha256": "b3b41359db1b0a0db4b0dda0e084ce9e81b797b8d0403f8a55508e5181f9bb32",
+      "unchanged_since_2026_11_08": true,
+      "historical_v3_sha256": "b3b41359db1b0a0db4b0dda0e084ce9e81b797b8d0403f8a55508e5181f9bb32"
+    },
+    {
+      "section": "### 12.1 ObjectState v1 与 Changeset v1",
+      "start_marker": "### 12.1 ObjectState v1 与 Changeset v1",
+      "end_marker": "### 12.3 暂存与部分提交",
+      "normalized_byte_length": 3006,
+      "sha256": "dfa1b05aa3bc1de4af29d6233f268d234db01fff8304a9c4346a43dfd94a98fc",
+      "unchanged_since_2026_11_08": true,
+      "historical_v3_sha256": "dfa1b05aa3bc1de4af29d6233f268d234db01fff8304a9c4346a43dfd94a98fc"
+    }
+  ]
+}

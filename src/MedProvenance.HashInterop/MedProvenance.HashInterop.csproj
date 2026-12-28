@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>MedProvenance.HashInterop</RootNamespace>
+    <AssemblyName>MedProvenance.HashInterop</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MedProvenance.Protocol\MedProvenance.Protocol.csproj" />
+  </ItemGroup>
+</Project>

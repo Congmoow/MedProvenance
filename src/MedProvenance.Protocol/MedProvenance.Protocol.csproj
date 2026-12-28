@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>MedProvenance.Protocol</RootNamespace>
+    <AssemblyName>MedProvenance.Protocol</AssemblyName>
+  </PropertyGroup>
+</Project>

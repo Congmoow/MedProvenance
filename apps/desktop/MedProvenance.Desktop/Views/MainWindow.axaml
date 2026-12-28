@@ -1,0 +1,13 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:MedProvenance.Desktop.ViewModels"
+        x:Class="MedProvenance.Desktop.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding Title}"
+        Width="1080"
+        Height="720">
+  <StackPanel Margin="32" Spacing="12" VerticalAlignment="Center" HorizontalAlignment="Center">
+    <TextBlock Text="{Binding Title}" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center" />
+    <TextBlock Text="{Binding ProtocolBanner}" FontSize="14" Opacity="0.8" HorizontalAlignment="Center" />
+  </StackPanel>
+</Window>

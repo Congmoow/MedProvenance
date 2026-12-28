@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <PropertyGroup>
+    <RootNamespace>MedProvenance.Worker</RootNamespace>
+    <AssemblyName>MedProvenance.Worker</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MedProvenance.Application\MedProvenance.Application.csproj" />
+    <ProjectReference Include="..\MedProvenance.Infrastructure\MedProvenance.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Temporalio" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+  </ItemGroup>
+</Project>

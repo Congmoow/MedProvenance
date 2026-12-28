@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>MedProvenance.Domain</RootNamespace>
+    <AssemblyName>MedProvenance.Domain</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MedProvenance.Protocol\MedProvenance.Protocol.csproj" />
+  </ItemGroup>
+</Project>

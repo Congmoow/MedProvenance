@@ -1,0 +1,3 @@
+.native-validation/node_modules/
+.native-validation/pg16-*/
+__pycache__/

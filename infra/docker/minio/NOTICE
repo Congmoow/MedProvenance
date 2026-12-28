@@ -1,0 +1,12 @@
+MinIO server and MinIO Client are built from their official upstream source
+repositories at fixed commits during the Docker build.
+
+Server repository: https://github.com/minio/minio
+The fixed server revision is embedded into the generated image NOTICE.
+
+Client repository: https://github.com/minio/mc
+The fixed client revision is embedded into the generated image NOTICE.
+
+The resulting image contains the upstream LICENSE files under
+/usr/share/licenses/minio and is distributed under the applicable GNU Affero
+General Public License terms of the upstream projects.

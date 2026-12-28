@@ -1,0 +1,1 @@
+{"name":"mvm-native-pg-validation","private":true,"dependencies":{"@embedded-postgres/windows-x64":"16.6.0-beta.15"}}

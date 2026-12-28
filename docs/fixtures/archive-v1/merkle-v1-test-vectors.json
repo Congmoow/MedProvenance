@@ -1,0 +1,138 @@
+{
+  "merkle_schema_version": "1.0",
+  "canonicalization_scheme": "RFC8785-JCS",
+  "leaf_domain_hex": "00",
+  "node_domain_hex": "01",
+  "empty_domain_hex": "02",
+  "vectors": [
+    {
+      "id": "empty-tree",
+      "entries": [],
+      "expected_root": "f486eeea8267f18ee50589b2bde44efa294c6c61321e2fad8c723ab102573035"
+    },
+    {
+      "id": "single-leaf-obj001",
+      "entries": [
+        {
+          "object_id": "OBJ001",
+          "case_id": "CASE001",
+          "role": "image",
+          "format": "DICOM",
+          "relative_path": "CASE001/CT/image001.dcm",
+          "size_bytes": 10,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "metadata_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "semantic_metadata_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ],
+      "expected_leaf_hashes": [
+        "6ba1373771b3e06fb5474d58997de88c16d55e529ca19450a6a74a007a86ac68"
+      ],
+      "expected_root": "6ba1373771b3e06fb5474d58997de88c16d55e529ca19450a6a74a007a86ac68"
+    },
+    {
+      "id": "two-leaves",
+      "entries": [
+        {
+          "object_id": "OBJ001",
+          "case_id": "CASE001",
+          "role": "image",
+          "format": "DICOM",
+          "relative_path": "CASE001/CT/image001.dcm",
+          "size_bytes": 10,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "metadata_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "semantic_metadata_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        {
+          "object_id": "OBJ002",
+          "case_id": "CASE001",
+          "role": "annotation",
+          "format": "NIfTI",
+          "relative_path": "CASE001/annotation/mask.nii.gz",
+          "size_bytes": 20,
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "metadata_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "semantic_metadata_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      ],
+      "expected_leaf_hashes": [
+        "6ba1373771b3e06fb5474d58997de88c16d55e529ca19450a6a74a007a86ac68",
+        "5b3ee17d72e8ce2b797939945022316cfd06f74ccd00e5fdd36941ce939acc6c"
+      ],
+      "expected_root": "81087b5f52e0f8b3e162f1ecc7f0f775fa008e569b32368b301b9451ad4669cc"
+    },
+    {
+      "id": "three-leaves-duplicate-last",
+      "entries": [
+        {
+          "object_id": "OBJ001",
+          "case_id": "CASE001",
+          "role": "image",
+          "format": "DICOM",
+          "relative_path": "CASE001/CT/image001.dcm",
+          "size_bytes": 10,
+          "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+          "metadata_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "semantic_metadata_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        {
+          "object_id": "OBJ002",
+          "case_id": "CASE001",
+          "role": "annotation",
+          "format": "NIfTI",
+          "relative_path": "CASE001/annotation/mask.nii.gz",
+          "size_bytes": 20,
+          "sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+          "metadata_digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "semantic_metadata_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        {
+          "object_id": "OBJ003",
+          "case_id": "CASE002",
+          "role": "image",
+          "format": "DICOM",
+          "relative_path": "CASE002/MR/image001.dcm",
+          "size_bytes": 30,
+          "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+          "metadata_digest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "semantic_metadata_digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      ],
+      "expected_root": "2f167dc872eb138d9e8ee687e59d100b6e0887616debce8f346f560105723746"
+    },
+    {
+      "id": "two-leaves-uuid-v1",
+      "note": "规范 UUID object_id 的完整 Manifest 成员向量，与 manifest-v1-test-vectors.json 的 manifest-root-version 对应。",
+      "entries": [
+        {
+          "object_id": "018f2b1c-0000-7000-8000-000000000101",
+          "case_id": "CASE-0001",
+          "role": "image",
+          "format": "DICOM",
+          "relative_path": "cases/CASE-0001/ct/series-0001/img-0001.dcm",
+          "size_bytes": 34,
+          "sha256": "12d19265049da1facaf42582cc6320ea159813274cf9b55d5d1e36fcc3135a13",
+          "metadata_digest": "a0336cef4b7c3aa8e00affe8f978f4ba949f52143c78d2d721b3df1a87896d75",
+          "semantic_metadata_digest": "a6145156af9e0e6bf3c9c13a44a484c81eecf43da0be1da034ded166a66e41cd"
+        },
+        {
+          "object_id": "018f2b1c-0000-7000-8000-000000000102",
+          "case_id": "CASE-0001",
+          "role": "annotation",
+          "format": "NIfTI",
+          "relative_path": "cases/CASE-0001/annotation/mask-0001.nii.gz",
+          "size_bytes": 23,
+          "sha256": "373be981765b4355eb2b0f068888016d24d1bd0b1b98df841b478a136b914d9d",
+          "metadata_digest": "a601d2562dd90b9c3bb8dfe8b2a7a6ba4c99658e16584e900a22e2f7b52bb5ce",
+          "semantic_metadata_digest": "860e5f512f9d235012a79c399d07e6596b4da3c5efe60ea15358b78752f63815"
+        }
+      ],
+      "expected_leaf_hashes": [
+        "83eaa7e01ba9155cf86edaed706ce1db3e83c2c84b4fc6470cdbbc6dce513bd0",
+        "bba0f01b70e37f4c4a79c225d5c9945d91a49d5c2826f7e7a6fa5185fd2199d3"
+      ],
+      "expected_root": "94e575ee8c15552348d121afd5a31c335b7c9c53290f32d52fa07996b71eebbf"
+    }
+  ]
+}

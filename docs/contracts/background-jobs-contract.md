@@ -1,0 +1,16 @@
+# 后台任务的派发与恢复
+
+首版沿用 Temporal 跨语言 Worker 编排，并按任务队列解耦边界（D-087）：C# / `.NET 10` Worker 监听 `mvm-default` 队列承载发布、提交、验证、证据包、导出与派生索引编排；独立 Python Worker 监听 `mvm-imaging-qc`（`pydicom` 像素级烧录文字/PHI 扫描、`nibabel`/`SimpleITK` 3D 空间对齐校验）与 `mvm-research-pipeline`（确定性 `MONAI`/`SimpleITK` 影像加工），不参与核心版本/发布状态机裁决，且 Temporal 服务端在 PostgreSQL 中使用独立非超级用户角色与专用 `temporal`/`temporal_visibility` 数据库。每个逻辑任务只占一个稳定 Workflow ID，Activity 在进程外执行可重试的 I/O。所有异步任务（含 `commit_requests`、`verification_records`、`export_jobs`、`evidence_build_jobs`、`derived_indexes`）均先在 PostgreSQL 持久化任务行，再由 API/调度器按稳定 Workflow ID 幂等启动 Temporal 工作流；启动成功但响应丢失时按同一 ID 查回，不依赖易过期的 Temporal 历史支撑轮询。Release 专用 Outbox 继续只接收 `ReleaseRequested`，其幂等键范围收口为 `(dataset_id, requested_by_user_id, idempotency_key)`。其余无专用请求表的写接口（`POST`/`PATCH`/`DELETE`）通过只追加/冻结的通用 `idempotency_records(actor_user_id, method, route_key, idempotency_key)` 表在业务同一数据库事务中持久化 `request_digest`、`status_code` 和 `response_json`：同键同载荷重放原响应，同键异载荷一律返回 `409 IDEMPOTENCY_KEY_REUSED`（注：`POST /datasets/{dataset_id}/files/preflight` 为只读核对接口，须携带 `Idempotency-Key` 以保持统一写/POST 入口校验，但不产生业务状态副作用）。每次轮询和取件均重新验证权限。
+
+| 任务及稳定身份 | 恢复位置与完成条件 |
+|---|---|
+| CommitRequest / request_id | 重取已冻结的候选 UUID、目标 Ref、版本、暂存摘要及准备载荷。PREPARING 可重算，READY 可重试最终事务；已 COMMITTED 返回原结果（含 `target_ref_id` 与三项摘要）。CAS 失败按既有契约保留工作区编辑。 |
+| Verification / verification_id | 固定 Commit、预期摘要、scope 和信任依据。按文件分块做心跳。仅能复用本次运行可验证的完成记录，FULL 的缺失记录须重新读回。持久写报告对象后在同一事务填 report_object_id 和终态；超时本身不能产生 MISMATCH。 |
+| EvidenceBuild / `evidence_build_jobs.id` | 持久化任务行记录数据集、Commit、预期 Manifest 摘要、请求人、状态、`workflow_id`、产物 `evidence_bundle_object_id`/`evidence_bundle_digest` 与 `evidence_verification_id`，受 `evidence_build_jobs_one_active(commit_id, expected_manifest_digest) WHERE status IN ('PENDING','RUNNING')` 防并发重复构建约束保护；重启按固定祖先重取原像。保存并核对完整包再置 `COMPLETED`。在 `POST /experiments/{experiment_id}/inputs` 触发 `202 EvidenceBuildJob` 时，不得将该 `202` 响应固化写入 `idempotency_records` 且不创建输入占位行；待构建完成后客户端使用**同一 `Idempotency-Key` 与同一请求载荷**重试，服务端完成当次重放 PASS 并在同一事务写入 `experiment_inputs` 与最终 `201` 幂等记录，保持 `202 -> 201` 连续性。 |
+| Export / `export_jobs.id` | 持久化任务行以 `(dataset_id, requested_by_user_id, idempotency_key)` 为唯一键并保存 `request_digest`、Commit、授权对象集合、`subset_manifest_digest`、`workflow_id` 与产物 `artifact_file_object_id`；同键异载荷返回 `409 IDEMPOTENCY_KEY_REUSED`。候选产物写到任务私有位置，再按摘要登记。`GET /exports/{export_id}` 直接从数据库读取任务状态，签名下载 URL 仅在授权读取时按需生成。 |
+| DerivedIndex / 索引行 id | 唯一输入由来源摘要、类型、对照摘要和 builder_version 确定。BUILDING 可重算；先写不可变载荷，再条件更新该行。已 READY 复核来源和摘要后复用。 |
+| ImagingDeepQc / `file_object_id + qc_profile_version` | 派发至 Python Worker `mvm-imaging-qc` 队列，不阻塞同步 `201` 上传。按不可变 `file_object_id` 执行像素级烧录文字/PHI 扫描与 3D 标注空间几何核查（NIfTI 按 `sform_code>0` 优先、否则回退 `qform` 的有效仿射矩阵容差比对），结果写入独立质检报告对象与审计记录；发现高危 PHI 风险时将 `file_objects.content_status` 迁为 `QUARANTINED` 并追加 `VERSION_ADVISORY_RECORDED` 审计，从而自动阻断后续工作区引用、新 Commit、新链上 Release（`409 FILE_QUARANTINED`）与新实验登记，不覆盖或删除已冻结历史快照。 |
+
+长活动以分页或文件块为心跳边界，设置有限 HeartbeatTimeout 和 StartToCloseTimeout。Temporal 超时会允许旧执行与新尝试短暂重叠。每次写入均需校验任务身份和当前状态；分片输出按任务及尝试隔离，只允许获胜者安装结果。对大作业，工作租约保存单调代数；对无额外租约表的首版使用结果行锁和唯一结果键，失败的旧尝试无权把已完成任务改回失败。状态不可确定时先查询业务行和持久工作流；巡检器重派孤立非终态行，依赖长期不可达则记录可诊断原因。工程测试逐类覆盖启动响应丢失、重复派发、写对象后崩溃、定稿后心跳丢失与旧执行迟到。
+
+Temporal 对 Activity 的超时、重试与心跳语义见[官方说明](https://docs.temporal.io/activity-execution)。

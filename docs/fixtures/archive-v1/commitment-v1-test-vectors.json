@@ -1,0 +1,37 @@
+{
+  "commitment_schema_version": "1.0",
+  "note": "commitment_digest 使用链下 SHA-256(JCS(object))；chain_encoding 仅用于 Solidity 参数构造。",
+  "vectors": [
+    {
+      "id": "commitment-root-version",
+      "commitment_object": {
+        "dataset_id": "018f2b1c-0000-7000-8000-000000000001",
+        "dataset_commit_id": "018f2b1c-0000-7000-8000-0000000000c1",
+        "parent_commit_id": null,
+        "manifest_digest": "9407067c2bb65b0acda41fa2c24817fa6dfa37484ea96131f82425171967a894",
+        "merkle_root": "94e575ee8c15552348d121afd5a31c335b7c9c53290f32d52fa07996b71eebbf",
+        "file_count": 2,
+        "hash_algorithm": "SHA-256",
+        "manifest_schema_version": "1.0",
+        "merkle_schema_version": "1.0",
+        "canonicalization_scheme": "RFC8785-JCS",
+        "publisher": "0x5f3a9c2d1e8b7a6c4d5e6f708192a3b4c5d6e7f8"
+      },
+      "expected_commitment_digest": "e86ccedb3fdfe2e504b4f2e42e9c926d096504567f7ddf938af9482d36da2505",
+      "chain_encoding": {
+        "datasetId": "0x00000000000000000000000000000000018f2b1c000070008000000000000001",
+        "datasetCommitId": "0x00000000000000000000000000000000018f2b1c0000700080000000000000c1",
+        "parentCommitId": "0x0000000000000000000000000000000000000000000000000000000000000000",
+        "manifestDigest": "0x9407067c2bb65b0acda41fa2c24817fa6dfa37484ea96131f82425171967a894",
+        "merkleRoot": "0x94e575ee8c15552348d121afd5a31c335b7c9c53290f32d52fa07996b71eebbf",
+        "commitmentDigest": "0xe86ccedb3fdfe2e504b4f2e42e9c926d096504567f7ddf938af9482d36da2505",
+        "fileCount": 2,
+        "hashAlgorithmId": "0xa43c6e9e5e4663c93fbf7aac5f84be0879b278e0ceb5bc67aed93230075257aa",
+        "manifestSchemaVersion": 256,
+        "merkleSchemaVersion": 256,
+        "canonicalizationSchemeId": "0xc096a9253eefaa488186a87da0d65d45bef954bfb5ff31b94af44e975332cbaf",
+        "commitmentPublisher": "0x5f3a9c2d1e8b7a6c4d5e6f708192a3b4c5d6e7f8"
+      }
+    }
+  ]
+}
