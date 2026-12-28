@@ -6,7 +6,7 @@
 
 - 方案修订：`0.27`（D-086—D-091 五语协同 `.NET 10 LTS` 终局架构、真实 100K 影像细则、批量/质检门禁、Git+Scion 六项扩展及经用户批准的**病例分片双层 `Manifest v4` + `CaseShard v1` + `Merkle v2`** 正式协议基线），原 `archive-v3` 扁平基线完整保留作性能对照
 - 更新时间：2026-12-28
-- 当前阶段：业务系统尚未开工，仓库处于纯净绿地设计、契约与协议资产就绪阶段。现有 42 表绿地基线 `greenfield-baseline.sql`、`signer-sqlite-schema.sql`、OpenAPI 3.1（59 paths / 69 ops / 117 schemas / 35 errors）、`archive-v4`（68/68）+ `archive-v3`（110/110）冻结向量、Rust 稳定 C ABI（含 Merkle v2 分片根与两级证明核验，12/12）、15/15 已通过 Foundry 测试的 `AnchorRegistry` 合约及最小权限 Compose 用于工程启动前的契约复核，不代表真实 API、桌面端、Temporal、影像门户或 Besu 闭环已经实现。
+- 目前进入 Stage 1A。工作流版本兼容和 6 项首轮 API 已有[独立环境验收入口](../tests/MedProvenance.Integration.Tests/README.md)。Stage 0 的契约检查与业务测试分别记录。
 - 工程入口见[分阶段开发与验收方案](./10-development-roadmap.md)。[总体设计 §12](./02-system-overall-design.md#12-分阶段交付)规定阶段范围，[Web 设计原型](../design-prototypes/web-portal/README.md)提供六个视图的交互参考。
 
 ## 开工前入口
@@ -32,8 +32,8 @@ pwsh -NoProfile -File infra/scripts/stage0-check.ps1 -Strict -Full -NativePostgr
 | [版本控制实施记录](./07-version-control-implementation.md) | Python 参考实现边界、协议兼容、D-089—D-091 收口与目标架构迁移入口 | `0.27` | 参考与迁移说明 |
 | [威胁模型与相关工作](./08-threat-model-and-related-work.md) | 部分妥协、TSA/日志对照、同域文献和贡献矩阵 | `1.0` | 论证基线 |
 | [目标架构与转型迁移方案](./09-target-architecture-and-transition-plan.md) | 五语协同、双端互补、`.NET 10 LTS`、零信任三层 CAS 缓存、跨边界契约与演示验收 | `0.27` | 终局目标，尚未实现 |
-| [分阶段开发与验收方案](./10-development-roadmap.md) | 首轮任务、阶段依赖、六个视图、[69 项接口分工](./10-development-roadmap.md#9-业务接口分工)及实验交付 | 基于 `0.27` | Stage 1A 待实施 |
-| [实施前可执行契约](./contracts/README.md) | 42 表绿地基线与 Signer WAL DDL、OpenAPI 59/69/117/35、D-088—D-091 细则、15/15 合约单测与预检 | `1.7` | Stage 0 已复核，工作流 v4/v2 兼容待 A0 补齐 |
+| [分阶段开发与验收方案](./10-development-roadmap.md) | 首轮任务、阶段依赖、六个视图、[69 项接口分工](./10-development-roadmap.md#9-业务接口分工)及实验交付 | 基于 `0.27` | Stage 1A 进行中 |
+| [实施前可执行契约](./contracts/README.md) | 42 表绿地基线与 Signer WAL DDL、OpenAPI 59/69/117/35、D-088—D-091 细则、15/15 合约单测与预检 | `1.7` | 工作流已支持 v4/v2 与 v3/v1 |
 
 数据库契约以唯一纯净绿地基线 [greenfield-baseline.sql](./contracts/greenfield-baseline.sql)（42 表，0 条 `NOT VALID`）为准。现行协议为 **Manifest v4 + CaseShard v1 + Merkle v2 + Changeset v1 + ObjectState v1 + Subset Manifest v1**（ReleaseCommitment 11 字段形状不变，`manifestSchemaVersion = 0x0400 (1024)`、`merkleSchemaVersion = 0x0200 (512)`）；原 **Manifest v3 + Merkle v1**（`0x0300`/`0x0100`）与 `archive-v1`/`archive-v3`/`l0-v1` 原样保留作为论文扁平基线对照与原子测试向量。
 
@@ -57,7 +57,7 @@ python -I -B -X utf8 docs/reviews/verify_protocol_sections.py
 
 ## 当前已确定的技术路线
 
-以下是业务系统开工后的目标技术路线。目标组件尚未实现，Stage 0 的 Python 服务目录和脚本只承担参考、契约验证和迁移承接职责。
+以下为目标技术路线。各功能的实现和验证范围见[项目进度](../README.md#7-当前进度与预期交付)。
 
 - 桌面端：Avalonia 11、`.NET 10 (LTS)`、Semi/Ursa UI（含本地 2D 切片快检、数据集作用域预检秒传与离线核验）
 - Web 端：Next.js、React、TypeScript、Tailwind CSS、shadcn/ui、TanStack Query、OHIF Viewer（MPR/3D）、NiiVue

@@ -4,6 +4,7 @@
     <AssemblyName>MedProvenance.Application</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Dapper" />
     <ProjectReference Include="..\MedProvenance.Domain\MedProvenance.Domain.csproj" />
     <ProjectReference Include="..\MedProvenance.Protocol\MedProvenance.Protocol.csproj" />
   </ItemGroup>

@@ -23,7 +23,7 @@
 
     <!-- Domain Infrastructure (Imaging, Object Storage, Temporal, Besu/Ethereum) -->
     <PackageVersion Include="fo-dicom" Version="5.2.6" />
-    <PackageVersion Include="Minio" Version="6.0.5" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.100.2" />
     <PackageVersion Include="Temporalio" Version="1.23.0" />
     <PackageVersion Include="Nethereum.Web3" Version="6.1.0" />
 

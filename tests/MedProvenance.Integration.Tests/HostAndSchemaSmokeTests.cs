@@ -19,6 +19,43 @@ public sealed class HostAndSchemaSmokeTests : IClassFixture<WebApplicationFactor
     }
 
     [Fact]
+    public async Task DiscoveryReturnsOnlyPublicSettings()
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.GetAsync("/api/v1/auth/configuration");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var data = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(["audience", "client_id", "issuer"], data.RootElement.EnumerateObject().Select(x => x.Name).Order());
+    }
+
+    [Theory]
+    [InlineData("/api/v1/users/me")]
+    [InlineData("/api/v1/datasets")]
+    [InlineData("/api/v1/datasets/018f2b1c-0000-7000-8000-000000000001")]
+    [InlineData("/api/v1/datasets/018f2b1c-0000-7000-8000-000000000001/refs")]
+    public async Task MissingIdentityIsRejectedBeforeOpeningStorage(string path)
+    {
+        using var client = _factory.CreateClient();
+        using var response = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var data = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("UNAUTHENTICATED", data.RootElement.GetProperty("code").GetString());
+        Assert.True(Guid.TryParse(data.RootElement.GetProperty("request_id").GetString(), out _));
+    }
+
+    [Fact]
+    public async Task ProductionDoesNotTrustAnHttpMockOrBreakPublicHealth()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("environment", "Production"));
+        using var client = factory.CreateClient();
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/healthz")).StatusCode);
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "invalid");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/v1/users/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync("/api/v1/datasets", null)).StatusCode);
+    }
+
+    [Fact]
     public async Task ApiHealthzAndFailClosedReadyz_BehavePerContract()
     {
         using var client = _factory.CreateClient();

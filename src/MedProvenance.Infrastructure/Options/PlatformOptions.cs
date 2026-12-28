@@ -13,6 +13,8 @@ public sealed class StorageOptions
     public string Endpoint { get; set; } = "http://127.0.0.1:9000";
     public string DatasetsBucket { get; set; } = "mvm-datasets";
     public string StagingBucket { get; set; } = "mvm-staging";
+    public string AccessKey { get; set; } = string.Empty;
+    public string SecretKey { get; set; } = string.Empty;
     public bool RequireVersioning { get; set; } = true;
 }
 

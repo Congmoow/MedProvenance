@@ -4,11 +4,11 @@
 
 项目的核心目标是让科研所用数据能够**“说得清楚、找得回来、核验一致”**——即随时能够明确回答：**实验究竟使用了哪个数据版本、包含哪些病例和文件、后续经历了哪些修改，以及当前拿到的数据是否仍与正式发布时完全一致。**
 
-> **当前阶段为 Stage 0，采用 D-091 作为开工基线。** 仓库包含协议规范、参考实现、可执行契约、工程骨架和开发环境。医学影像只保存在本地，标准验收使用合成样本和冻结向量。
+> **当前进入 Stage 1A，协议基线为 D-091。** 仓库包含协议规范、参考实现、可执行契约、工程骨架和开发环境。医学影像只保存在本地，标准验收使用合成样本和冻结向量。
 >
 > [首次检出与完整检查](#81-开工前基线与实施顺序) · [核验记录](docs/reviews/README.md) · [数据集来源](datasets/README.md#数据集来源) · [许可证](LICENSE)
 >
-> 当前协议为 `Manifest v4 + CaseShard v1 + Merkle v2`，保留 v3/v1 作为扁平对照。[Web 设计原型](design-prototypes/web-portal/README.md)使用模拟数据独立运行。按[分阶段开发与验收方案](docs/10-development-roadmap.md)，首轮补齐工作流协议兼容，并打通登录、数据集创建与隔离访问。
+> 当前协议为 `Manifest v4 + CaseShard v1 + Merkle v2`，保留 v3/v1 作为扁平对照。[Web 设计原型](design-prototypes/web-portal/README.md)使用模拟数据独立运行。按[分阶段开发与验收方案](docs/10-development-roadmap.md)，首轮已接入登录、数据集创建与隔离访问。详见[真实服务验收](tests/MedProvenance.Integration.Tests/README.md)。
 
 ## 1. 为什么要做这个项目
 
@@ -151,11 +151,11 @@ flowchart TD
 | **公开医学影像子集（`datasets/`）** | 已就绪 7 个主子集 + 1 个冒烟子集（136 病例、104,835 个真实 DICOM/NIfTI 文件、6.66 GiB、0 解析错误），其中 `prostatex-subset`（111 例、100,633 个 100% 唯一真实 DICOM、4.59 GiB）直接覆盖 `N_t = 1K / 10K / 100K` 全真实临床规模实验，并与 `~540 KiB` CT 子集形成真实跨 `B` 对照，同时支撑跨数据集零泄露去重验收与 C#/Python 语义一致性黄金样片 |
 | **版本操作 Python 参考实现与冻结测试向量** | 37 项版本行为测试、6 项 Manifest v4 测试、10 项 L0 测试、`archive-v1`、`archive-v3`、`archive-v4` 向量及 5 段冻结协议哈希校验通过 |
 | **数据库契约（42 表绿地基线）** | `greenfield-baseline.sql`（0 条 `NOT VALID`）、语句级 `COPY` 触发器、`READY`/`PURGED` 门禁、D-090/D-091 约束和最小权限运行角色，均已在隔离的原生 PostgreSQL 16.6 中验证；历史升级链不属于现行开工入口 |
-| **OpenAPI 3.1 与服务间契约** | 共定义 59 paths / 69 ops / 117 schemas / 35 error codes；端点、错误码和 D-091 分片接口已通过契约生成与校验脚本，真实 HTTP 服务尚未实现 |
+| **OpenAPI 3.1 与服务间契约** | 共定义 59 paths / 69 ops / 117 schemas / 35 error codes；端点、错误码和 D-091 分片接口已通过契约生成与校验脚本，发布工作流上下文兼容 v4/v2 与 v3/v1 |
 | **Rust 协议与流式哈希核（`crates/hash-engine/`）** | 已落地线程本地 64 KiB 流式 `SHA-256`/`BLAKE3`、Windows 长路径词法规整回退、单算法隔离基准 `benchmark_hash_files_single`、受限 JCS、流式 `MerkleV1Builder`、`Merkle v2` 分片根/证明核验与稳定 C ABI（`src/ffi.rs`），`cargo test --locked`（12/12）全部通过；.NET 10 P/Invoke 与 Python `ctypes`/`cffi` 调用端待 Stage 2 接入 |
 | **Solidity 存证合约（`packages/contracts/`）** | 已实现含构造期 `authorizedPublishers` 白名单与 `(0x0400,0x0200)\|(0x0300,0x0100)` 双协议校验的 `AnchorRegistry.sol` 及 15 项 Foundry 测试；宿主机 Foundry v1.11.0 + Solc 0.8.28 全量 `15/15 PASS` |
 | **开发环境与预检** | [统一检查脚本](infra/scripts/stage0-check.ps1) 串联契约、各语言工程和 Compose 配置检查。开发栈为应用、Temporal 和 MinIO 设置不同的访问权限 |
-| **桌面端、后端与 Web** | 已建立含测试在内的 13 个 .NET 项目和 Web 骨架。现有 API 提供健康及协议元数据，69 项业务操作与跨服务流程待实施 |
+| **桌面端、后端与 Web** | 已建立含测试在内的 13 个 .NET 项目和 Web 骨架。现有 API 在健康与协议元数据之外提供 A1 的 6 项业务操作，后续工作见开发方案 |
 | **Web 设计原型** | [六个视图与评审场景](design-prototypes/web-portal/README.md)已合入。正式门户在 `apps/web/` 实现，[双端验收计划](docs/10-development-roadmap.md#六个视图的验收)逐一说明所需接口与验证动作 |
 | **1K、10K、100K 交叉轴研究实验** | L0 内存合成算法核已完成基准测量；涉及真实文件、数据库、并发及四节点 QBFT 的系统级实验结论待 Stage 3 实测产出 |
 
@@ -229,7 +229,7 @@ pwsh -NoProfile -File infra/scripts/stage0-check.ps1 -Strict -Full -NativePostgr
 
 [脚本](infra/scripts/stage0-check.ps1) 会检查工具链与 Compose 配置，运行协议、数据库和各语言测试，并通过 `npm ci` 重装 Web 依赖、生成 API 类型、检查 TypeScript 和 ESLint。`-NativePostgres` 只使用专用临时数据库，结束后停止该实例。重跑报告保存在 `docs/contracts/.native-validation/reports/`，不会覆盖已提交的历史记录。
 
-脚本不会拉起整套业务服务。API 骨架可通过 `/healthz` 与 `/api/v1/system/protocol` 核对进程与协议版本。在真实依赖探测接入前，`/readyz` 即使配置了连接字符串也会返回 `503 DEPENDENCY_UNAVAILABLE`。
+脚本不会拉起整套业务服务。API 可通过 `/healthz` 与 `/api/v1/system/protocol` 核对进程与协议版本。`/readyz` 实际探测数据库和对象存储，未就绪时返回 `503 DEPENDENCY_UNAVAILABLE`。
 
 独立准备对象存储时，可运行 `docker compose -f infra/docker/docker-compose.dev.yml build minio`。首次构建会按 [Dockerfile](infra/docker/minio/Dockerfile) 中固定的提交下载 MinIO 与 mc 官方源码和依赖。部署 Besu 需要另外按[链配置说明](infra/docker/besu/README.md)生成本地密钥和创世配置。
 
