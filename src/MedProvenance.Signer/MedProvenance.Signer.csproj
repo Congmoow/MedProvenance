@@ -5,9 +5,12 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\MedProvenance.Protocol\MedProvenance.Protocol.csproj" />
+    <ProjectReference Include="..\MedProvenance.Chain\MedProvenance.Chain.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Dapper" />
     <PackageReference Include="Nethereum.Web3" />
   </ItemGroup>
 </Project>

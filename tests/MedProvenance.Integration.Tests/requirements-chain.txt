@@ -1,0 +1,5 @@
+# 仅用于隔离验收、临时钱包和合约部署。
+eth-account==0.14.0
+eth-abi==6.0.0
+eth-utils==6.0.0
+cryptography==51.0.1

@@ -55,3 +55,17 @@ docker compose -f infra/docker/docker-compose.dev.yml pull temporal
 桌面验收通过真实客户端登记 1,001 个同内容文件，在无窗口模式验证部分提交、比较、恢复和布局。A4 验证批量回滚、游标、暂存后继续编辑、撤销、隔离和重启。A5 测试请求先落库、API 重启后继续提交、跨语言摘要、Ref 竞争与历史分页。A6 核对 main 和 WORK 并行推进、过期拒绝、恢复和归档。桌面、A5 和 A6 验收会启动隔离的 Temporal 及 C# Worker，无需链节点即可提交。
 
 手动启动 Worker 时使用与 API 相同的数据库和存储设置，另以 `Temporal__TargetHost` 指定 Temporal 地址。Compose 主机端口由 `MVM_TEMPORAL_HOST_PORT` 控制，默认 7233。PostgreSQL 在首次建库时创建独立的 Temporal 数据库，运行账号无建库权限。
+
+## 单节点发布与签名
+
+先完成前述 Release 构建和 Docker 镜像准备。测试使用临时合约、钱包、数据库与证书，不接入外部链。需要本机已有锁定的 Foundry 依赖和 Solc 0.8.28。
+
+```powershell
+.venv/Scripts/python.exe -m pip install -r tests/MedProvenance.Integration.Tests/requirements-chain.txt
+docker pull hyperledger/besu:24.12.2
+.venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a7.py
+```
+
+[部署驱动](./test_chain.py)创建单验证者 QBFT 网络并部署合约，从真实区块和合约代码生成信任根。发布测试核对未配置时拒绝受理、无客户端证书时拒绝连接、链上机构地址与链下操作者、同键重试、唯一事件、签名器及 Worker 重启。仅适用于本地零手续费科研链。日志中的预期故障应与最终断言一起核对。
+
+手动联调时通过 `Chain__RpcUrl`、`Chain__TrustRootPath`、`Chain__TrustRootSha256`、`Chain__ProfilePath`、`Chain__KeyId` 固定同一部署。信任根摘要须带外获取。仅发布 Worker 获得签名器客户端证书、口令与服务端证书指纹。仅 Signer 进程获得加密钱包、解锁口令、日志加密密钥和只读发布查询账号。测试环境的分进程设置见部署驱动与[签名服务契约](../../docs/contracts/signing-service-contract.md)。

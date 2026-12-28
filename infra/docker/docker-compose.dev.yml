@@ -186,10 +186,11 @@ services:
     ports:
       - "127.0.0.1:8545:8545"
     volumes:
+      - ./besu/check-rpc.sh:/probes/check-rpc.sh:ro
       - ./besu/generated/dev:/config:ro
       - besu_dev_data:/var/lib/besu
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- --post-data='{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' --header='Content-Type: application/json' http://127.0.0.1:8545 | grep -q result"]
+      test: ["CMD", "bash", "/probes/check-rpc.sh"]
       interval: 5s
       timeout: 5s
       retries: 20

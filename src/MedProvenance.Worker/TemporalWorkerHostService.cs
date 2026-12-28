@@ -25,6 +25,8 @@ public sealed class TemporalWorkerHostService(ILogger<TemporalWorkerHostService>
                 });
                 var config=new TemporalWorkerOptions(opts.DefaultTaskQueue)
                     .AddWorkflow<CommitWorkflow>()
+                    .AddWorkflow<ReleaseWorkflow>()
+                    .AddAllActivities(services.GetRequiredService<ReleaseActivities>())
                     .AddAllActivities(services.GetRequiredService<CommitActivities>());
                 using var worker=new TemporalWorker(client,config);
                 using var run=CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
@@ -53,10 +55,17 @@ public sealed class TemporalWorkerHostService(ILogger<TemporalWorkerHostService>
             try
             {
                 Guid[] requests;
+                ReleaseWorkflowInput[] releases;
                 await using (var sql=await connections.OpenRuntimeConnectionAsync(ct))
                 {
                     requests=(await sql.QueryAsync<Guid>(new CommandDefinition("""
                         SELECT id FROM commit_requests WHERE status IN ('PENDING','PREPARING','READY') ORDER BY created_at
+                        """,cancellationToken:ct))).ToArray();
+                    releases=(await sql.QueryAsync<ReleaseWorkflowInput>(new CommandDefinition("""
+                        SELECT q.id AS release_request_id,q.commit_id AS dataset_commit_id
+                        FROM outbox_events o JOIN release_requests q ON q.id=o.aggregate_id
+                        WHERE o.event_type='ReleaseRequested' AND o.available_at<=now()
+                          AND q.status IN ('PENDING','RUNNING','RETRYABLE') ORDER BY o.created_at
                         """,cancellationToken:ct))).ToArray();
                 }
                 foreach(var id in requests)
@@ -73,6 +82,26 @@ public sealed class TemporalWorkerHostService(ILogger<TemporalWorkerHostService>
                             });
                     }
                     catch(WorkflowAlreadyStartedException) { }
+                }
+                foreach(var release in releases)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    try
+                    {
+                        await client.StartWorkflowAsync((ReleaseWorkflow flow)=>flow.RunAsync(release),
+                            new WorkflowOptions($"release/{release.ReleaseRequestId:D}",queue)
+                            {
+                                IdReusePolicy=WorkflowIdReusePolicy.AllowDuplicateFailedOnly,
+                                IdConflictPolicy=WorkflowIdConflictPolicy.UseExisting,
+                                Rpc=new RpcOptions { CancellationToken=ct, Timeout=TimeSpan.FromSeconds(8) }
+                            });
+                    }
+                    catch(WorkflowAlreadyStartedException) { }
+                    await using var sql=await connections.OpenRuntimeConnectionAsync(ct);
+                    await sql.ExecuteAsync(new CommandDefinition("""
+                        UPDATE outbox_events SET status='DISPATCHED',attempts=attempts+1
+                        WHERE aggregate_id=@releaseRequestId AND status='PENDING'
+                        """,release,cancellationToken:ct));
                 }
             }
             catch(Exception ex) when (!ct.IsCancellationRequested)

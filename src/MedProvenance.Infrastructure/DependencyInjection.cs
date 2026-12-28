@@ -39,6 +39,9 @@ public static class DependencyInjection
         services.AddSingleton<ObjectStorage>();
         services.AddSingleton<IObjectStoragePort>(sp => sp.GetRequiredService<ObjectStorage>());
         services.AddSingleton<PlatformReadiness>();
+        services.AddOptions<Chain.ChainOptions>().BindConfiguration("Chain");
+        services.AddSingleton<ChainServices>();
+        services.AddScoped<Releases>();
         services.AddSingleton<IHashEngine, ManagedStreamingHashEngine>();
         return services;
     }

@@ -13,7 +13,7 @@ Run from the repository root using PowerShell (`pwsh`) with Docker Desktop runni
 $BesuDir = (Resolve-Path 'infra/docker/besu').Path
 New-Item -ItemType Directory -Force -Path "$BesuDir/generated/dev" | Out-Null
 
-docker run --rm `
+docker run --rm --entrypoint /opt/besu/bin/besu `
   -v "${BesuDir}:/work" `
   hyperledger/besu:24.12.2 `
   operator generate-blockchain-config `
@@ -42,7 +42,7 @@ docker compose -f infra/docker/docker-compose.dev.yml up -d
 $BesuDir = (Resolve-Path 'infra/docker/besu').Path
 New-Item -ItemType Directory -Force -Path "$BesuDir/generated/research/keys" | Out-Null
 
-docker run --rm `
+docker run --rm --entrypoint /opt/besu/bin/besu `
   -v "${BesuDir}:/work" `
   hyperledger/besu:24.12.2 `
   operator generate-blockchain-config `

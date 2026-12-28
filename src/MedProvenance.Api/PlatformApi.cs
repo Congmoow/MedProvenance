@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using MedProvenance.Application;
 using MedProvenance.Domain;
+using MedProvenance.Infrastructure;
 using MedProvenance.Infrastructure.Options;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -108,6 +109,15 @@ internal static class PlatformApi
         api.MapImports();
         api.MapWorkspaces();
         api.MapCommits();
+        api.MapPost("/datasets/{dataset:guid}/commits/{id:guid}/release",async (Guid dataset,Guid id,
+            ReleaseInput input,Releases service,HttpRequest req)=>
+            Results.Json(await service.SubmitAsync(dataset,id,input,req.Key()),statusCode:202)).WithName("releaseCommit");
+        api.MapGet("/datasets/{dataset:guid}/commits/{id:guid}/release",async (Guid dataset,Guid id,Releases service)=>
+            Results.Ok(await service.ByCommitAsync(dataset,id))).WithName("getRelease");
+        api.MapGet("/release-requests/{id:guid}",async (Guid id,Releases service)=>
+            Results.Ok(await service.GetAsync(id))).WithName("getReleaseRequest");
+        api.MapGet("/chain/transactions/{hash}",async (string hash,Releases service)=>
+            Results.Ok(await service.TransactionAsync(hash))).WithName("getChainTransaction");
         api.MapPost("/datasets/{dataset:guid}/branches",async (Guid dataset, BranchInput input, Branches service,
             HttpRequest req) => Results.Json(await service.CreateAsync(dataset,input,req.Key()),statusCode:201))
             .WithName("createBranch");

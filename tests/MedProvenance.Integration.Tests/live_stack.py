@@ -115,6 +115,7 @@ class Stack(ExitStack):
         )
         self.process = None
         self.worker = None
+        self.worker_settings = {}
 
     def compose(self, *args):
         subprocess.run(
@@ -215,7 +216,7 @@ class Stack(ExitStack):
         self.worker = subprocess.Popen(
             ["dotnet", "bin/Release/net10.0/MedProvenance.Worker.dll"],
             cwd=ROOT / "src/MedProvenance.Worker",
-            env=self.appenv,
+            env={**self.appenv, **self.worker_settings},
         )
 
     def stop_worker(self):

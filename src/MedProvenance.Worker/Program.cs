@@ -14,6 +14,11 @@ builder.Services.AddScoped<PlatformSession>();
 builder.Services.AddScoped<ContentStore>();
 builder.Services.AddScoped<Workspaces>();
 builder.Services.AddScoped<CommitProcessor>();
+builder.Services.AddScoped<History>();
+builder.Services.AddScoped<ReleaseProcessor>();
+builder.Services.Configure<SignerEndpoint>(builder.Configuration.GetSection("Signer"));
+builder.Services.AddSingleton<InstitutionalSigner>();
+builder.Services.AddSingleton<ReleaseActivities>();
 builder.Services.AddSingleton(new ImportPolicy(builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Test"),
     (builder.Configuration.GetSection("Imports:ApprovedTestReports").Get<string[]>()??[]).ToHashSet()));
 builder.Services.AddSingleton<CommitActivities>();

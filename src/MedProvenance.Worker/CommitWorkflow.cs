@@ -51,7 +51,7 @@ public sealed class CommitActivities(IServiceScopeFactory scopes,ILogger<CommitA
         }
     }
 
-    private static async Task HeartbeatAsync(ActivityExecutionContext context,CancellationToken ct)
+    internal static async Task HeartbeatAsync(ActivityExecutionContext context,CancellationToken ct)
     {
         using var interval=new PeriodicTimer(TimeSpan.FromSeconds(10));
         try

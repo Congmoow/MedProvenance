@@ -8,6 +8,7 @@
     <ProjectReference Include="..\MedProvenance.Domain\MedProvenance.Domain.csproj" />
     <ProjectReference Include="..\MedProvenance.HashInterop\MedProvenance.HashInterop.csproj" />
     <ProjectReference Include="..\MedProvenance.Imaging\MedProvenance.Imaging.csproj" />
+    <ProjectReference Include="..\MedProvenance.Chain\MedProvenance.Chain.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Npgsql" />
