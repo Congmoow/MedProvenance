@@ -135,7 +135,7 @@ public sealed class PlatformSession(ISqlConnectionFactory factory) : IAsyncDispo
     private sealed record Previous(string Digest, string Body);
 
     public async Task<T> WriteAsync<T>(WriteKey key, object payload, int status, Func<Task<T>> perform,
-        Func<Task>? authorize = null)
+        Func<Task>? authorize = null, Func<T, bool>? remember = null)
     {
         var digest = ProtocolConstants.Sha256Hex(JsonSerializer.SerializeToUtf8Bytes(payload, ContractJson.Options));
         var identity = new { actor = User.Id, key.Method, key.Route, key.Key };
@@ -156,6 +156,8 @@ public sealed class PlatformSession(ISqlConnectionFactory factory) : IAsyncDispo
             }
 
             var response = await perform();
+            // 证据包准备中的登记只提交任务和审计。最终响应才占用本次幂等键。
+            if (remember != null && !remember(response)) return response;
             await ExecuteAsync("""
                 INSERT INTO idempotency_records
                   (id,actor_user_id,method,route_key,idempotency_key,request_digest,status_code,response_json,created_at)

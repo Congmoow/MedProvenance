@@ -47,6 +47,8 @@ public static class DependencyInjection
         services.AddScoped<Abandonment>();
         services.AddScoped<EvidenceService>();
         services.AddScoped<Verifications>();
+        services.AddScoped<Experiments>();
+        services.AddScoped<Withdrawals>();
         services.AddScoped<Exports>();
         services.AddScoped<VersionIndexes>();
         services.AddSingleton<IHashEngine, ManagedStreamingHashEngine>();

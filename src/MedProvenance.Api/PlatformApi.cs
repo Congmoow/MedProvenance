@@ -121,6 +121,8 @@ internal static class PlatformApi
         api.MapWorkspaces();
         api.MapCommits();
         api.MapEvidence();
+        api.MapExperiments();
+        api.MapWithdrawals();
         api.MapGet("/datasets/{dataset:guid}/commits/{id:guid}/shards", (Guid dataset, Guid id,
             string expected_manifest_digest, string? case_id, bool? include_download_urls, HttpContext ctx, ClinicalViews views) =>
             views.ShardsAsync(dataset, id, expected_manifest_digest, case_id, include_download_urls ?? false, ctx))

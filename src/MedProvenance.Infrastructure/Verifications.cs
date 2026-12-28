@@ -45,46 +45,58 @@ public sealed class Verifications(PlatformSession db, History history, EvidenceS
     }
 
     public Task<VerifyJob> StartAsync(Guid dataset, Guid commit, VerifyInput input, WriteKey key) =>
-        db.WriteAsync(key, input, 202, async () =>
+        db.WriteAsync(key, input, 202, () => BeginAsync(dataset, commit, input), () => db.RequireDatasetAsync(dataset));
+
+    private async Task<VerifyJob> BeginAsync(Guid dataset, Guid commit, VerifyInput input)
+    {
+        var current = await history.ReadAsync(dataset, commit);
+        if (input.VerificationScope is not ("FULL" or "EVIDENCE_REPLAY")
+            || input.TrustBasis is not ("LOCAL_SNAPSHOT" or "CHAIN_ANCHOR")) throw Errors.Invalid();
+        ProtocolValidation.Hash(input.ExpectedManifestDigest);
+        if (input.ExpectedManifestDigest != current.ManifestDigest) throw Errors.Conflict(ErrorCodes.ManifestMismatch);
+        if (input.EvidenceBundleDigestExpected != null) ProtocolValidation.Hash(input.EvidenceBundleDigestExpected);
+        string? commitment = null;
+        if (input.TrustBasis == "CHAIN_ANCHOR")
         {
-            var current = await history.ReadAsync(dataset, commit);
-            if (input.VerificationScope is not ("FULL" or "EVIDENCE_REPLAY")
-                || input.TrustBasis is not ("LOCAL_SNAPSHOT" or "CHAIN_ANCHOR")) throw Errors.Invalid();
-            ProtocolValidation.Hash(input.ExpectedManifestDigest);
-            if (input.ExpectedManifestDigest != current.ManifestDigest) throw Errors.Conflict(ErrorCodes.ManifestMismatch);
-            if (input.EvidenceBundleDigestExpected != null) ProtocolValidation.Hash(input.EvidenceBundleDigestExpected);
-            string? commitment = null;
-            if (input.TrustBasis == "CHAIN_ANCHOR")
-            {
-                var record = await releases.ByCommitAsync(dataset, commit);
-                if (record.Status != "RELEASED") throw Errors.Conflict(ErrorCodes.InvalidStateTransition);
-                commitment = record.CommitmentDigest;
-            }
-            var id = Guid.CreateVersion7();
-            await db.ExecuteAsync("""
+            var record = await releases.ByCommitAsync(dataset, commit);
+            if (record.Status != "RELEASED") throw Errors.Conflict(ErrorCodes.InvalidStateTransition);
+            commitment = record.CommitmentDigest;
+        }
+        var id = Guid.CreateVersion7();
+        await db.ExecuteAsync("""
                 INSERT INTO verification_records(id,commit_id,manifest_digest_expected,changeset_digest_expected,
                     merkle_root_expected,commitment_digest_expected,verification_scope,trust_basis,
                     evidence_bundle_digest_expected,evidence_availability,changeset_replay_status,status,started_at)
                 VALUES (@id,@commit,@manifestDigest,@changesetDigest,@merkleRoot,@commitment,@verificationScope,
                     @trustBasis,@evidenceBundleDigestExpected,'NOT_CHECKED','NOT_RUN','RUNNING',now())
                 """, new
-            {
-                id,
-                commit,
-                current.ManifestDigest,
-                current.ChangesetDigest,
-                current.MerkleRoot,
-                commitment,
-                input.VerificationScope,
-                input.TrustBasis,
-                input.EvidenceBundleDigestExpected
-            });
-            await db.AuditAsync("VERIFICATION_STARTED", "VERIFICATION", id, new { dataset_id = dataset }, id);
-            return new VerifyJob(id, dataset, commit, $"/api/v1/verification/{id:D}");
-        }, () => db.RequireDatasetAsync(dataset));
+        {
+            id,
+            commit,
+            current.ManifestDigest,
+            current.ChangesetDigest,
+            current.MerkleRoot,
+            commitment,
+            input.VerificationScope,
+            input.TrustBasis,
+            input.EvidenceBundleDigestExpected
+        });
+        await db.AuditAsync("VERIFICATION_STARTED", "VERIFICATION", id, new { dataset_id = dataset }, id);
+        return new VerifyJob(id, dataset, commit, $"/api/v1/verification/{id:D}");
+    }
+
+    // 在登记事务内创建独立的重放记录。调用者不能提供旧验证 ID。
+    internal async Task<(Verification Record, Snapshot? Snapshot)> ReplayForRegistrationAsync(
+        Guid dataset, Guid commit, VerifyInput input, EvidenceSource source)
+    {
+        var job = await BeginAsync(dataset, commit, input);
+        var snapshot = await RunAsync(job.VerificationId, source);
+        return (await GetAsync(job.VerificationId), snapshot);
+    }
 
     private sealed record Owner(Guid DatasetId, Guid ActorUserId);
-    public async Task ProcessAsync(Guid id)
+    public Task ProcessAsync(Guid id) => RunAsync(id, null);
+    private async Task<Snapshot?> RunAsync(Guid id, EvidenceSource? registration)
     {
         var context = await db.RequiredAsync<Owner>("""
             SELECT c.dataset_id,a.actor_user_id FROM verification_records v
@@ -93,13 +105,15 @@ public sealed class Verifications(PlatformSession db, History history, EvidenceS
             WHERE v.id=@id
             """, new { id });
         var result = new Result();
+        Snapshot? snapshot = null;
         try
         {
             await db.BindJobOwnerAsync(context.ActorUserId);
             var record = await GetAsync(id);
-            if (record.Status != "RUNNING") return;
+            if (record.Status != "RUNNING") return null;
             var commit = await history.ReadAsync(context.DatasetId, record.CommitId);
-            var bundle = await evidence.LoadAsync(commit, await evidence.FindAsync(commit.Id));
+            var bundle = await evidence.LoadAsync(commit, registration ?? await evidence.FindAsync(commit.Id));
+            snapshot = bundle.Replay.Snapshot;
             result.Bundle = bundle.Source;
             result.Manifest = bundle.Replay.Snapshot.Digest;
             result.Changeset = bundle.Replay.ChangesetDigest;
@@ -155,7 +169,8 @@ public sealed class Verifications(PlatformSession db, History history, EvidenceS
                 _ => "UNREACHABLE"
             }, null);
         }
-        await SaveAsync(id, context.ActorUserId, result);
+        await SaveAsync(id, context.ActorUserId, result, registration != null);
+        return result.Status == "PASS" ? snapshot : null;
     }
 
     private sealed class Result
@@ -179,7 +194,7 @@ public sealed class Verifications(PlatformSession db, History history, EvidenceS
         }
     }
 
-    private async Task SaveAsync(Guid id, Guid actor, Result result)
+    private async Task SaveAsync(Guid id, Guid actor, Result result, bool registering)
     {
         var blob = await store.PutJsonAsync(new
         {
@@ -194,7 +209,7 @@ public sealed class Verifications(PlatformSession db, History history, EvidenceS
             result.Files,
             result.Issues
         });
-        await db.TransactionAsync(async () =>
+        async Task<bool> Save()
         {
             var status = await db.RequiredAsync<string>("SELECT status FROM verification_records WHERE id=@id FOR UPDATE", new { id });
             if (status != "RUNNING") return false;
@@ -230,6 +245,8 @@ public sealed class Verifications(PlatformSession db, History history, EvidenceS
                 report = report.FileObjectId
             });
             return true;
-        });
+        }
+        if (registering) await Save();
+        else await db.TransactionAsync(Save);
     }
 }
