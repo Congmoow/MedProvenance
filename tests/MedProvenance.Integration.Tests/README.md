@@ -8,6 +8,34 @@ dotnet build src/MedProvenance.Api -c Release
 .venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a1.py
 ```
 
+## Stage 1B 双端联合回归
+
+先完成 1A 的环境准备，再从仓库根目录安装影像 Worker 依赖和锁定的浏览器版本。测试复用开发工具，使用临时服务和模拟身份。浏览器可选输出目录只接收合成影像截图，请勿提交浏览器配置、登录缓存和短链。
+
+```powershell
+.venv/Scripts/python.exe -m pip install -e services/imaging-worker
+npm --prefix apps/web ci --ignore-scripts --no-audit
+Push-Location apps/web
+try { npx playwright install chromium } finally { Pop-Location }
+pwsh -NoProfile -File infra/scripts/stage1b-check.ps1 -LocalSamples -Screenshots "$env:TEMP/mvm-portal-review"
+```
+
+缺少 LIDC-IDRI 主子集时省略 `-LocalSamples`。此选项将同一个本地 CT 登记为两个临时测试病例，检查跨划分拒绝，不执行训练，不上传源清单。未启用时仍覆盖合成病例。准备好生产构建后，可单独使用 `.venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_web.py --chain`。
+
+| 用例 | 主要断言 |
+|---|---|
+| [运行时路由](./run_routes.py) | 路线图与 OpenAPI 操作集合相同，ASP.NET Core 实际注册的路径、方法与授权元数据符合要求 |
+| [协作](./run_b1.py) | 成员变更、即时撤权、平台角色与数据范围、审计、关闭工作区 |
+| [导出及索引](./run_b2.py)和[放弃发布](./run_abandon.py) | 子集与报告授权、五类索引、丢失父索引重建、签名栅栏和未签名请求的安全放弃 |
+| [回执与补账](./run_reconcile.py) | 链上出块后使本地确认事务回滚，重启 Worker 后核对同一哈希与事件。不一致回执使用代理副本模拟，真实链保持原状 |
+| [质检](./run_qc.py)和[影像代理](./run_viewer.py) | 深度质检隔离、仿射漂移、同 UID 双版本、Orthanc 投影及依赖恢复 |
+| [语义审阅](./run_b4.py) | 纯 C# 两级证明由 Python 复核，游标固定快照，检测划分重叠，剔除隔离成员 |
+| [实验登记](./run_b5.py) | 202 不占位、同键同载荷重试、原子冻结本次完整重放、运行终态与产物权限 |
+| [病例撤回](./run_b6.py) | 真实测试链发布、空子集与未引用病例排除、影响关系、拒绝过期头、清理提交与旧锚点保留 |
+| [联合门户](./run_web.py) | 桌面与 Chromium 读取相同的版本与摘要。浏览器操作正式 Next.js，覆盖六视图、四身份、缩放、配准、三档字号、主题、窄屏、服务错误、撤权和退出 |
+
+[启动双端演示](../../apps/web/README.md)可选 `--web --desktop --chain`。Web 端的改动直接写到本轮独立 API。不要同时执行其他会重新生成程序集、替换 node_modules 或覆盖 .next 的命令。
+
 [测试环境](./live_stack.py)创建独有的 Compose 项目和空卷，使用随机本地端口与测试凭据。建库账号应用 [42 表基线](../../docs/contracts/greenfield-baseline.sql)，写入四个开发身份。Kestrel 使用受限运行角色和 MinIO 应用凭据。身份映射由本地用户表决定，JWT 中的角色不参与授权。每次运行在结束时清理自己的进程和临时卷，保留用户已有环境。
 
 [首轮验收](./run_a1.py)覆盖授权码与 PKCE、令牌拒绝、本地账号停用、数据集创建与隔离、并发重试、审计写入失败时的回滚、分页、重启与真实依赖中断。脚本会触发一次预期的 PostgreSQL `P0001` 错误和两次就绪告警。以最后一行 `A1 PASS` 及进程退出码 0 判断是否通过。

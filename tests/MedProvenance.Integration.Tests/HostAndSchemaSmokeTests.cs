@@ -1,10 +1,14 @@
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using MedProvenance.Api;
 using MedProvenance.Infrastructure;
 using MedProvenance.Signer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace MedProvenance.Integration.Tests;
@@ -16,6 +20,33 @@ public sealed class HostAndSchemaSmokeTests : IClassFixture<WebApplicationFactor
     public HostAndSchemaSmokeTests(WebApplicationFactory<ApiHostMarker> factory)
     {
         _factory = factory;
+    }
+
+    [Fact]
+    public void EndpointsMatchOpenApiOperations()
+    {
+        var actual = new Dictionary<string, string>(StringComparer.Ordinal);
+        var routes = _factory.Services.GetRequiredService<EndpointDataSource>();
+        foreach (var route in routes.Endpoints.OfType<RouteEndpoint>())
+        {
+            var path = route.RoutePattern.RawText!;
+            if (!path.StartsWith("/api/v1/", StringComparison.Ordinal)) continue;
+            var name = route.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName;
+            var isPublic = path is "/api/v1/auth/configuration" or "/api/v1/system/protocol";
+            Assert.Equal(!isPublic, route.Metadata.GetOrderedMetadata<IAuthorizeData>().Count > 0);
+            if (name == null)
+            {
+                Assert.True(path is "/api/v1/system/protocol" or "/api/v1/downloads/{token}", path);
+                continue;
+            }
+            var method = Assert.Single(route.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods);
+            actual.Add(name, method + " " + Regex.Replace(path["/api/v1".Length..].TrimEnd('/'), @"\{[^}]+\}", "{}"));
+        }
+        Assert.Equal(69, actual.Count);
+        if (Environment.GetEnvironmentVariable("MVM_EXPECTED_ROUTES") is not { } json) return;
+        var expected = JsonSerializer.Deserialize<Dictionary<string, string>>(json)!;
+        Assert.Equal(actual.Count, expected.Count);
+        foreach (var (name, route) in expected) Assert.Equal(route, actual[name]);
     }
 
     [Fact]

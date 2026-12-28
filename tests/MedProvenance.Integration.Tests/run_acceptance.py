@@ -26,9 +26,12 @@ class Harness:
         self.directory.mkdir()
         self.block = threading.Event()
         self.hit = threading.Event()
+        self.receipt_conflict = threading.Event()
+        self.observed_conflict = threading.Event()
 
     def start(self):
         block, hit, rpc = self.block, self.hit, self.chain.rpc_url
+        conflict, observed = self.receipt_conflict, self.observed_conflict
 
         class Proxy(BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -55,6 +58,13 @@ class Harness:
                 target = urllib.request.Request(rpc, body, {"Content-Type": "application/json"})
                 with urllib.request.urlopen(target, timeout=8) as response:
                     data = response.read()
+                if conflict.is_set() and json.loads(body)["method"] == "eth_getTransactionReceipt":
+                    snapshot = json.loads(data)
+                    if snapshot.get("result"):
+                        # 仅在专用 Worker 看到的响应副本上模拟区块身份不一致。
+                        snapshot["result"]["blockHash"] = "0x" + "f" * 64
+                        data = json.dumps(snapshot).encode()
+                        observed.set()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))

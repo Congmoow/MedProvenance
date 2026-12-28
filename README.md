@@ -4,7 +4,7 @@
 
 项目的核心目标是让科研所用数据能够**“说得清楚、找得回来、核验一致”**——即随时能够明确回答：**实验究竟使用了哪个数据版本、包含哪些病例和文件、后续经历了哪些修改，以及当前拿到的数据是否仍与正式发布时完全一致。**
 
-> **当前为 Stage 1A，协议基线为 D-091。** 桌面端可扫描影像、部分暂存、生成版本、恢复、发布和离线核验。[本地运行与验收](tests/MedProvenance.Integration.Tests/README.md)使用隔离服务和合成输入。真实样本检查单独启用。
+> **当前为 Stage 1B，协议基线为 D-091。** 桌面工作台与 [Web 审阅门户](apps/web/README.md)共用真实 API。可在桌面导入、版本化和离线核验，在浏览器复核影像、登记实验与追溯撤回影响。[本地运行与验收](tests/MedProvenance.Integration.Tests/README.md)使用隔离服务和合成输入，真实样本检查单独启用。
 >
 > [首次检出与完整检查](#81-开工前基线与实施顺序) · [核验记录](docs/reviews/README.md) · [数据集来源](datasets/README.md#数据集来源) · [许可证](LICENSE)
 >
@@ -155,7 +155,7 @@ flowchart TD
 | **Rust 协议与流式哈希核（`crates/hash-engine/`）** | 已落地线程本地 64 KiB 流式 `SHA-256`/`BLAKE3`、Windows 长路径词法规整回退、单算法隔离基准 `benchmark_hash_files_single`、受限 JCS、流式 `MerkleV1Builder`、`Merkle v2` 分片根/证明核验与稳定 C ABI（`src/ffi.rs`），`cargo test --locked`（12/12）全部通过；.NET 10 P/Invoke 与 Python `ctypes`/`cffi` 调用端待 Stage 2 接入 |
 | **Solidity 存证合约（`packages/contracts/`）** | 已实现含构造期 `authorizedPublishers` 白名单与 `(0x0400,0x0200)\|(0x0300,0x0100)` 双协议校验的 `AnchorRegistry.sol` 及 15 项 Foundry 测试；宿主机 Foundry v1.11.0 + Solc 0.8.28 全量 `15/15 PASS` |
 | **开发环境与预检** | [统一检查脚本](infra/scripts/stage0-check.ps1) 串联契约、各语言工程和 Compose 配置检查。开发栈为应用、Temporal 和 MinIO 设置不同的访问权限 |
-| **桌面端、后端与 Web** | 1A 计划的 43 项操作已接入真实业务服务，包含身份认证、导入、工作区与版本管理、发布和验证。Web 正式界面在 1B 接入。 |
+| **桌面端、后端与 Web** | [69 项操作](docs/10-development-roadmap.md#9-业务接口分工)已注册。桌面和 Web 在相同快照上联合验收，覆盖成员、分片、发布、实验登记和病例撤回。可复查[运行时接口检查](tests/MedProvenance.Integration.Tests/run_routes.py)与[浏览器测试](apps/web/tests/portal.mjs)。 |
 | **Web 设计原型** | [六个视图与评审场景](design-prototypes/web-portal/README.md)已合入。正式门户在 `apps/web/` 实现，[双端验收计划](docs/10-development-roadmap.md#六个视图的验收)逐一说明所需接口与验证动作 |
 | **1K、10K、100K 交叉轴研究实验** | L0 内存合成算法核已完成基准测量；涉及真实文件、数据库、并发及四节点 QBFT 的系统级实验结论待 Stage 3 实测产出 |
 
@@ -170,6 +170,8 @@ flowchart TD
 ```powershell
 .venv/Scripts/python.exe -I -B -X utf8 infra/scripts/demo.py --desktop --chain
 ```
+
+同时体验浏览器门户时，在上面的命令末尾添加 `--web`。按[门户说明](apps/web/README.md)准备依赖，打开终端给出的地址，使用内置本机测试身份登录。合成病例只用于联调，不能用于诊断。
 
 点击「连接服务」，创建数据集，选择终端显示的合成目录并导入。在「暂存审阅」写入工作区，选择一份影像暂存并提交。到「版本历史」选择快照，再到「发布存证」和「完整性核验」复核。关闭演示会清理专用数据库、对象存储与临时密钥，只使用演示数据。需要离线复验时，应在关闭前另存证据、原文件、公开信任根及独立固定的摘要。
 

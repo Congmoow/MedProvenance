@@ -35,3 +35,21 @@
 | A8 | [十步驱动](../contracts/validation/e2e_acceptance.py)通过。停止业务库、对象存储、API、Worker、签名器和链节点后，桌面全量核验通过。修改文件后 FULL 报 FILE_MISMATCH，EVIDENCE_REPLAY 仍通过。缺少祖先清单时为 INCOMPLETE |
 
 以上 43 项业务操作按[开发方案](../10-development-roadmap.md#9-业务接口分工)归类。单节点结果仅用于开发联调。链上发布演示使用合成影像，真实文件的同步头检查不代表像素与几何质检已完成。离线核验以独立固定的信任根和先前核实的锚定材料为前提。
+
+## 2026-12-28 Stage 1B
+
+[联合回归入口](../../infra/scripts/stage1b-check.ps1)使用独立 Compose 项目、受限应用账号、临时测试身份与测试链。运行命令及依赖见[跨端验收说明](../../tests/MedProvenance.Integration.Tests/README.md)。以下为本机观察，公开复跑可省略 `-LocalSamples`。
+
+本轮从根目录执行 `pwsh -NoProfile -File infra/scripts/stage0-check.ps1 -Strict -Full -NativePostgres`、`pwsh -NoProfile -File infra/scripts/stage1b-check.ps1 -LocalSamples` 和 `pwsh -NoProfile -File infra/scripts/stage1a-check.ps1 -LocalSamples -LargeUpload`。基线 23 组无失败，.NET 31 项通过，1A 十步恢复、512 MiB 上传和 76 份本地样本跨语言检查通过。补账、短链过期、质检后隔离和同一实验多版本定位另外单独复跑。
+
+| 范围 | 观察与复核入口 |
+|---|---|
+| 服务契约 | [运行时检查](../../tests/MedProvenance.Integration.Tests/run_routes.py)对照 59 条 OpenAPI 路径、69 个操作的名称、方法、参数化路径及服务授权元数据。HTTP 成功响应另由隔离测试客户端做模式校验。 |
+| B1、B2 | 四种身份、即时撤权、工作区关闭、审计、子集导出、报告读取和五种索引通过。删除临时库父索引后可重建。签名器不可用时把请求留在可重试状态，未签名尝试经围栏、链查询与审计后才能永久放弃。并未用此用例论证所有已签名或链重组情形。 |
+| 发布补账 | [独立故障用例](../../tests/MedProvenance.Integration.Tests/run_reconcile.py)在单验证者测试链已有真实回执时回滚本地确认事务。重启 Worker 后交易哈希、唯一事件和单条交易记录不变。向本轮 Worker 提供区块标识不符的回执副本时，三表一致转为 `RECONCILE_FAILED` 并拒绝重复发布。 |
+| B3 | [质检](../../tests/MedProvenance.Integration.Tests/run_qc.py)用合成 RGB 烧录文字、体数据和错位掩码验证深度检查。风险检出后保留历史，阻断工作区新引用、提交、取件、发布和实验登记。与[代理检查](../../tests/MedProvenance.Integration.Tests/run_viewer.py)合用，核对同一 SOP UID 不同文件、投影中断与恢复。 |
+| B4 | 分支前移不改变分片或子集翻页结果。独立 Python 验证器检出两层兄弟哈希改动。跨划分同病例及文件均阻断。另在临时库中将 LIDC-IDRI 同一 CT 登记为两个测试病例重做文件重合检查。该测试没有增加独立病例数。 |
+| B5、B6 | [登记](../../tests/MedProvenance.Integration.Tests/run_b5.py)在 202 时没有输入行，同键重试生成本次重放记录。显式空子集与完整输入分开。两病例、两快照、两条 Ref 和两项实验的[撤回验收](../../tests/MedProvenance.Integration.Tests/run_b6.py)只命中实际引用病例的输入和运行。main 清理后 WORK 仍保留原成员，历史事件数量不变，未执行物理回收。 |
+| 门户与桌面 | [浏览器](../../apps/web/tests/portal.mjs)与[桌面](../../tests/MedProvenance.E2E.Tests/DesktopTests.cs)核对同一数据集、Ref、Commit 与 Manifest。合成数据在 Chromium 1488 × 1058 和 390 × 844 上回归六个视图、主题与字号、授权和服务异常。OHIF 3.11.0 首次读取 DICOM JSON 未能加载，改用[包含相关修复的 3.12.0](https://ohif.org/release-notes/3p12/)后两个视口均显示版本对应的像素。NiiVue 体绘制、标注空间配对、报告下载与清理工作区提交均使用实际接口。 |
+
+当前演示仅供科研和工程验证。OCR 未发现文字不能证明已经彻底去标识。需要人工复核的病例及无法可靠对应的多帧 SEG 不自动叠加。一次通过不能替代后续权限、质检、证据可用性及临床质量复核。
