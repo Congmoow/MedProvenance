@@ -21,8 +21,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     private PortalClient? _client;
     private CancellationTokenSource? _job;
-    private readonly Dictionary<string,string[]> _bindings = [];
-    private ImportPlan _batch=new();
+    private readonly Dictionary<string, string[]> _bindings = [];
+    private ImportPlan _batch = new();
     private int _previewVersion;
     private LocalFile? _mask;
     [ObservableProperty] private string _apiAddress = Environment.GetEnvironmentVariable("MVM_API_URL") ?? "http://127.0.0.1:8000/api/v1/";
@@ -47,35 +47,35 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _windowWidth = "";
     [ObservableProperty] private string _windowCenter = "";
     [ObservableProperty] private string _imported = "尚未登记";
-    public ObservableCollection<DatasetChoice> Datasets { get; }=[];
-    public ObservableCollection<LocalFile> Selection { get; }=[];
-    public Dictionary<string,ObjectState> Registered { get; }=[];
+    public ObservableCollection<DatasetChoice> Datasets { get; } = [];
+    public ObservableCollection<LocalFile> Selection { get; } = [];
+    public Dictionary<string, ObjectState> Registered { get; } = [];
     private PortalClient Api => _client ?? throw new InvalidOperationException("请先连接服务。");
     private Guid DatasetId => Dataset?.Id ?? throw new InvalidOperationException("请选择数据集。");
 
     partial void OnDatasetChanged(DatasetChoice? value)
     {
         Registered.Clear();
-        Imported="尚未登记";
-        _batch=new();
+        Imported = "尚未登记";
+        _batch = new();
         ResetWorkspace();
     }
 
     partial void ResetWorkspace();
 
-    private async Task Run(Func<CancellationToken,Task> action)
+    private async Task Run(Func<CancellationToken, Task> action)
     {
         if (!Available) return;
-        Available=false;
+        Available = false;
         using var job = new CancellationTokenSource();
-        _job=job;
+        _job = job;
         try { await action(job.Token); }
-        catch (OperationCanceledException) { Status="操作已取消。已登记的内容保留。"; }
-        catch (HttpRequestException) { Status="未能连接服务，请检查 API 地址与依赖状态。"; }
+        catch (OperationCanceledException) { Status = "操作已取消。已登记的内容保留。"; }
+        catch (HttpRequestException) { Status = "未能连接服务，请检查 API 地址与依赖状态。"; }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or ProtocolException)
-        { Status=ex.Message; }
-        catch (Exception) { Status="处理失败。请检查文件、目录访问权限和服务状态。"; }
-        finally { _job=null; Available=true; }
+        { Status = ex.Message; }
+        catch (Exception) { Status = "处理失败。请检查文件、目录访问权限和服务状态。"; }
+        finally { _job = null; Available = true; }
     }
 
     [RelayCommand]
@@ -84,55 +84,55 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task Connect() => Run(async ct =>
     {
-        Connected=false;
-        Dataset=null;
+        Connected = false;
+        Dataset = null;
         Datasets.Clear();
         _client?.Dispose();
-        Identity="未连接";
-        _client=new PortalClient(ApiAddress);
-        var profile=await Api.ConnectAsync("steward-1",ct);
-        Identity=profile.GetProperty("display_name").GetString()!;
-        foreach (var row in await Api.ListAsync("datasets",ct))
-            if (row.GetProperty("status").GetString()=="ACTIVE")
-                Datasets.Add(new(row.GetProperty("id").GetGuid(),row.GetProperty("name").GetString()!));
-        Dataset=Datasets.FirstOrDefault();
-        Connected=true;
-        Status=Dataset==null?"已连接。创建一个数据集开始导入。":"已载入可用数据集。";
+        Identity = "未连接";
+        _client = new PortalClient(ApiAddress);
+        var profile = await Api.ConnectAsync("steward-1", ct);
+        Identity = profile.GetProperty("display_name").GetString()!;
+        foreach (var row in await Api.ListAsync("datasets", ct))
+            if (row.GetProperty("status").GetString() == "ACTIVE")
+                Datasets.Add(new(row.GetProperty("id").GetGuid(), row.GetProperty("name").GetString()!));
+        Dataset = Datasets.FirstOrDefault();
+        Connected = true;
+        Status = Dataset == null ? "已连接。创建一个数据集开始导入。" : "已载入可用数据集。";
     });
 
     [RelayCommand]
     private Task CreateDataset() => Run(async ct =>
     {
         if (string.IsNullOrWhiteSpace(Name)) throw new InvalidOperationException("请填写数据集名称。");
-        var data=await Api.PostAsync("datasets",new {name=Name.Trim(),data_type="MIXED"},ct);
-        DatasetChoice choice=new(data.GetProperty("id").GetGuid(),data.GetProperty("name").GetString()!);
-        Datasets.Insert(0,choice);
-        Dataset=choice;
-        Name="";
-        Status="数据集已创建，当前分支 main。";
+        var data = await Api.PostAsync("datasets", new { name = Name.Trim(), data_type = "MIXED" }, ct);
+        DatasetChoice choice = new(data.GetProperty("id").GetGuid(), data.GetProperty("name").GetString()!);
+        Datasets.Insert(0, choice);
+        Dataset = choice;
+        Name = "";
+        Status = "数据集已创建，当前分支 main。";
     });
 
     public Task Scan(string folder) => Run(async ct =>
     {
-        Status="正在计算文件摘要并读取影像目录…";
-        var files=await Task.Run(()=>LocalCatalog.ScanAsync(folder,new ManagedStreamingHashEngine(),ct),ct);
-        if (folder!=Folder)
+        Status = "正在计算文件摘要并读取影像目录…";
+        var files = await Task.Run(() => LocalCatalog.ScanAsync(folder, new ManagedStreamingHashEngine(), ct), ct);
+        if (folder != Folder)
         {
             Registered.Clear();
-            Imported="尚未登记";
-            _batch=new();
+            Imported = "尚未登记";
+            _batch = new();
             ResetWorkspace();
         }
         Selection.Clear();
         _bindings.Clear();
-        _mask=null;
-        Folder=folder;
-        Files=files;
-        Current=files.FirstOrDefault();
-        var bytes=files.Sum(f=>f.Size);
-        var size=bytes<1048576 ? $"{bytes/1024d:N1} KiB" : $"{bytes/1048576d:N1} MiB";
-        Summary=$"{files.Length:N0} 份文件   ·   {files.Select(f=>f.CaseKey).Distinct().Count():N0} 个病例   ·   {size}";
-        Status=files.Length==0 ? "目录中没有可读的 DICOM 或 NIfTI。" : "本地扫描完成。按住 Ctrl 或 Shift 可多选。";
+        _mask = null;
+        Folder = folder;
+        Files = files;
+        Current = files.FirstOrDefault();
+        var bytes = files.Sum(f => f.Size);
+        var size = bytes < 1048576 ? $"{bytes / 1024d:N1} KiB" : $"{bytes / 1048576d:N1} MiB";
+        Summary = $"{files.Length:N0} 份文件   ·   {files.Select(f => f.CaseKey).Distinct().Count():N0} 个病例   ·   {size}";
+        Status = files.Length == 0 ? "目录中没有可读的 DICOM 或 NIfTI。" : "本地扫描完成。按住 Ctrl 或 Shift 可多选。";
     });
 
     [RelayCommand]
@@ -143,16 +143,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private Task Import(IReadOnlyList<LocalFile> files) => Run(async ct =>
     {
-        if (files.Count==0) throw new InvalidOperationException("请先选择文件。");
-        var pending=files.Where(f=>!Registered.TryGetValue(f.RelativePath,out var s) || s.Sha256!=f.Hash).ToArray();
-        if (pending.Length==0) throw new InvalidOperationException("所选文件已经登记。");
-        var progress=new Progress<int>(n=>Status=$"正在登记 {n:N0} / {pending.Length:N0}");
-        var api=Api;
-        var dataset=DatasetId;
-        var results=await Task.Run(()=>LocalCatalog.ImportAsync(api,dataset,pending,_batch,progress,ct,_bindings,Registered,Files),ct);
-        foreach(var result in results) Registered[result.Key]=result.Value;
-        Imported=$"已登记 {Registered.Count:N0} 份";
-        Status="登记完成。可在工作区中选择本次提交的变化。";
+        if (files.Count == 0) throw new InvalidOperationException("请先选择文件。");
+        var pending = files.Where(f => !Registered.TryGetValue(f.RelativePath, out var s) || s.Sha256 != f.Hash).ToArray();
+        if (pending.Length == 0) throw new InvalidOperationException("所选文件已经登记。");
+        var progress = new Progress<int>(n => Status = $"正在登记 {n:N0} / {pending.Length:N0}");
+        var api = Api;
+        var dataset = DatasetId;
+        var results = await Task.Run(() => LocalCatalog.ImportAsync(api, dataset, pending, _batch, progress, ct, _bindings, Registered, Files), ct);
+        foreach (var result in results) Registered[result.Key] = result.Value;
+        Imported = $"已登记 {Registered.Count:N0} 份";
+        Status = "登记完成。可在工作区中选择本次提交的变化。";
         RegistrationChanged();
     });
 
@@ -161,80 +161,80 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void BindTargets()
     {
-        var masks=Selection.Where(x=>x.Role=="annotation").ToArray();
-        var frames=Selection.Where(x=>x.Role=="image").ToArray();
-        if (masks.Length!=1 || frames.Length==0 || frames.Any(x=>x.CaseKey!=masks[0].CaseKey))
+        var masks = Selection.Where(x => x.Role == "annotation").ToArray();
+        var frames = Selection.Where(x => x.Role == "image").ToArray();
+        if (masks.Length != 1 || frames.Length == 0 || frames.Any(x => x.CaseKey != masks[0].CaseKey))
         {
-            Status="请同时选中一份标注与同病例的目标影像。";
+            Status = "请同时选中一份标注与同病例的目标影像。";
             return;
         }
-        _bindings[masks[0].RelativePath]=frames.Select(x=>x.RelativePath).ToArray();
-        _mask=masks[0];
-        Status=$"已明确绑定 {frames.Length} 份目标影像。请选择对应切片检查叠加。";
+        _bindings[masks[0].RelativePath] = frames.Select(x => x.RelativePath).ToArray();
+        _mask = masks[0];
+        Status = $"已明确绑定 {frames.Length} 份目标影像。请选择对应切片检查叠加。";
     }
 
     partial void OnCurrentChanged(LocalFile? value)
     {
-        FrameCount=Frame=1;
-        _=PreviewAsync(null);
+        FrameCount = Frame = 1;
+        _ = PreviewAsync(null);
     }
 
     [RelayCommand]
-    private Task Previous() => PreviewAsync(Math.Max(0,Frame-2));
+    private Task Previous() => PreviewAsync(Math.Max(0, Frame - 2));
     [RelayCommand]
-    private Task Next() => PreviewAsync(Math.Min(FrameCount-1,Frame));
+    private Task Next() => PreviewAsync(Math.Min(FrameCount - 1, Frame));
     [RelayCommand]
-    private Task Adjust() => PreviewAsync(Frame-1);
+    private Task Adjust() => PreviewAsync(Frame - 1);
     [RelayCommand]
     private Task ClearMask()
     {
-        _mask=null;
-        return PreviewAsync(Frame-1);
+        _mask = null;
+        return PreviewAsync(Frame - 1);
     }
 
     private async Task PreviewAsync(int? frame)
     {
-        var item=Current;
-        var version=++_previewVersion;
-        var old=Image;
-        Image=null;
+        var item = Current;
+        var version = ++_previewVersion;
+        var old = Image;
+        Image = null;
         old?.Dispose();
-        Outline="";
-        PreviewTitle=item?.DisplayName ?? "本地快检";
-        PreviewCaption=item==null?"选中左侧影像可查看切片":"正在读取切片…";
-        if(item==null) return;
-        double? center=double.TryParse(WindowCenter,out var c)?c:null;
-        double? width=double.TryParse(WindowWidth,out var w)&&w>0?w:null;
-        var mask=_mask;
+        Outline = "";
+        PreviewTitle = item?.DisplayName ?? "本地快检";
+        PreviewCaption = item == null ? "选中左侧影像可查看切片" : "正在读取切片…";
+        if (item == null) return;
+        double? center = double.TryParse(WindowCenter, out var c) ? c : null;
+        double? width = double.TryParse(WindowWidth, out var w) && w > 0 ? w : null;
+        var mask = _mask;
         try
         {
-            var slice=await Task.Run(()=>SlicePreview.Open(item.Path,frame,center,width));
-            if (mask!=null && item.Role=="image" && mask.CaseKey==item.CaseKey &&
-                _bindings.TryGetValue(mask.RelativePath,out var targets) && targets.Contains(item.RelativePath))
+            var slice = await Task.Run(() => SlicePreview.Open(item.Path, frame, center, width));
+            if (mask != null && item.Role == "image" && mask.CaseKey == item.CaseKey &&
+                _bindings.TryGetValue(mask.RelativePath, out var targets) && targets.Contains(item.RelativePath))
             {
-                var layer=await Task.Run(()=>SlicePreview.Open(mask.Path,Array.IndexOf(targets,item.RelativePath)));
-                if (layer.Kind=="SEG" && layer.FrameCount==targets.Length) slice=slice.Overlay(layer);
+                var layer = await Task.Run(() => SlicePreview.Open(mask.Path, Array.IndexOf(targets, item.RelativePath)));
+                if (layer.Kind == "SEG" && layer.FrameCount == targets.Length) slice = slice.Overlay(layer);
             }
-            if(version!=_previewVersion) return;
-            Frame=slice.Frame+1;
-            FrameCount=slice.FrameCount;
-            if (slice.Outline!=null)
+            if (version != _previewVersion) return;
+            Frame = slice.Frame + 1;
+            FrameCount = slice.FrameCount;
+            if (slice.Outline != null)
             {
-                Outline=slice.Outline;
-                PreviewCaption="SR · 结构化报告";
+                Outline = slice.Outline;
+                PreviewCaption = "SR · 结构化报告";
                 return;
             }
-            var bitmap=new WriteableBitmap(new PixelSize(slice.Width,slice.Height),new Vector(96,96),
-                PixelFormat.Rgba8888,AlphaFormat.Unpremul);
-            using(var fb=bitmap.Lock())
-                for (int y=0;y<slice.Height;y++)
-                    Marshal.Copy(slice.Pixels,y*slice.Width*4,fb.Address+y*fb.RowBytes,slice.Width*4);
-            Image=bitmap;
-            PreviewCaption=$"{slice.Kind}   ·   {slice.Width} × {slice.Height}   ·   {Frame} / {FrameCount}";
+            var bitmap = new WriteableBitmap(new PixelSize(slice.Width, slice.Height), new Vector(96, 96),
+                PixelFormat.Rgba8888, AlphaFormat.Unpremul);
+            using (var fb = bitmap.Lock())
+                for (int y = 0; y < slice.Height; y++)
+                    Marshal.Copy(slice.Pixels, y * slice.Width * 4, fb.Address + y * fb.RowBytes, slice.Width * 4);
+            Image = bitmap;
+            PreviewCaption = $"{slice.Kind}   ·   {slice.Width} × {slice.Height}   ·   {Frame} / {FrameCount}";
         }
         catch (Exception)
         {
-            if (version==_previewVersion) PreviewCaption="无法预览，请检查文件与切片配对。";
+            if (version == _previewVersion) PreviewCaption = "无法预览，请检查文件与切片配对。";
         }
     }
 

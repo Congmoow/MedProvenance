@@ -10,7 +10,7 @@ public sealed class FrozenVersionTests
     {
         var path = new DirectoryInfo(AppContext.BaseDirectory);
         while (path != null && !File.Exists(Path.Combine(path.FullName, "MedProvenance.sln"))) path = path.Parent;
-        var file = Path.Combine(path!.FullName, "docs","fixtures",$"archive-v{archive}",name+"-test-vectors.json");
+        var file = Path.Combine(path!.FullName, "docs", "fixtures", $"archive-v{archive}", name + "-test-vectors.json");
         using var document = JsonDocument.Parse(File.ReadAllBytes(file));
         return document.RootElement.GetProperty("vectors").EnumerateArray().Select(x => x.Clone()).ToArray();
     }
@@ -66,7 +66,7 @@ public sealed class FrozenVersionTests
     {
         var manifests = Vectors(3, "manifest-v3");
         var changes = Vectors(3, "changeset-v1");
-        Dictionary<Guid,ObjectState> states = [];
+        Dictionary<Guid, ObjectState> states = [];
         for (var i = 0; i < changes.Length; ++i)
         {
             var set = changes[i].GetProperty("changeset_object").Deserialize<Changeset>(CanonicalJson.Options)!;
@@ -80,7 +80,7 @@ public sealed class FrozenVersionTests
             Assert.Throws<ProtocolException>(() => set.Replay(states));
         }
         var image = states.Values.First(s => s.Role == "image");
-        states[image.ObjectId] = image with { Sha256 = new string('0',64) };
+        states[image.ObjectId] = image with { Sha256 = new string('0', 64) };
         Assert.Equal("ANNOTATION_TARGET_STALE",
             Assert.Throws<ProtocolException>(() => ObjectState.ValidateSnapshot(states.Values)).Code);
         states.Remove(image.ObjectId);
@@ -91,10 +91,10 @@ public sealed class FrozenVersionTests
     [Fact]
     public void ShardsRootsProofsAndCommitmentsMatchAllV4Vectors()
     {
-        var proofs = Vectors(4,"merkle-v2").ToDictionary(x => x.GetProperty("id").GetString()!);
-        var releases = Vectors(4,"commitment-v4").ToDictionary(x => x.GetProperty("id").GetString()!);
+        var proofs = Vectors(4, "merkle-v2").ToDictionary(x => x.GetProperty("id").GetString()!);
+        var releases = Vectors(4, "commitment-v4").ToDictionary(x => x.GetProperty("id").GetString()!);
         Snapshot? previous = null;
-        foreach (var vector in Vectors(4,"manifest-v4"))
+        foreach (var vector in Vectors(4, "manifest-v4"))
         {
             var name = vector.GetProperty("id").GetString()!;
             var m = vector.GetProperty("manifest_object").Deserialize<Manifest>(CanonicalJson.Options)!;

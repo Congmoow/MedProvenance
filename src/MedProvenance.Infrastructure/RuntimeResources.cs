@@ -73,7 +73,9 @@ public sealed class ObjectStorage : IObjectStoragePort, IDisposable
             return new AmazonS3Client(_options.AccessKey, _options.SecretKey, new AmazonS3Config
             {
                 ServiceURL = endpoint.GetLeftPart(UriPartial.Authority),
-                AuthenticationRegion = "us-east-1", ForcePathStyle = true, MaxErrorRetry = 1
+                AuthenticationRegion = "us-east-1",
+                ForcePathStyle = true,
+                MaxErrorRetry = 1
             });
         });
     }
@@ -96,16 +98,21 @@ public sealed class ObjectStorage : IObjectStoragePort, IDisposable
         {
             await Client.PutObjectAsync(new PutObjectRequest
             {
-                BucketName = Bucket, Key = key, ContentType = mediaType, InputStream = input,
-                IfNoneMatch = "*", AutoCloseStream = false, AutoResetStreamPosition = true
+                BucketName = Bucket,
+                Key = key,
+                ContentType = mediaType,
+                InputStream = input,
+                IfNoneMatch = "*",
+                AutoCloseStream = false,
+                AutoResetStreamPosition = true
             }, ct);
         }
         catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.PreconditionFailed)
         {
             // 已有内容也必须验证字节，不能将重复键视为数据可信的证明。
         }
-        using var actual = await Client.GetObjectAsync(Bucket,key,ct);
-        var digest = await SHA256.HashDataAsync(actual.ResponseStream,ct);
+        using var actual = await Client.GetObjectAsync(Bucket, key, ct);
+        var digest = await SHA256.HashDataAsync(actual.ResponseStream, ct);
         if (actual.ContentLength != length || Convert.ToHexStringLower(digest) != sha256 ||
             string.IsNullOrWhiteSpace(actual.VersionId) || actual.VersionId == "null")
             throw new MedProvenanceException(ErrorCodes.DependencyUnavailable, 503, "内容读回或版本校验未通过。");
@@ -118,7 +125,9 @@ public sealed class ObjectStorage : IObjectStoragePort, IDisposable
             throw new InvalidDataException("存储定位不符合部署配置。");
         using var content = await Client.GetObjectAsync(new GetObjectRequest
         {
-            BucketName = Bucket, Key = blob.ObjectKey, VersionId = blob.VersionId
+            BucketName = Bucket,
+            Key = blob.ObjectKey,
+            VersionId = blob.VersionId
         }, ct);
         await content.ResponseStream.CopyToAsync(output, 65536, ct);
     }

@@ -8,7 +8,7 @@ namespace MedProvenance.Application;
 public sealed record FileRow(Guid FileObjectId, string ContentStatus, string MediaType,
     string Bucket, string ObjectKey, string VersionId, string Sha256, long SizeBytes, string? Etag)
 {
-    public StoredBlob Blob => new(Bucket,ObjectKey,VersionId,Sha256,SizeBytes,Etag);
+    public StoredBlob Blob => new(Bucket, ObjectKey, VersionId, Sha256, SizeBytes, Etag);
 
     public void RequireReady()
     {
@@ -24,11 +24,14 @@ public static class PrivateSpool
         var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         var options = new FileStreamOptions
         {
-            Access = FileAccess.ReadWrite, Mode = FileMode.CreateNew, Share = FileShare.None, BufferSize = 65536,
+            Access = FileAccess.ReadWrite,
+            Mode = FileMode.CreateNew,
+            Share = FileShare.None,
+            BufferSize = 65536,
             Options = FileOptions.Asynchronous | FileOptions.DeleteOnClose | FileOptions.SequentialScan
         };
         if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        return new FileStream(path,options);
+        return new FileStream(path, options);
     }
 }
 
@@ -55,12 +58,12 @@ public sealed class ContentStore(PlatformSession db, IObjectStoragePort objects)
         db.ManyAsync<FileRow>(Scope + Columns + """
 
             JOIN allowed a ON a.file_object_id=f.id WHERE f.sha256=ANY(@hashes)
-            """,new { dataset,hashes });
+            """, new { dataset, hashes });
 
     public static async Task<string> DigestAsync(Stream stream, CancellationToken ct)
     {
         stream.Position = 0;
-        var sha = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream,ct));
+        var sha = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct));
         stream.Position = 0;
         return sha;
     }
@@ -80,17 +83,17 @@ public sealed class ContentStore(PlatformSession db, IObjectStoragePort objects)
     }
 
     public Task<FileRow> InternalFileAsync(Guid id) =>
-        db.RequiredAsync<FileRow>(Columns+" WHERE f.id=@id",new {id});
+        db.RequiredAsync<FileRow>(Columns + " WHERE f.id=@id", new { id });
 
     public Task<FileRow> ByDigestAsync(string digest) =>
-        db.RequiredAsync<FileRow>(Columns+" WHERE f.sha256=@digest",new {digest});
+        db.RequiredAsync<FileRow>(Columns + " WHERE f.sha256=@digest", new { digest });
 
     public async Task<T> LoadJsonAsync<T>(FileRow row)
     {
         row.RequireReady();
-        await using var contents=PrivateSpool.Create();
-        await ReadVerifiedAsync(row.Blob,contents);
-        return await System.Text.Json.JsonSerializer.DeserializeAsync<T>(contents,CanonicalJson.Options,db.Cancellation)
+        await using var contents = PrivateSpool.Create();
+        await ReadVerifiedAsync(row.Blob, contents);
+        return await System.Text.Json.JsonSerializer.DeserializeAsync<T>(contents, CanonicalJson.Options, db.Cancellation)
             ?? throw new InvalidDataException("协议对象内容为空。");
     }
 
@@ -100,7 +103,7 @@ public sealed class ContentStore(PlatformSession db, IObjectStoragePort objects)
         await db.ExecuteAsync("""
             INSERT INTO file_objects(id,media_type,size_bytes,sha256,content_status,created_at)
             VALUES (@id,@mediaType,@sizeBytes,@sha256,'READY',now()) ON CONFLICT(sha256) DO NOTHING
-            """, new { id,mediaType,blob.SizeBytes,blob.Sha256 });
+            """, new { id, mediaType, blob.SizeBytes, blob.Sha256 });
         var actualId = await db.RequiredAsync<Guid>("SELECT id FROM file_objects WHERE sha256=@sha256 FOR SHARE",
             new { blob.Sha256 });
         if (actualId == id)
@@ -108,14 +111,22 @@ public sealed class ContentStore(PlatformSession db, IObjectStoragePort objects)
             await db.ExecuteAsync("""
                 INSERT INTO storage_objects(id,file_object_id,bucket,object_key,etag,storage_version_id,checksum_sha256,created_at)
                 VALUES (@storageId,@id,@bucket,@objectKey,@etag,@versionId,@sha256,now())
-                """, new { storageId = Guid.CreateVersion7(), id, blob.Bucket, blob.ObjectKey,
-                    blob.Etag, blob.VersionId, blob.Sha256 });
+                """, new
+            {
+                storageId = Guid.CreateVersion7(),
+                id,
+                blob.Bucket,
+                blob.ObjectKey,
+                blob.Etag,
+                blob.VersionId,
+                blob.Sha256
+            });
         }
         var row = await db.RequiredAsync<FileRow>(Columns + " WHERE f.id=@actualId", new { actualId });
         row.RequireReady();
         if (row.SizeBytes != blob.SizeBytes || row.VersionId != blob.VersionId || row.Bucket != blob.Bucket
             || row.ObjectKey != blob.ObjectKey)
-            throw new MedProvenanceException(ErrorCodes.DependencyUnavailable,503,"存储定位或版本不一致。");
+            throw new MedProvenanceException(ErrorCodes.DependencyUnavailable, 503, "存储定位或版本不一致。");
         return row;
     }
 }

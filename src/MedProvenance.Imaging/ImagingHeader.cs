@@ -25,7 +25,7 @@ public sealed record ImagingHeader(string Format, string MediaType, string? Requ
         var read = await source.ReadAtLeastAsync(header, header.Length, false, ct);
         source.Position = 0;
         if (read == 0) throw new InvalidDataException("空文件。");
-        if (read >= 132 && header.AsSpan(128,4).SequenceEqual("DICM"u8))
+        if (read >= 132 && header.AsSpan(128, 4).SequenceEqual("DICM"u8))
         {
             var file = await DicomFile.OpenAsync(source, FileReadOption.SkipLargeTags, 65536);
             ct.ThrowIfCancellationRequested();
@@ -37,26 +37,26 @@ public sealed record ImagingHeader(string Format, string MediaType, string? Requ
             try
             {
                 var volume = NiftiHeader.Read(input);
-                return new("NIfTI", "application/nifti", null, volume.Semantic, NeedsDeepCheck:true);
+                return new("NIfTI", "application/nifti", null, volume.Semantic, NeedsDeepCheck: true);
             }
             finally { if (input != source) await input.DisposeAsync(); }
         }
-        if (header.AsSpan(0,8).SequenceEqual(new byte[] {137,80,78,71,13,10,26,10}))
-            return new("PNG","image/png",null,null,NeedsDeepCheck:true);
-        if (header.AsSpan(0,4).SequenceEqual("PK\u0003\u0004"u8) ||
-            header.AsSpan(0,8).SequenceEqual(new byte[]{208,207,17,224,161,177,26,225}))
-            return new("OTHER","application/octet-stream","metadata",null,NeedsDeepCheck:true);
-        if (header.AsSpan(0,read).Contains((byte)0)) throw new InvalidDataException("文件格式无法识别。");
-        var start = System.Text.Encoding.UTF8.GetString(header,0,read).TrimStart();
+        if (header.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
+            return new("PNG", "image/png", null, null, NeedsDeepCheck: true);
+        if (header.AsSpan(0, 4).SequenceEqual("PK\u0003\u0004"u8) ||
+            header.AsSpan(0, 8).SequenceEqual(new byte[] { 208, 207, 17, 224, 161, 177, 26, 225 }))
+            return new("OTHER", "application/octet-stream", "metadata", null, NeedsDeepCheck: true);
+        if (header.AsSpan(0, read).Contains((byte)0)) throw new InvalidDataException("文件格式无法识别。");
+        var start = System.Text.Encoding.UTF8.GetString(header, 0, read).TrimStart();
         if (start.StartsWith('{') || start.StartsWith('['))
         {
-            if (source.Length > 8*1024*1024) throw new InvalidDataException("JSON 元数据过大。");
-            using var doc = await JsonDocument.ParseAsync(source, cancellationToken:ct);
-            return new("JSON","application/json",null,null,NeedsDeepCheck:true);
+            if (source.Length > 8 * 1024 * 1024) throw new InvalidDataException("JSON 元数据过大。");
+            using var doc = await JsonDocument.ParseAsync(source, cancellationToken: ct);
+            return new("JSON", "application/json", null, null, NeedsDeepCheck: true);
         }
-        if (!start.StartsWith('<') && start.Split('\n',2)[0].Contains(','))
-            return new("CSV","text/csv",null,null,NeedsDeepCheck:true);
-        return new("OTHER","text/plain","metadata",null,NeedsDeepCheck:true);
+        if (!start.StartsWith('<') && start.Split('\n', 2)[0].Contains(','))
+            return new("CSV", "text/csv", null, null, NeedsDeepCheck: true);
+        return new("OTHER", "text/plain", "metadata", null, NeedsDeepCheck: true);
     }
 
     private static ImagingHeader Dicom(DicomDataset ds, bool allowSynthetic, bool approvedTestReport)
@@ -93,7 +93,8 @@ public sealed record ImagingHeader(string Format, string MediaType, string? Requ
         var semantic = JsonSerializer.SerializeToElement(new
         {
             Modality = modality,
-            Rows = Integer(DicomTag.Rows), Columns = Integer(DicomTag.Columns),
+            Rows = Integer(DicomTag.Rows),
+            Columns = Integer(DicomTag.Columns),
             NumberOfFrames = Integer(DicomTag.NumberOfFrames),
             PixelSpacing = Values(DicomTag.PixelSpacing),
             SliceThickness = Tag(DicomTag.SliceThickness) is { } t ? DecimalString(t) : null,
@@ -101,9 +102,11 @@ public sealed record ImagingHeader(string Format, string MediaType, string? Requ
             ImagePositionPatient = Values(DicomTag.ImagePositionPatient)
         });
         string Uid(DicomTag tag) => Tag(tag) ?? throw new InvalidDataException("DICOM 必需 UID 缺失。");
-        return new("DICOM","application/dicom",modality switch
+        return new("DICOM", "application/dicom", modality switch
         {
-            "SEG" => "annotation", "SR" => "metadata", _ => "image"
+            "SEG" => "annotation",
+            "SR" => "metadata",
+            _ => "image"
         }, semantic, Uid(DicomTag.StudyInstanceUID), Uid(DicomTag.SeriesInstanceUID),
            Uid(DicomTag.SOPInstanceUID), Uid(DicomTag.SOPClassUID),
            Tag(DicomTag.PhotometricInterpretation), profile, profile != "synthetic-test");
@@ -111,7 +114,7 @@ public sealed record ImagingHeader(string Format, string MediaType, string? Requ
 
     public static string DecimalString(string value)
     {
-        if (!decimal.TryParse(value,NumberStyles.Float,CultureInfo.InvariantCulture,out var n))
+        if (!decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var n))
             throw new InvalidDataException("无效的 DICOM 十进制字段。");
         return n == 0 ? "0" : n.ToString("0.############################", CultureInfo.InvariantCulture);
     }

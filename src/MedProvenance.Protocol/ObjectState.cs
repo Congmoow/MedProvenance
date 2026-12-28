@@ -27,7 +27,7 @@ public static class ProtocolValidation
         Require(role is "image" or "annotation" or "metadata" or "other", "INVALID_ROLE");
         Require(format is "DICOM" or "NIfTI" or "JSON" or "CSV" or "PNG" or "OTHER", "INVALID_FORMAT");
         Require(!string.IsNullOrEmpty(relativePath) && relativePath.IsNormalized(NormalizationForm.FormC)
-            && relativePath.IndexOfAny(['\\',':','\0']) == -1
+            && relativePath.IndexOfAny(['\\', ':', '\0']) == -1
             && relativePath.Split('/').All(p => p is not ("" or "." or "..")), "INVALID_PATH");
         Require(sizeBytes is >= 0 and <= ProtocolConstants.MaxSafeInteger, "INVALID_SIZE");
         Hash(sha256);

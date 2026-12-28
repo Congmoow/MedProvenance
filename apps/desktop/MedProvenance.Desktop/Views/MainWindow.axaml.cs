@@ -16,9 +16,10 @@ public partial class MainWindow : Window
     private async void ChooseFolder(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not MainWindowViewModel vm) return;
-        var folders=await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title="选择脱敏 DICOM 或 NIfTI 影像目录",AllowMultiple=false
+            Title = "选择脱敏 DICOM 或 NIfTI 影像目录",
+            AllowMultiple = false
         });
         if (folders.FirstOrDefault()?.TryGetLocalPath() is { } path) await vm.Scan(path);
     }

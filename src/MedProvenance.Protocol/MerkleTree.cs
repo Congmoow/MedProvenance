@@ -27,7 +27,7 @@ public static class MerkleTree
 
     private static byte[][] Next(byte[][] level)
     {
-        var parents = new byte[(level.Length+1)/2][];
+        var parents = new byte[(level.Length + 1) / 2][];
         for (var i = 0; i < level.Length; i += 2)
             parents[i / 2] = Node(level[i], level[Math.Min(i + 1, level.Length - 1)]);
         return parents;

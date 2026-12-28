@@ -47,7 +47,7 @@ public sealed record Snapshot(Manifest Manifest, string Digest, string Root, Cas
         Hash(changesetDigest);
         var ids = new HashSet<Guid>();
         var paths = new HashSet<string>(StringComparer.Ordinal);
-        var groups = new Dictionary<string,List<ManifestEntry>>(StringComparer.Ordinal);
+        var groups = new Dictionary<string, List<ManifestEntry>>(StringComparer.Ordinal);
         foreach (var entry in entries)
         {
             entry.Validate();
@@ -65,12 +65,12 @@ public sealed record Snapshot(Manifest Manifest, string Digest, string Root, Cas
             var sorted = group.Value.OrderBy(e => e.ObjectId).ToArray();
             var shard = reusable?.GetValueOrDefault(group.Key);
             if (shard == null || !shard.Entries.SequenceEqual(sorted))
-                shard = new CaseShard("1.0","2.0","RFC8785-JCS","SHA-256",group.Key,sorted.Length,sorted);
+                shard = new CaseShard("1.0", "2.0", "RFC8785-JCS", "SHA-256", group.Key, sorted.Length, sorted);
             shards.Add(shard);
             refs.Add(new(group.Key, sorted.Length, CanonicalJson.Digest(shard), MerkleTree.Root(sorted)));
         }
-        var manifest = new Manifest("4.0","2.0","RFC8785-JCS",datasetId,commitId,parentId,parentDigest,
-                                    changesetDigest,"SHA-256",ids.Count,refs.ToArray());
+        var manifest = new Manifest("4.0", "2.0", "RFC8785-JCS", datasetId, commitId, parentId, parentDigest,
+                                    changesetDigest, "SHA-256", ids.Count, refs.ToArray());
         return new(manifest, CanonicalJson.Digest(manifest), MerkleTree.Root(refs, true), shards.ToArray());
     }
 
@@ -99,8 +99,8 @@ public sealed record Snapshot(Manifest Manifest, string Digest, string Root, Cas
             var lower = shard.Entries.Select(e => MerkleTree.Leaf(e)).ToArray();
             var upper = Manifest.CaseShards.Select(r => MerkleTree.Leaf(r, 3)).ToArray();
             return new("2.0", objectId, shard.CaseId, j, lower.Length, Convert.ToHexStringLower(lower[j]),
-                shard.Entries[j], MerkleTree.Siblings(lower,j), Manifest.CaseShards[i], i, upper.Length,
-                Convert.ToHexStringLower(upper[i]), MerkleTree.Siblings(upper,i), Root);
+                shard.Entries[j], MerkleTree.Siblings(lower, j), Manifest.CaseShards[i], i, upper.Length,
+                Convert.ToHexStringLower(upper[i]), MerkleTree.Siblings(upper, i), Root);
         }
         throw new ProtocolException("OBJECT_NOT_IN_MANIFEST");
     }

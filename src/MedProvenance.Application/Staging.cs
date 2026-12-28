@@ -9,47 +9,54 @@ public sealed partial class Workspaces
     private sealed record CurrentEdit(Guid Id, Guid ObjectId, string? BeforeJson, string? AfterJson,
         long ChangeRevision, string ChangeType);
 
-    private static ObjectState? State(string? raw) => raw==null ? null : CanonicalJson.Decode<ObjectState>(raw);
+    private static ObjectState? State(string? raw) => raw == null ? null : CanonicalJson.Decode<ObjectState>(raw);
 
     public Task<StagingIndex> ReadStageAsync(Guid id) => db.TransactionAsync(async () =>
-        await SnapshotRows.LoadStageAsync(db,await GetAsync(id,locked:true)));
+        await SnapshotRows.LoadStageAsync(db, await GetAsync(id, locked: true)));
 
-    public Task<StagingIndex> StageAsync(Guid id,Stage command,WriteKey key,bool undo=false) =>
-        db.WriteAsync(key,command,200, async () =>
+    public Task<StagingIndex> StageAsync(Guid id, Stage command, WriteKey key, bool undo = false) =>
+        db.WriteAsync(key, command, 200, async () =>
         {
-            var ws=await GetAsync(id,true,true);
-            CheckOpen(ws,command.ExpectedWorkspaceLockVersion);
-            if (ws.RestoredFromCommitId!=null) throw Errors.Conflict(ErrorCodes.InvalidStateTransition);
-            await TargetAsync(ws.DatasetId,ws.TargetRefId);
-            var ids=command.ObjectIds??[];
-            var layers=command.SourceLayers??[];
-            if ((!command.StageAll && ids.Length==0 && layers.Length==0) ||
-                command.ObjectIds is { Length: 0 or >1000 } || command.SourceLayers is { Length:0 or >32 }
-                || ids.Contains(Guid.Empty) || ids.Distinct().Count()!=ids.Length ||
-                layers.Any(l=>string.IsNullOrWhiteSpace(l) || l.Length>64) || layers.Distinct().Count()!=layers.Length)
+            var ws = await GetAsync(id, true, true);
+            CheckOpen(ws, command.ExpectedWorkspaceLockVersion);
+            if (ws.RestoredFromCommitId != null) throw Errors.Conflict(ErrorCodes.InvalidStateTransition);
+            await TargetAsync(ws.DatasetId, ws.TargetRefId);
+            var ids = command.ObjectIds ?? [];
+            var layers = command.SourceLayers ?? [];
+            if ((!command.StageAll && ids.Length == 0 && layers.Length == 0) ||
+                command.ObjectIds is { Length: 0 or > 1000 } || command.SourceLayers is { Length: 0 or > 32 }
+                || ids.Contains(Guid.Empty) || ids.Distinct().Count() != ids.Length ||
+                layers.Any(l => string.IsNullOrWhiteSpace(l) || l.Length > 64) || layers.Distinct().Count() != layers.Length)
                 throw Errors.Invalid();
             if (undo)
             {
                 await db.ExecuteAsync("""
                     DELETE FROM staging_items WHERE workspace_id=@id AND (@all OR object_id=ANY(@ids))
-                    """,new {id,all=command.StageAll,ids});
+                    """, new { id, all = command.StageAll, ids });
             }
             else
             {
-                var edits=await db.ManyAsync<CurrentEdit>("""
+                var edits = await db.ManyAsync<CurrentEdit>("""
                     SELECT id,object_id,before_state_json::text AS before_json,after_state_json::text AS after_json,
                         change_revision,change_type FROM workspace_changes
                     WHERE workspace_id=@id AND (@all OR object_id=ANY(@ids) OR source_layer=ANY(@layers))
                     ORDER BY object_id
-                    """,new {id,all=command.StageAll,ids,layers});
-                if (ids.Except(edits.Select(x=>x.ObjectId)).Any()) throw Errors.Invalid("所选对象没有工作区修订。");
-                var values=edits.Where(x=>x.ChangeType!="UNCHANGED").Select(e=>
+                    """, new { id, all = command.StageAll, ids, layers });
+                if (ids.Except(edits.Select(x => x.ObjectId)).Any()) throw Errors.Invalid("所选对象没有工作区修订。");
+                var values = edits.Where(x => x.ChangeType != "UNCHANGED").Select(e =>
                 {
-                    var staged=State(e.AfterJson);
-                    return new { change_id=e.Id,object_id=e.ObjectId,revision=e.ChangeRevision,
-                        before_state=State(e.BeforeJson),staged_state=staged,digest=CanonicalJson.Digest(staged) };
+                    var staged = State(e.AfterJson);
+                    return new
+                    {
+                        change_id = e.Id,
+                        object_id = e.ObjectId,
+                        revision = e.ChangeRevision,
+                        before_state = State(e.BeforeJson),
+                        staged_state = staged,
+                        digest = CanonicalJson.Digest(staged)
+                    };
                 }).ToArray();
-                await ValidateFilesAsync(ws.DatasetId,values.Select(x=>x.staged_state).OfType<ObjectState>().ToArray());
+                await ValidateFilesAsync(ws.DatasetId, values.Select(x => x.staged_state).OfType<ObjectState>().ToArray());
                 await db.ExecuteAsync("""
                     DELETE FROM staging_items WHERE workspace_id=@id AND object_id=ANY(@removed);
                     INSERT INTO staging_items(workspace_id,object_id,change_id,source_change_revision,
@@ -61,48 +68,60 @@ public sealed partial class Workspaces
                         source_change_revision=excluded.source_change_revision,before_state_json=excluded.before_state_json,
                         staged_state_json=excluded.staged_state_json,staged_state_digest=excluded.staged_state_digest,
                         selected=true,created_at=excluded.created_at
-                    """,new {id,rows=ContractJson.Encode(values),
-                        removed=edits.Where(x=>x.ChangeType=="UNCHANGED").Select(x=>x.ObjectId).ToArray()});
+                    """, new
+                {
+                    id,
+                    rows = ContractJson.Encode(values),
+                    removed = edits.Where(x => x.ChangeType == "UNCHANGED").Select(x => x.ObjectId).ToArray()
+                });
             }
-            var next=await NextRevisionAsync(ws,undo?"STAGING_REMOVED":"STAGING_UPDATED");
-            return await SnapshotRows.LoadStageAsync(db,next);
-        },()=>GetAsync(id,true));
+            var next = await NextRevisionAsync(ws, undo ? "STAGING_REMOVED" : "STAGING_UPDATED");
+            return await SnapshotRows.LoadStageAsync(db, next);
+        }, () => GetAsync(id, true));
 
     public Task<object> PreviewAsync(Guid id) => db.TransactionAsync<object>(async () =>
     {
-        var ws=await GetAsync(id,locked:true);
-        var stage=await SnapshotRows.LoadStageAsync(db,ws);
-        var changes=stage.Changes();
-        var original=await SnapshotRows.LoadAsync(db,ws.BaseCommitId);
-        var states=SnapshotRows.Apply(original,changes);
-        var errors=new List<object>();
-        void Reject(string code,string message) =>
-            errors.Add(new { code, message, request_id=db.RequestId });
+        var ws = await GetAsync(id, locked: true);
+        var stage = await SnapshotRows.LoadStageAsync(db, ws);
+        var changes = stage.Changes();
+        var original = await SnapshotRows.LoadAsync(db, ws.BaseCommitId);
+        var states = SnapshotRows.Apply(original, changes);
+        var errors = new List<object>();
+        void Reject(string code, string message) =>
+            errors.Add(new { code, message, request_id = db.RequestId });
         try
         {
             ObjectState.ValidateSnapshot(states.Values);
-            if (changes.Length==0 && ws.BaseCommitId!=null && ws.RestoredFromCommitId==null)
-                Reject(ErrorCodes.EmptyChangeset,"请先选择要提交的变化。");
+            if (changes.Length == 0 && ws.BaseCommitId != null && ws.RestoredFromCommitId == null)
+                Reject(ErrorCodes.EmptyChangeset, "请先选择要提交的变化。");
         }
         catch (ProtocolException ex)
         {
-            Reject(ErrorCodes.All.Contains(ex.Code)?ex.Code:ErrorCodes.ValidationError,"请检查路径、标注目标及元数据。");
+            Reject(ErrorCodes.All.Contains(ex.Code) ? ex.Code : ErrorCodes.ValidationError, "请检查路径、标注目标及元数据。");
         }
-        var blocked=(await store.AuthorizedAsync(ws.DatasetId,states.Values.Select(x=>x.Sha256).Distinct().ToArray()))
-            .Where(x=>x.ContentStatus!="READY").Select(x=>x.Sha256).ToHashSet();
-        if (blocked.Count>0) Reject(ErrorCodes.FileQuarantined,"候选快照引用了隔离文件。");
-        var branch=await db.RequiredAsync<DatasetRef>("SELECT * FROM dataset_refs WHERE id=@id",new {id=ws.TargetRefId});
-        if(branch.State!="ACTIVE") Reject(ErrorCodes.BranchArchived,"目标分支已归档。");
-        else if(branch.TargetCommitId!=ws.BaseCommitId || branch.LockVersion!=ws.BaseRefLockVersion)
-            Reject(ErrorCodes.RefMoved,"目标分支已推进，请重新核对。");
-        int Count(string kind)=>changes.Count(x=>x.ChangeType==kind);
+        var blocked = (await store.AuthorizedAsync(ws.DatasetId, states.Values.Select(x => x.Sha256).Distinct().ToArray()))
+            .Where(x => x.ContentStatus != "READY").Select(x => x.Sha256).ToHashSet();
+        if (blocked.Count > 0) Reject(ErrorCodes.FileQuarantined, "候选快照引用了隔离文件。");
+        var branch = await db.RequiredAsync<DatasetRef>("SELECT * FROM dataset_refs WHERE id=@id", new { id = ws.TargetRefId });
+        if (branch.State != "ACTIVE") Reject(ErrorCodes.BranchArchived, "目标分支已归档。");
+        else if (branch.TargetCommitId != ws.BaseCommitId || branch.LockVersion != ws.BaseRefLockVersion)
+            Reject(ErrorCodes.RefMoved, "目标分支已推进，请重新核对。");
+        int Count(string kind) => changes.Count(x => x.ChangeType == kind);
         return new
         {
-            workspace_id=id, workspace_lock_version=ws.LockVersion,base_commit_id=ws.BaseCommitId,
-            staging_digest=stage.StagingDigest,selected_object_count=changes.Length,result_entry_count=states.Count,
-            added=Count("ADDED"),deleted=Count("DELETED"),modified=Count("MODIFIED"),
-            moved=Count("MOVED"),moved_and_modified=Count("MOVED_AND_MODIFIED"),
-            valid=errors.Count==0,conflicts=errors
+            workspace_id = id,
+            workspace_lock_version = ws.LockVersion,
+            base_commit_id = ws.BaseCommitId,
+            staging_digest = stage.StagingDigest,
+            selected_object_count = changes.Length,
+            result_entry_count = states.Count,
+            added = Count("ADDED"),
+            deleted = Count("DELETED"),
+            modified = Count("MODIFIED"),
+            moved = Count("MOVED"),
+            moved_and_modified = Count("MOVED_AND_MODIFIED"),
+            valid = errors.Count == 0,
+            conflicts = errors
         };
     });
 }

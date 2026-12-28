@@ -60,7 +60,7 @@ public sealed class PlatformSession(ISqlConnectionFactory factory) : IAsyncDispo
         if (_user != null && _user.Id != owner) throw Errors.Denied();
         _user = await OneAsync<UserProfile>("""
             SELECT id,display_name,platform_role FROM users WHERE id=@owner AND status='ACTIVE'
-            """,new {owner}) ?? throw Errors.Denied();
+            """, new { owner }) ?? throw Errors.Denied();
     }
 
     public async Task IdentifyAsync(string issuer, string subject, CancellationToken ct)
@@ -107,8 +107,16 @@ public sealed class PlatformSession(ISqlConnectionFactory factory) : IAsyncDispo
         ExecuteAsync("""
             INSERT INTO audit_events(id,actor_user_id,action,resource_type,resource_id,request_id,created_at,after_json)
             VALUES (@id,@actor,@action,@resourceType,@resourceId,@requestId,now(),CAST(@details AS jsonb))
-            """, new { id = Guid.CreateVersion7(), actor = User.Id, action, resourceType, resourceId, requestId=request??RequestId,
-                       details = details is null ? null : ContractJson.Encode(details) });
+            """, new
+        {
+            id = Guid.CreateVersion7(),
+            actor = User.Id,
+            action,
+            resourceType,
+            resourceId,
+            requestId = request ?? RequestId,
+            details = details is null ? null : ContractJson.Encode(details)
+        });
 
     public async Task<T> TransactionAsync<T>(Func<Task<T>> operation)
     {
@@ -152,8 +160,17 @@ public sealed class PlatformSession(ISqlConnectionFactory factory) : IAsyncDispo
                 INSERT INTO idempotency_records
                   (id,actor_user_id,method,route_key,idempotency_key,request_digest,status_code,response_json,created_at)
                 VALUES (@id,@actor,@method,@route,@key,@digest,@status,CAST(@json AS jsonb),now())
-                """, new { id = Guid.CreateVersion7(), identity.actor, key.Method, key.Route, key.Key, digest, status,
-                           json = ContractJson.Encode(response) });
+                """, new
+            {
+                id = Guid.CreateVersion7(),
+                identity.actor,
+                key.Method,
+                key.Route,
+                key.Key,
+                digest,
+                status,
+                json = ContractJson.Encode(response)
+            });
             return response;
         });
     }
