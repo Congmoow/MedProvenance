@@ -12,8 +12,12 @@ await host.RunAsync();
 // 仅改变指定测试请求读回的副本。正式 Worker 没有此装饰器，MinIO 的版本化原文保持不变。
 internal sealed class TestReads(ObjectStorage source, string marker) : IObjectStoragePort
 {
-    public Task<StoredBlob> PutAsync(Stream stream, string sha256, string mediaType, CancellationToken ct) =>
-        source.PutAsync(stream, sha256, mediaType, ct);
+    public Task<StoredBlob> PutAsync(Stream stream, string sha256, string mediaType, CancellationToken ct)
+    {
+        if (File.Exists(Path.Combine(marker, sha256 + ".observe-writes")))
+            File.WriteAllText(Path.Combine(marker, sha256 + ".written"), "1");
+        return source.PutAsync(stream, sha256, mediaType, ct);
+    }
 
     public async Task CopyAsync(StoredBlob blob, Stream output, CancellationToken ct)
     {

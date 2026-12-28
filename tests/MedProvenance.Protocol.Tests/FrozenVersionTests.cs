@@ -97,6 +97,7 @@ public sealed class FrozenVersionTests
         var proofs = Vectors(4, "merkle-v2").ToDictionary(x => x.GetProperty("id").GetString()!);
         var releases = Vectors(4, "commitment-v4").ToDictionary(x => x.GetProperty("id").GetString()!);
         Snapshot? previous = null;
+        Snapshot? original = null;
         foreach (var vector in Vectors(4, "manifest-v4"))
         {
             var name = vector.GetProperty("id").GetString()!;
@@ -104,11 +105,15 @@ public sealed class FrozenVersionTests
             var shards = vector.GetProperty("case_shard_objects").EnumerateObject()
                 .Select(f => f.Value.Deserialize<CaseShard>(CanonicalJson.Options)!).ToArray();
             var entries = shards.SelectMany(s => s.Entries).Reverse().ToArray();
+            var restoring = name == "restore";
             var snap = Snapshot.Build(m.DatasetId, m.CommitId, m.ParentCommitId, m.ParentManifestDigest,
-                m.ChangesetDigest, entries, previous);
+                m.ChangesetDigest, entries, restoring ? original : previous,
+                restoredFrom: restoring ? (original!.Manifest.CommitId, original.Digest) : null);
+            if (name == "root") original = snap;
             Assert.Equal(vector.GetProperty("expected_manifest_digest").GetString(), snap.Digest);
             Assert.Equal(vector.GetProperty("expected_merkle_root").GetString(), snap.Root);
             Assert.Equal(CanonicalJson.Bytes(m), CanonicalJson.Bytes(snap.Manifest));
+            Assert.Equal(vector.GetProperty("reused_case_ids").GetArrayLength(), snap.ReusedCaseCount);
             foreach (var shard in snap.Shards)
             {
                 var raw = vector.GetProperty("case_shard_objects").GetProperty(shard.CaseId);
@@ -119,6 +124,18 @@ public sealed class FrozenVersionTests
                 var proof = item.Deserialize<InclusionProof>(CanonicalJson.Options)!;
                 Assert.Equal(CanonicalJson.Bytes(item), CanonicalJson.Bytes(snap.Prove(proof.ObjectId)));
                 Assert.True(proof.Verify(snap.Root));
+                var path = CaseProof.From(proof);
+                var bytes = CanonicalJson.Bytes(snap.Shards[proof.ShardIndex]);
+                Assert.True(path.Verify(bytes, snap.Root));
+                Assert.False(path.Verify(bytes, new string('0', 64)));
+                if (path.DatasetSiblings.Length > 0)
+                {
+                    var changed = path.DatasetSiblings.ToArray();
+                    changed[0] = changed[0] with { Hash = new string('f', 64) };
+                    Assert.False((path with { DatasetSiblings = changed }).Verify(bytes, snap.Root));
+                }
+                bytes[0] ^= 1;
+                Assert.False(path.Verify(bytes, snap.Root));
                 Assert.False((proof with { Entry = proof.Entry with { RelativePath = "tampered" } }).Verify(snap.Root));
                 Assert.False((proof with { ShardIndex = proof.ShardIndex ^ 1 }).Verify(snap.Root));
                 if (proof.DatasetSiblings.Length > 0)

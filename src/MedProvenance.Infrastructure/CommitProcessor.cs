@@ -11,7 +11,8 @@ namespace MedProvenance.Infrastructure;
 public sealed record CommitCandidate(FrozenRequest Request, Changeset Changeset, ObjectState[] States,
     StoredBlob ChangesetBlob, StoredBlob ManifestBlob, StoredBlob[] Shards);
 
-public sealed class CommitProcessor(PlatformSession db, ContentStore store, Workspaces workspaces, IHashEngine hashes)
+public sealed class CommitProcessor(PlatformSession db, ContentStore store, Workspaces workspaces, IHashEngine hashes,
+    IObjectStoragePort objects, History history)
 {
     public async Task<bool> ProcessAsync(Guid request, bool finalize, CancellationToken ct)
     {
@@ -32,6 +33,10 @@ public sealed class CommitProcessor(PlatformSession db, ContentStore store, Work
         catch (ProtocolException ex)
         {
             await FailAsync(job, ErrorCodes.All.Contains(ex.Code) ? ex.Code : ErrorCodes.ValidationError);
+        }
+        catch (InvalidDataException)
+        {
+            await FailAsync(job, ErrorCodes.ManifestMismatch);
         }
         catch (PostgresException ex) when (ex.SqlState == "23505" && ex.ConstraintName == "dataset_commits_one_root")
         {
@@ -79,6 +84,38 @@ public sealed class CommitProcessor(PlatformSession db, ContentStore store, Work
     private async Task<string?> ManifestDigestAsync(Guid? id) => id is null ? null :
         await db.RequiredAsync<string>("SELECT manifest_digest FROM manifests WHERE commit_id=@id", new { id });
 
+    private sealed record Inherited(CommittedCases? Cases, Dictionary<string, StoredBlob> Blobs,
+        (Guid Id, string Digest)? Restore = null);
+
+    private async Task<Inherited> ReadParentAsync(CommitJob job, Changeset changes)
+    {
+        var blobs = new Dictionary<string, StoredBlob>(StringComparer.Ordinal);
+        if (job.ExpectedRefTarget is not { } parent) return new(null, blobs);
+        var restoring = changes.RestoredFromCommitId != null;
+        var source = changes.RestoredFromCommitId ?? parent;
+        var detail = await history.ReadAsync(job.DatasetId, source);
+        if (detail.ManifestDigest != (restoring ? changes.RestoredFromManifestDigest : changes.ParentManifestDigest) ||
+            parent != changes.ParentCommitId || restoring && await ManifestDigestAsync(parent) != changes.ParentManifestDigest)
+            throw Errors.Conflict(ErrorCodes.ManifestMismatch);
+        if (detail.ManifestSchemaVersion != "4.0") return new(null, blobs);
+        var manifest = await store.LoadJsonAsync<Manifest>(await store.InternalFileAsync(detail.ManifestObjectId));
+        var trusted = CommittedCases.Open(manifest, detail.ManifestDigest, detail.MerkleRoot);
+        var touched = changes.Items.SelectMany(change => new[] { change.BeforeState?.CaseId, change.AfterState?.CaseId })
+            .OfType<string>().ToHashSet(StringComparer.Ordinal);
+        foreach (var reference in manifest.CaseShards)
+        {
+            if (!restoring && touched.Contains(reference.CaseId)) continue;
+            var file = await store.ByDigestAsync(reference.CaseManifestDigest);
+            file.RequireReady();
+            using var raw = new MemoryStream();
+            await objects.CopyAsync(file.Blob, raw, db.Cancellation);
+            if (raw.Length != file.SizeBytes) throw Errors.Conflict(ErrorCodes.ManifestMismatch);
+            trusted.Include(reference.CaseId, raw.GetBuffer().AsSpan(0, checked((int)raw.Length)));
+            blobs.Add(reference.CaseManifestDigest, file.Blob);
+        }
+        return new(trusted, blobs, restoring ? (source, detail.ManifestDigest) : null);
+    }
+
     private async Task PrepareAsync(CommitJob job)
     {
         if (job.Status == "PENDING")
@@ -106,11 +143,18 @@ public sealed class CommitProcessor(PlatformSession db, ContentStore store, Work
             if (Change.Diff(original, states).Length != 0) throw Errors.Conflict(ErrorCodes.ManifestMismatch);
         }
         var changesBlob = await store.PutJsonAsync(changes);
+        var previous = await ReadParentAsync(job, changes);
         var snapshot = Snapshot.Build(job.DatasetId, job.CandidateCommitUuid, ws.BaseCommitId,
-            changes.ParentManifestDigest, changesBlob.Sha256, states.Values.Select(s => s.Entry()), hasher: hashes, ct: db.Cancellation);
+            changes.ParentManifestDigest, changesBlob.Sha256, states.Values.Select(s => s.Entry()), hasher: hashes,
+            ct: db.Cancellation, persisted: previous.Cases, restoredFrom: previous.Restore);
+        if (snapshot.ReusedCaseCount != previous.Blobs.Count) throw Errors.Conflict(ErrorCodes.ManifestMismatch);
         var manifestBlob = await store.PutJsonAsync(snapshot.Manifest);
         var shards = new StoredBlob[snapshot.Shards.Length];
-        for (var i = 0; i < shards.Length; i++) shards[i] = await store.PutJsonAsync(snapshot.Shards[i]);
+        for (var i = 0; i < shards.Length; i++)
+        {
+            var digest = snapshot.Manifest.CaseShards[i].CaseManifestDigest;
+            shards[i] = previous.Blobs.GetValueOrDefault(digest) ?? await store.PutJsonAsync(snapshot.Shards[i]);
+        }
         var prepared = await store.PutJsonAsync(new CommitCandidate(request, changes, states.Values.OrderBy(s => s.ObjectId).ToArray(),
             changesBlob, manifestBlob, shards));
         await db.TransactionAsync(async () =>
@@ -133,13 +177,17 @@ public sealed class CommitProcessor(PlatformSession db, ContentStore store, Work
         var entries = ObjectState.ValidateSnapshot(data.States);
         SplitGuard.Enforce(SplitGuard.Frozen(data.States));
         var changes = data.Changeset;
+        await CheckHeadAsync(job);
+        var previous = await ReadParentAsync(job, changes);
         var snapshot = Snapshot.Build(job.DatasetId, job.CandidateCommitUuid, job.ExpectedRefTarget,
-            changes.ParentManifestDigest, CanonicalJson.Digest(changes), entries, hasher: hashes, ct: db.Cancellation);
+            changes.ParentManifestDigest, CanonicalJson.Digest(changes), entries, hasher: hashes,
+            ct: db.Cancellation, persisted: previous.Cases, restoredFrom: previous.Restore);
         if (CanonicalJson.Digest(data.Request) != job.RequestDigest || snapshot.Digest != data.ManifestBlob.Sha256 ||
             snapshot.Manifest.ChangesetDigest != data.ChangesetBlob.Sha256 || data.Shards.Length != snapshot.Shards.Length ||
+            snapshot.ReusedCaseCount != previous.Blobs.Count ||
+            data.Shards.Any(b => previous.Blobs.TryGetValue(b.Sha256, out var existing) && b != existing) ||
             !snapshot.Manifest.CaseShards.Select(x => x.CaseManifestDigest).SequenceEqual(data.Shards.Select(x => x.Sha256)))
             throw Errors.Conflict(ErrorCodes.ManifestMismatch);
-        await CheckHeadAsync(job);
 
         await db.TransactionAsync(async () =>
         {
@@ -155,7 +203,8 @@ public sealed class CommitProcessor(PlatformSession db, ContentStore store, Work
             var fileIds = await FilesAsync(data);
             var manifest = await store.RegisterAsync(data.ManifestBlob, "application/json");
             var delta = await store.RegisterAsync(data.ChangesetBlob, "application/json");
-            foreach (var blob in data.Shards) await store.RegisterAsync(blob, "application/json");
+            foreach (var blob in data.Shards)
+                if (!previous.Blobs.ContainsKey(blob.Sha256)) await store.RegisterAsync(blob, "application/json");
             var changesetId = Guid.CreateVersion7();
             var manifestId = Guid.CreateVersion7();
             var commit = job.CandidateCommitUuid;
@@ -218,7 +267,16 @@ public sealed class CommitProcessor(PlatformSession db, ContentStore store, Work
                 UPDATE commit_requests SET status='COMMITTED',commit_id=@commit,updated_at=now() WHERE id=@id
                 """, new { commit, job.Id });
             await db.AuditAsync("REF_ADVANCED", "COMMIT", commit,
-                new { target_ref_id = job.TargetRefId, manifest_digest = snapshot.Digest }, job.Id);
+                new
+                {
+                    target_ref_id = job.TargetRefId,
+                    manifest_digest = snapshot.Digest,
+                    engine = hashes.EngineName,
+                    reused_case_count = snapshot.ReusedCaseCount,
+                    computed_case_count = snapshot.Shards.Length - snapshot.ReusedCaseCount,
+                    reused_shard_bytes = previous.Blobs.Values.Sum(x => x.SizeBytes),
+                    written_shard_bytes = data.Shards.Where(s => !previous.Blobs.ContainsKey(s.Sha256)).Sum(s => s.SizeBytes)
+                }, job.Id);
             return true;
         });
     }

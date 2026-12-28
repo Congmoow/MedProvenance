@@ -47,9 +47,14 @@ public interface ISnapshotHasher
 
 public sealed record Snapshot(Manifest Manifest, string Digest, string Root, CaseShard[] Shards)
 {
+    private CommittedCases? _computed;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int ReusedCaseCount { get; private init; }
+
     public static Snapshot Build(Guid datasetId, Guid commitId, Guid? parentId, string? parentDigest,
         string changesetDigest, IEnumerable<ManifestEntry> entries, Snapshot? parent = null,
-        ISnapshotHasher? hasher = null, CancellationToken ct = default)
+        ISnapshotHasher? hasher = null, CancellationToken ct = default, CommittedCases? persisted = null,
+        (Guid Id, string Digest)? restoredFrom = null)
     {
         Require(datasetId != Guid.Empty && commitId != Guid.Empty && commitId != parentId, "INVALID_COMMIT");
         Pair(parentId, parentDigest);
@@ -68,23 +73,32 @@ public sealed record Snapshot(Manifest Manifest, string Digest, string Root, Cas
         }
         var refs = new List<ShardRef>();
         var shards = new List<CaseShard>();
-        var reusable = parent?.Shards.ToDictionary(s => s.CaseId);
+        var reusable = persisted ?? parent?._computed;
+        if (reusable != null && !reusable.Matches(datasetId, restoredFrom?.Id ?? parentId, restoredFrom?.Digest ?? parentDigest)) reusable = null;
+        int reused = 0;
         // 病例顺序按 UTF-8 比较，不能沿用 JCS 对象键的 UTF-16 顺序。
         foreach (var group in groups.OrderBy(x => Encoding.UTF8.GetBytes(x.Key), Utf8Order.Instance))
         {
             var sorted = group.Value.OrderBy(e => e.ObjectId).ToArray();
-            var shard = reusable?.GetValueOrDefault(group.Key);
-            if (shard == null || !shard.Entries.SequenceEqual(sorted))
-                shard = new CaseShard("1.0", "2.0", "RFC8785-JCS", "SHA-256", group.Key, sorted.Length, sorted);
+            var shard = new CaseShard("1.0", "2.0", "RFC8785-JCS", "SHA-256", group.Key, sorted.Length, sorted);
             shards.Add(shard);
             ct.ThrowIfCancellationRequested();
+            if (reusable?.Find(group.Key, sorted) is { } prior)
+            {
+                refs.Add(prior);
+                reused++;
+                continue;
+            }
             refs.Add(new(group.Key, sorted.Length, hasher?.Digest(shard) ?? CanonicalJson.Digest(shard),
                 hasher?.CaseRoot(sorted, ct) ?? MerkleTree.Root(sorted)));
         }
         var manifest = new Manifest("4.0", "2.0", "RFC8785-JCS", datasetId, commitId, parentId, parentDigest,
                                     changesetDigest, "SHA-256", ids.Count, refs.ToArray());
-        return new(manifest, hasher?.Digest(manifest) ?? CanonicalJson.Digest(manifest),
-            hasher?.DatasetRoot(manifest.CaseShards) ?? MerkleTree.Root(refs, true), shards.ToArray());
+        var snapshot = new Snapshot(manifest, hasher?.Digest(manifest) ?? CanonicalJson.Digest(manifest),
+            hasher?.DatasetRoot(manifest.CaseShards) ?? MerkleTree.Root(refs, true), shards.ToArray())
+        { ReusedCaseCount = reused };
+        snapshot._computed = CommittedCases.Calculated(snapshot);
+        return snapshot;
     }
 
     public SubsetManifest Subset(IEnumerable<Guid> selected)
@@ -131,7 +145,9 @@ public sealed record InclusionProof(string MerkleSchemaVersion, Guid ObjectId, s
 {
     public bool Verify(string expectedRoot)
     {
-        if (MerkleSchemaVersion != "2.0" || MerkleRoot != expectedRoot || ObjectId != Entry.ObjectId
+        if (Entry == null || CaseShardRef == null || CaseSiblings == null || DatasetSiblings == null ||
+            CaseSiblings.Any(s => s == null) || DatasetSiblings.Any(s => s == null) ||
+            MerkleSchemaVersion != "2.0" || MerkleRoot != expectedRoot || ObjectId != Entry.ObjectId
             || CaseId != Entry.CaseId || CaseId != CaseShardRef.CaseId || CaseLeafCount != CaseShardRef.EntryCount)
             return false;
         try
