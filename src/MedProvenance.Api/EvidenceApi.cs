@@ -114,7 +114,10 @@ internal sealed class Downloads(IDataProtectionProvider provider, PlatformSessio
                 {
                     if (frame is < 0 || width is <= 0 || (center != null && !double.IsFinite(center.Value))
                         || (width != null && !double.IsFinite(width.Value))) throw Errors.Invalid();
-                    var preview = Imaging.SlicePreview.Open(temp, frame, center, width);
+                    var mask = await db.RequiredAsync<bool>("""
+                        SELECT role='ANNOTATION' FROM commit_items WHERE commit_id=@commit AND object_id=@objectId
+                        """, new { item.Commit, item.ObjectId });
+                    var preview = Imaging.SlicePreview.Open(temp, frame, center, width, mask);
                     if (frame >= preview.FrameCount) throw Errors.Invalid();
                     return Results.File(FramePng.Encode(preview), "image/png");
                 }

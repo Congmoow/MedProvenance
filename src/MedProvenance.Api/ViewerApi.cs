@@ -8,7 +8,7 @@ using MedProvenance.Protocol;
 namespace MedProvenance.Api;
 
 internal sealed class Viewer(PlatformSession db, History history, ContentStore store, Downloads links,
-    OrthancProjection projection, ImportPolicy policy)
+    OrthancProjection projection, ImportPolicy policy, IConfiguration settings)
 {
     private sealed record Source(Guid FileObjectId, string CaseId, string Role, string Format, string Metadata);
 
@@ -21,9 +21,7 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
             """, new { commit, objectId }) ?? throw Errors.Hidden();
         var file = await store.InternalFileAsync(item.FileObjectId);
         file.RequireReady();
-        var expires = DateTimeOffset.UtcNow.AddMinutes(10);
-        string Url(string kind) => links.Issue(dataset, commit, file.Sha256, kind, expires, objectId);
-        string? modality = null, study = null, series = null, dicomJson = null, report = null;
+        string? modality = null, study = null, series = null, report = null;
         var view = "OTHER";
         int? frames = null;
         var frozenMeta = CanonicalJson.Decode<JsonElement>(item.Metadata);
@@ -40,7 +38,7 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
             if (CanonicalJson.Digest(frozen) != header.SemanticDigest) throw Errors.Conflict(Domain.ErrorCodes.ManifestMismatch);
             if (item.Format == "NIfTI")
             {
-                view = "NIFTI_VOLUME";
+                view = item.Role == "ANNOTATION" ? "MASK" : "NIFTI_VOLUME";
                 var dimensions = semantic.GetProperty("dimensions");
                 frames = dimensions.GetArrayLength() > 2 ? dimensions[2].GetInt32() : 1;
             }
@@ -59,7 +57,6 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
                     _ => "DICOM_2D"
                 };
                 if (view == "REPORT") report = SlicePreview.Open(spool).Outline;
-                else dicomJson = Url("OHIF");
                 if (projection.Enabled)
                 {
                     var projectionId = await projection.ProjectAsync(spool, file.Sha256, header, db.Cancellation);
@@ -69,6 +66,31 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
                 }
             }
         }
+        var qc = await db.OneAsync<string>("""
+            SELECT CASE WHEN action='QC_COMPLETED' THEN after_json->>'outcome'
+               WHEN after_json->>'pending_deep_check'='true' THEN 'PENDING' ELSE 'NOT_REQUIRED' END
+            FROM audit_events WHERE resource_type='FILE_OBJECT' AND resource_id=@fileObjectId
+              AND action IN ('IMPORT_CHECK','QC_COMPLETED') AND after_json->>'dataset_id'=@scope
+              AND after_json->>'sha256'=@sha256
+            ORDER BY (action='QC_COMPLETED') DESC,created_at DESC,id DESC LIMIT 1
+            """, new { item.FileObjectId, scope = dataset.ToString(), file.Sha256 }) ?? "PENDING";
+        var alignment = "NOT_APPLICABLE";
+        if (item.Role == "ANNOTATION")
+        {
+            alignment = "REVIEW";
+            if (qc == "PASS" && annotationTargets is { Length: 1 } && view == "MASK")
+            {
+                var target = annotationTargets[0];
+                var image = (await SnapshotRows.LoadAsync(db, commit, [target.ObjectId])).GetValueOrDefault(target.ObjectId);
+                if (image != null && image.Role == "image" && image.CaseId == item.CaseId && image.Format == item.Format &&
+                    image.Sha256 == target.FileSha256 && image.Entry().SemanticMetadataDigest == target.SemanticMetadataDigest &&
+                    Aligned(item.Format, frozenMeta.GetProperty("semantic"), image.MetadataSnapshot.GetProperty("semantic")))
+                    alignment = "MATCH";
+            }
+        }
+        var seconds = Math.Clamp(settings.GetValue("Viewer:LinkLifetimeSeconds", 600), 1, 600);
+        var expires = DateTimeOffset.UtcNow.AddSeconds(seconds);
+        string Url(string kind) => links.Issue(dataset, commit, file.Sha256, kind, expires, objectId);
         return new
         {
             commit_id = commit,
@@ -79,14 +101,42 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
             thumbnail_url = view is "REPORT" or "OTHER" ? null : Url("THUMBNAIL"),
             modality,
             rendering = view,
+            qc_status = qc,
+            overlay_alignment = alignment,
             frame_count = frames,
             study_uid = study,
             series_uid = series,
             expires_at = expires,
-            dicom_json_url = dicomJson,
+            dicom_json_url = item.Format == "DICOM" && view != "REPORT" ? Url("OHIF") : null,
             report_outline = report,
             annotation_targets = annotationTargets
         };
+    }
+
+    private static bool Aligned(string format, JsonElement mask, JsonElement image)
+    {
+        if (format == "DICOM")
+        {
+            // 未逐帧解析空间配准之前，不对多帧分割猜测对应切片。
+            if (mask.GetProperty("NumberOfFrames").Deserialize<int?>() is > 1 ||
+               image.GetProperty("NumberOfFrames").Deserialize<int?>() is > 1) return false;
+            return new[] { "Rows", "Columns", "ImageOrientationPatient", "ImagePositionPatient", "PixelSpacing" }
+                .All(key => mask.GetProperty(key).ValueKind != JsonValueKind.Null &&
+                    JsonElement.DeepEquals(mask.GetProperty(key), image.GetProperty(key)));
+        }
+        if (format != "NIfTI" || mask.GetProperty("dimensions").GetArrayLength() != 3 ||
+            !JsonElement.DeepEquals(mask.GetProperty("dimensions"), image.GetProperty("dimensions"))) return false;
+        static double[] Matrix(JsonElement meta)
+        {
+            var name = meta.GetProperty("sform_code").GetInt32() > 0 ? "sform_matrix" : "qform_matrix";
+            var data = meta.GetProperty(name);
+            if (data.ValueKind != JsonValueKind.Array) return [];
+            return data.EnumerateArray().Select(x => double.Parse(x.GetString()!, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        }
+        var a = Matrix(mask);
+        var b = Matrix(image);
+        return a.Length == 16 && b.Length == a.Length && a.Zip(b).All(p =>
+            Math.Abs(p.First - p.Second) <= 0.0001 + 0.00001 * Math.Abs(p.Second));
     }
 
     private sealed record Instance(Guid ObjectId, Guid FileObjectId, string CaseId);

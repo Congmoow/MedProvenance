@@ -169,8 +169,42 @@ def verify(stack):
     print("B4 PASS 划分校验与隔离过滤")
 
 
+def local_duplicate(stack):
+    """只在临时库中让同一 CT 指向两个测试病例，验证防泄露门禁，不执行训练。"""
+    folder = ROOT / "datasets/lidc-idri-subset"
+    manifest = json.loads((folder / "SOURCE_MANIFEST.json").read_text("utf-8-sig"))
+    item = next(v for v in manifest["files"] if v.get("modality") == "CT")
+    data = (folder / item["rel_path"]).read_bytes()
+    assert hashlib.sha256(data).hexdigest() == item["sha256"]
+    c = Client(stack)
+    p, left = c.new_dataset(True)
+    right = c.send(p + "/subjects", {"deidentification_profile": "tcia-idc-ps315-v1"}, status=201)
+    states = [
+        c.upload(p, data, subject, relative_path=name + "/scan.dcm")["state"]
+        for subject, name in ((left, "left"), (right, "right"))
+    ]
+    assert states[0]["case_id"] != states[1]["case_id"]
+    w = "/workspaces/" + c.send(p + "/workspaces", {}, status=201)["id"]
+    c.send(w + "/changes:batch", revision(0, items=[edit(v) for v in states]))
+    c.send(w + "/staging", revision(1, stage_all=True))
+    detail = verify_commit(c, p, submit(c, w, "local duplicate test"), states)
+    result = c.send(
+        p + "/splits:validate",
+        dict(
+            commit_id=detail["id"],
+            expected_manifest_digest=detail["manifest_digest"],
+            splits=[dict(name=str(i), object_ids=[v["object_id"]]) for i, v in enumerate(states)],
+        ),
+        status=409,
+    )
+    assert result["details"]["reason"] == "PIXEL_SHA256_OVERLAP"
+    print("B4 本地 LIDC-IDRI 同文件双登记被正确阻断")
+
+
 if __name__ == "__main__":
     with Stack() as resources:
         resources.start()
         resources.start_temporal()
         verify(resources)
+        if "--lidc" in sys.argv:
+            local_duplicate(resources)

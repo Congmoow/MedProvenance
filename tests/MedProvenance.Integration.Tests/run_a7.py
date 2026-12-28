@@ -60,6 +60,8 @@ def verify(stack):
     assert chain.event_count(root["dataset_id"], root["id"]) == 1
     assert c.send(path, body, status=409)["code"] == "INVALID_STATE_TRANSITION"
     assert c.send(p + "/commits/" + root["id"]) == root
+    main = c.send(p + "/refs")["items"][0]
+    assert c.send(p + "/commits?ref_id=" + main["id"])["items"][0]["has_release"]
     assert stack.db.execute("SELECT status FROM outbox_events").fetchone() == ("DISPATCHED",)
     print("单节点发布、链上字段、机构身份、单事件和重复请求通过", flush=True)
     chain.stop_signer()

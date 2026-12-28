@@ -4,7 +4,9 @@ import hashlib
 import io
 import json
 import sys
+import time
 import urllib.error
+from datetime import datetime
 from pathlib import Path
 
 import pydicom
@@ -68,6 +70,7 @@ def verify(stack):
     c.send(p + "/members", {"user_id": uid, "role": "REVIEWER"})
     link = reviewer.send(path)["content_url"]
     assert download(reviewer, link) == source
+    reviewer.send(original["content_url"].removeprefix("/api/v1"), status=404)
     c.send(p + "/members/" + uid, method="DELETE")
     try:
         download(reviewer, link)
@@ -79,7 +82,17 @@ def verify(stack):
     assert download(c, original["content_url"]) == source
     stack.compose("start", "orthanc")
     stack.wait_for("/readyz")
-    print("B3 PASS Orthanc 和 DICOMweb、同 SOP 双版、NIfTI、缩略图、撤权与投影恢复")
+    stack.stop_api()
+    stack.appenv["Viewer__LinkLifetimeSeconds"] = "2"
+    stack.start_api()
+    short = c.send(path)
+    assert download(c, short["content_url"]) == source
+    until = datetime.fromisoformat(short["expires_at"]).timestamp()
+    time.sleep(max(0, until - time.time() + 0.2))
+    for key in ("content_url", "thumbnail_url", "dicom_json_url"):
+        c.send(short[key].removeprefix("/api/v1"), status=404)
+    assert download(c, c.send(path)["content_url"]) == source
+    print("B3 PASS Orthanc 和 DICOMweb、同 SOP 双版、NIfTI、过期、跨用户、撤权与投影恢复")
 
 
 if __name__ == "__main__":

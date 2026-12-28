@@ -5,7 +5,12 @@ namespace MedProvenance.Application;
 public sealed record CommitInfo(Guid Id, Guid DatasetId, int CommitNumber, string Label, string Message, DateTime AuthoredAt,
     Guid? RestoredFromCommitId, string Status, Guid? ParentCommitId, Guid ChangesetId, string ChangesetDigest,
     string ManifestDigest, string MerkleRoot, Guid ManifestObjectId, string ManifestSchemaVersion, string MerkleSchemaVersion,
-    long EntryCount, long CaseShardCount, Guid CreatedBy, DateTime CreatedAt, string CreatorDisplayName);
+    long EntryCount, long CaseShardCount, Guid CreatedBy, DateTime CreatedAt, string CreatorDisplayName)
+{
+    // 只在血缘列表附上当前发布状态，不更改冻结的 Commit 详情。
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HasRelease { get; init; }
+}
 
 public sealed record ChangesetHeader(Guid ChangesetObjectId, string? ParentManifestDigest,
     string? RestoredFromManifestDigest, long ItemCount);
@@ -37,7 +42,7 @@ public sealed class History(PlatformSession db)
             new { dataset, branch }) ?? throw Errors.Hidden();
         var head = start ?? reference.TargetCommitId;
         if (head == null) return [];
-        return await db.ManyAsync<CommitInfo>("""
+        var versions = await db.ManyAsync<CommitInfo>("""
             WITH RECURSIVE versions AS (
                 SELECT id,parent_commit_id,1 AS depth FROM dataset_commits WHERE id=@head AND dataset_id=@dataset
                 UNION ALL
@@ -46,6 +51,10 @@ public sealed class History(PlatformSession db)
             )
 
             """ + Query + " JOIN versions v ON v.id=c.id ORDER BY v.depth", new { head, dataset, take });
+        var released = (await db.ManyAsync<Guid>("""
+            SELECT commit_id FROM release_records WHERE dataset_id=@dataset AND commit_id=ANY(@ids) AND status='RELEASED'
+            """, new { dataset, ids = versions.Select(x => x.Id).ToArray() })).ToHashSet();
+        return versions.Select(c => c with { HasRelease = released.Contains(c.Id) }).ToList();
     }
 
     public Task<List<ManifestEntry>> EntriesAsync(Guid commit, Guid after, int take) =>

@@ -14,7 +14,8 @@ public sealed record SlicePreview(int Width, int Height, int Frame, int FrameCou
         return Open(source, requested, center, width);
     }
 
-    public static SlicePreview Open(Stream source, int? requested = null, double? center = null, double? width = null)
+    public static SlicePreview Open(Stream source, int? requested = null, double? center = null, double? width = null,
+        bool mask = false)
     {
         source.Position = 0;
         Span<byte> magic = stackalloc byte[4];
@@ -23,7 +24,7 @@ public sealed record SlicePreview(int Width, int Height, int Frame, int FrameCou
         if (NiftiHeader.Matches(magic) || magic[0] == 31 && magic[1] == 139)
         {
             using var input = NiftiHeader.Open(source);
-            return Volume(input, requested, center, width);
+            return Volume(input, requested, center, width, mask);
         }
         var dataset = DicomFile.Open(source, FileReadOption.ReadLargeOnDemand).Dataset;
         return Image(dataset, requested, center, width);
@@ -143,7 +144,7 @@ public sealed record SlicePreview(int Width, int Height, int Frame, int FrameCou
         }
     }
 
-    private static SlicePreview Volume(Stream input, int? requested, double? center, double? width)
+    private static SlicePreview Volume(Stream input, int? requested, double? center, double? width, bool mask)
     {
         var header = NiftiHeader.Read(input);
         if (header.Dimensions.Length < 2) throw new InvalidDataException("当前数据没有二维切片。");
@@ -187,6 +188,19 @@ public sealed record SlicePreview(int Width, int Height, int Frame, int FrameCou
                 _ => throw new InvalidDataException("体素格式不支持。")
             };
             values[p] = double.IsFinite(v) ? v * header.Scale + header.Intercept : 0;
+        }
+        if (mask)
+        {
+            var rgba = new byte[length * 4];
+            for (var p = 0; p < length; p++)
+            {
+                if (values[p] == 0) continue;
+                rgba[p * 4] = 28;
+                rgba[p * 4 + 1] = 231;
+                rgba[p * 4 + 2] = 193;
+                rgba[p * 4 + 3] = 255;
+            }
+            return new(w, h, i, count, "SEG", rgba);
         }
         return Grayscale(w, h, i, count, "NIfTI", values, center, width);
     }

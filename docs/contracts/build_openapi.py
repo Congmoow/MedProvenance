@@ -107,6 +107,7 @@ add('EvidenceIssue',{'commit_id':U,'component':enum('MANIFEST','CHANGESET','BUND
 add('VerificationRecord',vprops)
 # 展示和受权取件信息不参与冻结协议字节，字段可选以兼容旧客户端。
 S['DatasetCommitDetail']['properties']['creator_display_name']=STR
+S['DatasetCommitDetail']['properties']['has_release']={'type':'boolean','description':'仅在历史列表中提供，表示读取时是否有 RELEASED 记录。'}
 S['VerificationRecord']['properties'].update(report_download_url=nullable(URL),report_expires_at=nullable(T))
 S['VerificationRecord']['allOf']=[{'if':{'properties':{'completed_at':{'type':'string'}}},'then':{'properties':{'report_object_id':U,'status':enum('PASS','FILE_MISMATCH','MANIFEST_MISMATCH','CHANGESET_MISMATCH','EVIDENCE_MISMATCH','MERKLE_MISMATCH','CHAIN_MISMATCH','INCOMPLETE','ERROR')}},'else':{'properties':{'status':{'const':'RUNNING'},'report_object_id':{'type':'null'}}}}]
 add('EvidenceNode',{'commit_id':U,'manifest_digest':D,'changeset_digest':D,'parent_commit_id':nullable(U),'parent_manifest_digest':nullable(D)})
@@ -255,6 +256,8 @@ add('ViewerSource',{'commit_id':U,'object_id':U,'sha256':D,'format':state['forma
 S['ViewerSource']['properties'].update(thumbnail_url=nullable(URL),modality=nullable(STR),
     dicom_json_url=nullable(URL),report_outline=nullable(STR),annotation_targets=nullable(arr(ref('AnnotationTarget'))),
     frame_count=nullable(N),study_uid=nullable(STR),series_uid=nullable(STR),
+    qc_status=enum('NOT_REQUIRED','PENDING','PASS','REVIEW','QUARANTINED'),
+    overlay_alignment=enum('NOT_APPLICABLE','MATCH','REVIEW'),
     rendering=enum('DICOM_VOLUME','DICOM_2D','NIFTI_VOLUME','REPORT','MASK','OTHER'))
 op('/datasets/{dataset_id}/commits/{commit_id}/objects/{object_id}/viewer','get','resolveViewer','ViewerSource',description='固定快照内定位成员后返回带权限检查的浏览代理 URL，详见影像接入契约。')
 op('/users/me','get','getCurrentUser','UserProfile')

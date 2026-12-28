@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from live_client import Client, synthetic  # noqa: E402
 from live_stack import Stack  # noqa: E402
 from run_a4 import digest, edit, revision  # noqa: E402
+from run_a5 import poll, submit, verify_commit  # noqa: E402
+from run_b5 import experiment, registration  # noqa: E402
 
 
 def verify(stack):
@@ -58,9 +60,19 @@ def verify(stack):
     w = c.send(prefix + "/workspaces", {}, status=201)
     wid = "/workspaces/" + w["id"]
     assert rgb["content_status"] == nifti["content_status"] == "READY"
-    c.send(wid + "/changes", revision(0, **edit(rgb["state"])), status=201)
+    states = [v["state"] for v in (rgb, nifti, shifted_mask)]
+    c.send(wid + "/changes:batch", revision(0, items=[edit(v) for v in states]))
     c.send(wid + "/staging", revision(1, stage_all=True))
     stack.start_worker()
+    first = verify_commit(c, prefix, submit(c, wid, "深度检查前的历史"), states)
+    path = prefix + "/commits/" + first["id"]
+    source = path + "/objects/" + rgb["object_id"] + "/viewer"
+    before = c.send(source)
+    assert before["rendering"] == "DICOM_2D" and before["qc_status"] == "PENDING"
+    v = c.send(wid)["lock_version"]
+    revision_b = {**rgb["state"], "relative_path": "review/screen.dcm"}
+    c.send(wid + "/changes", revision(v, **edit(revision_b)), status=201)
+    c.send(wid + "/staging", revision(v + 1, stage_all=True))
     worker = stack.start_qc()
     end = time.monotonic() + 72
     while time.monotonic() < end:
@@ -80,10 +92,32 @@ def verify(stack):
     assert "SPATIAL_MISMATCH" in results[shifted_mask["file_object_id"]]["findings"]
     assert "TEST ID" not in str(results)
     assert (
-        c.send(wid + "/changes", revision(2, **edit(rgb["state"])), status=409)["code"]
+        c.send(wid + "/changes", revision(v + 2, **edit(rgb["state"])), status=409)["code"]
         == "FILE_QUARANTINED"
     )
-    assert not c.send(wid + "/staging/preview")["valid"]
+    preview = c.send(wid + "/staging/preview")
+    assert not preview["valid"]
+    warnings = {
+        item["category"]: item["severity"] for item in preview["semantic_triage"]["anomaly_buckets"]
+    }
+    assert warnings["PHI_RISK"] == "BLOCKING" and warnings["SPATIAL_GEOMETRY_DRIFT"] == "WARNING"
+    attempt = poll(c, submit(c, wid, "隔离后禁止引用"), "FAILED")
+    assert attempt["error_code"] == "FILE_QUARANTINED"
+    assert len(c.send(wid + "/staging")["items"]) == 1
+    assert c.send(path) == first
+    assert c.send(source, status=409)["code"] == "FILE_QUARANTINED"
+    assert (
+        c.send(before["content_url"].removeprefix("/api/v1"), status=409)["code"]
+        == "FILE_QUARANTINED"
+    )
+    overlay = c.send(path + "/objects/" + shifted_mask["object_id"] + "/viewer")
+    assert overlay["overlay_alignment"] == overlay["qc_status"] == "REVIEW"
+    assert c.send(path + "/release", {}, status=409)["code"] == "FILE_QUARANTINED"
+    e = experiment(c, "隔离后拒绝登记")
+    assert (
+        c.send(e + "/inputs", registration(first, states), status=409)["code"] == "FILE_QUARANTINED"
+    )
+    assert not c.send(e)["inputs"]
     assert stack.db.execute(
         "SELECT count(*) FROM audit_events WHERE action='VERSION_ADVISORY_RECORDED'"
     ).fetchone() == (1,)

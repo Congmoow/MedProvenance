@@ -3650,6 +3650,9 @@ components:
         created_by: *id001
         created_at: *id009
         creator_display_name: *id002
+        has_release:
+          type: boolean
+          description: 仅在历史列表中提供，表示读取时是否有 RELEASED 记录。
       required:
       - id
       - dataset_id
@@ -5715,6 +5718,20 @@ components:
           anyOf:
           - *id002
           - type: 'null'
+        qc_status:
+          type: string
+          enum:
+          - NOT_REQUIRED
+          - PENDING
+          - PASS
+          - REVIEW
+          - QUARANTINED
+        overlay_alignment:
+          type: string
+          enum:
+          - NOT_APPLICABLE
+          - MATCH
+          - REVIEW
         rendering:
           type: string
           enum:
