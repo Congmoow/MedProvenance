@@ -152,8 +152,9 @@ class Chain:
             if time.monotonic() > end or not self.running():
                 raise RuntimeError("本地链未出块")
             time.sleep(1)
-        subprocess.run(["docker", "exec", self.node, "bash", "/probes/check-rpc.sh"],
-                       timeout=10, check=True)
+        subprocess.run(
+            ["docker", "exec", self.node, "bash", "/probes/check-rpc.sh"], timeout=10, check=True
+        )
         self.deploy()
 
     def running(self):

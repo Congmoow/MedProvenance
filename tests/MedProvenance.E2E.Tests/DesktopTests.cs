@@ -24,72 +24,72 @@ public sealed class DesktopTests
 {
     private static byte[] Volume()
     {
-        var bytes = new byte[352+8*8*2];
-        void Short(int pos,short n) => BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(pos),n);
-        void Float(int pos,float n) => BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(pos),n);
-        BinaryPrimitives.WriteInt32LittleEndian(bytes,348);
-        Short(40,3); Short(42,8); Short(44,8); Short(46,2);
-        Short(70,2); Short(72,8);
-        for(int i=0;i<=3;i++) Float(76+i*4,1);
-        Float(108,352);
-        Float(112,2); Float(116,-10);
+        var bytes = new byte[352 + 8 * 8 * 2];
+        void Short(int pos, short n) => BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(pos), n);
+        void Float(int pos, float n) => BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(pos), n);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes, 348);
+        Short(40, 3); Short(42, 8); Short(44, 8); Short(46, 2);
+        Short(70, 2); Short(72, 8);
+        for (int i = 0; i <= 3; i++) Float(76 + i * 4, 1);
+        Float(108, 352);
+        Float(112, 2); Float(116, -10);
         "n+1\0"u8.CopyTo(bytes.AsSpan(344));
-        for(int i=0;i<128;i++) bytes[352+i]=(byte)(i%64);
+        for (int i = 0; i < 128; i++) bytes[352 + i] = (byte)(i % 64);
         return bytes;
     }
 
     [Fact]
     public async Task RejectsZeroLengthAndIgnoresIncompleteDownloads()
     {
-        var temp=Directory.CreateTempSubdirectory("mvm-scan-");
+        var temp = Directory.CreateTempSubdirectory("mvm-scan-");
         try
         {
-            foreach (var name in new[] {"bad.dcm123","bad.part","bad.dcm.tmp","bad.crdownload","bad.zip"})
-                File.WriteAllBytes(Path.Combine(temp.FullName,name),[]);
-            var engine=new ManagedStreamingHashEngine();
-            Assert.Empty(await LocalCatalog.ScanAsync(temp.FullName,engine,default));
-            File.WriteAllBytes(Path.Combine(temp.FullName,"empty.dcm"),[]);
-            await Assert.ThrowsAsync<InvalidDataException>(() => LocalCatalog.ScanAsync(temp.FullName,engine,default));
+            foreach (var name in new[] { "bad.dcm123", "bad.part", "bad.dcm.tmp", "bad.crdownload", "bad.zip" })
+                File.WriteAllBytes(Path.Combine(temp.FullName, name), []);
+            var engine = new ManagedStreamingHashEngine();
+            Assert.Empty(await LocalCatalog.ScanAsync(temp.FullName, engine, default));
+            File.WriteAllBytes(Path.Combine(temp.FullName, "empty.dcm"), []);
+            await Assert.ThrowsAsync<InvalidDataException>(() => LocalCatalog.ScanAsync(temp.FullName, engine, default));
         }
         finally { temp.Delete(true); }
     }
 
     [AvaloniaTheory]
-    [InlineData(980,670)]
-    [InlineData(1270,850)]
+    [InlineData(980, 670)]
+    [InlineData(1270, 850)]
     public async Task DesktopScansAndNavigatesLocalSlices(int width, int height)
     {
-        var temp=Directory.CreateTempSubdirectory("mvm-preview-");
-        var vm=new MainWindowViewModel();
-        var window=new MainWindow { DataContext=vm, Width=width, Height=height };
+        var temp = Directory.CreateTempSubdirectory("mvm-preview-");
+        var vm = new MainWindowViewModel();
+        var window = new MainWindow { DataContext = vm, Width = width, Height = height };
         try
         {
             window.Show();
-            var folder=Directory.CreateDirectory(Path.Combine(temp.FullName,new string('x',120),new string('y',110)));
-            await File.WriteAllBytesAsync(Path.Combine(folder.FullName,"本地样本.nii"),Volume());
+            var folder = Directory.CreateDirectory(Path.Combine(temp.FullName, new string('x', 120), new string('y', 110)));
+            await File.WriteAllBytesAsync(Path.Combine(folder.FullName, "本地样本.nii"), Volume());
             await vm.Scan(temp.FullName);
             Assert.Single(vm.Files);
             Assert.NotNull(vm.Current);
             await vm.PreviousCommand.ExecuteAsync(null);
             Assert.NotNull(vm.Image);
-            Assert.Equal(1,vm.Frame);
-            Assert.Equal(2,vm.FrameCount);
+            Assert.Equal(1, vm.Frame);
+            Assert.Equal(2, vm.FrameCount);
             await vm.NextCommand.ExecuteAsync(null);
-            Assert.Equal(2,vm.Frame);
-            Assert.Contains("NIfTI",vm.PreviewCaption);
+            Assert.Equal(2, vm.Frame);
+            Assert.Contains("NIfTI", vm.PreviewCaption);
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => window.UpdateLayout(),
                 Avalonia.Threading.DispatcherPriority.Background);
             AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
-            using var capture=window.CaptureRenderedFrame();
+            using var capture = window.CaptureRenderedFrame();
             Assert.NotNull(capture);
-            Assert.True(capture.PixelSize.Width>=width);
-            foreach(var button in window.GetVisualDescendants().OfType<Button>().Where(b=>b.IsEffectivelyVisible))
+            Assert.True(capture.PixelSize.Width >= width);
+            foreach (var button in window.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible))
             {
-                var pos=button.TranslatePoint(default,window);
-                Assert.True(pos?.X>=0 && pos.Value.X+button.Bounds.Width<=width+1,button.Content?.ToString());
+                var pos = button.TranslatePoint(default, window);
+                Assert.True(pos?.X >= 0 && pos.Value.X + button.Bounds.Width <= width + 1, button.Content?.ToString());
             }
             if (Environment.GetEnvironmentVariable("MVM_UI_TEST_OUTPUT") is { } path)
-                capture.Save(Path.Combine(path,$"desktop-{width}.png"));
+                capture.Save(Path.Combine(path, $"desktop-{width}.png"));
         }
         finally
         {
@@ -101,70 +101,87 @@ public sealed class DesktopTests
     [AvaloniaFact]
     public async Task WorkspaceRejectsEmptySelectionAndCanStageAnImportedSlice()
     {
-        var temp=Directory.CreateTempSubdirectory("mvm-workspace-");
-        var vm=new MainWindowViewModel { Section=1 };
-        var window=new MainWindow { DataContext=vm,Width=1160,Height=760 };
+        var temp = Directory.CreateTempSubdirectory("mvm-workspace-");
+        var vm = new MainWindowViewModel { Section = 1 };
+        var window = new MainWindow { DataContext = vm, Width = 1160, Height = 760 };
         try
         {
             window.Show();
             await vm.StageSelectedCommand.ExecuteAsync(null);
-            Assert.Contains("请先选中",vm.Status);
+            Assert.Contains("请先选中", vm.Status);
             if (Environment.GetEnvironmentVariable("MVM_TEST_API") is { } api)
             {
-                vm.ApiAddress=api;
+                vm.ApiAddress = api;
                 await vm.ConnectCommand.ExecuteAsync(null);
-                Assert.True(vm.Connected,vm.Status);
-                vm.Name="桌面测试 "+Guid.NewGuid().ToString("N")[..6];
+                Assert.True(vm.Connected, vm.Status);
+                vm.Name = "桌面测试 " + Guid.NewGuid().ToString("N")[..6];
                 await vm.CreateDatasetCommand.ExecuteAsync(null);
                 Assert.NotNull(vm.Dataset);
-                await File.WriteAllBytesAsync(Path.Combine(temp.FullName,"a.nii"),Volume());
-                await File.WriteAllBytesAsync(Path.Combine(temp.FullName,"b.nii"),Volume());
-                await vm.Scan(temp.FullName);
+                var synthetic = Environment.GetEnvironmentVariable("MVM_DESKTOP_SAMPLES");
+                if (synthetic == null)
+                {
+                    await File.WriteAllBytesAsync(Path.Combine(temp.FullName, "a.nii"), Volume());
+                    await File.WriteAllBytesAsync(Path.Combine(temp.FullName, "b.nii"), Volume());
+                }
+                await vm.Scan(synthetic ?? temp.FullName);
                 await vm.ImportAllCommand.ExecuteAsync(null);
-                Assert.True(vm.Registered.Count==2,vm.Status);
+                Assert.True(vm.Registered.Count == 2, vm.Status);
                 await vm.AddToWorkspaceCommand.ExecuteAsync(null);
-                Assert.True(vm.WorkItems.Count==2,vm.Status);
+                Assert.True(vm.WorkItems.Count == 2, vm.Status);
                 vm.CheckedItems.Add(vm.WorkItems[0]);
                 await vm.StageSelectedCommand.ExecuteAsync(null);
-                Assert.True(vm.WorkItems.Count(x=>x.State=="已暂存")==1,vm.Status);
-                Assert.StartsWith("预览通过",vm.Validation);
+                Assert.True(vm.WorkItems.Count(x => x.State == "已暂存") == 1, vm.Status);
+                Assert.StartsWith("预览通过", vm.Validation);
             }
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => window.UpdateLayout(),
                 Avalonia.Threading.DispatcherPriority.Background);
             AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
-            using var capture=window.CaptureRenderedFrame();
+            using var capture = window.CaptureRenderedFrame();
             Assert.NotNull(capture);
             if (Environment.GetEnvironmentVariable("MVM_UI_TEST_OUTPUT") is { } path)
-                capture.Save(Path.Combine(path,"desktop-workspace.png"));
+                capture.Save(Path.Combine(path, "desktop-workspace.png"));
             if (Environment.GetEnvironmentVariable("MVM_TEST_API") != null)
             {
-                vm.Message="冻结选择";
+                vm.Message = "冻结选择";
                 await vm.CommitCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(60));
-                Assert.True(vm.Versions.Count==1,vm.Status);
-                var root=vm.Versions.Single();
-                Assert.Equal(1,root.Count);
-                vm.Section=1;
+                Assert.True(vm.Versions.Count == 1, vm.Status);
+                var root = vm.Versions.Single();
+                Assert.Equal(1, root.Count);
+                vm.Section = 1;
                 vm.CheckedItems.Add(Assert.Single(vm.WorkItems));
                 await vm.StageSelectedCommand.ExecuteAsync(null);
-                vm.Message="补齐第二份影像";
+                vm.Message = "补齐第二份影像";
                 await vm.CommitCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(60));
-                Assert.True(vm.Versions.Count==2,vm.Status);
+                Assert.True(vm.Versions.Count == 2, vm.Status);
                 await vm.CompareCommand.ExecuteAsync(null);
                 Assert.Single(vm.Differences);
-                vm.SelectedVersion=vm.Versions[1];
+                vm.SelectedVersion = vm.Versions[1];
                 await vm.RestoreCommand.ExecuteAsync(null);
-                Assert.True(vm.Section==1,vm.Status);
+                Assert.True(vm.Section == 1, vm.Status);
                 await vm.CommitCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(60));
-                Assert.Equal(root.Root,vm.SelectedVersion?.Root);
-                Assert.NotEqual(root.Digest,vm.SelectedVersion?.Digest);
-                Assert.Equal(root.Id,vm.SelectedVersion?.Restored);
+                Assert.Equal(root.Root, vm.SelectedVersion?.Root);
+                Assert.NotEqual(root.Digest, vm.SelectedVersion?.Digest);
+                Assert.Equal(root.Id, vm.SelectedVersion?.Restored);
                 await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => window.UpdateLayout(),
                     Avalonia.Threading.DispatcherPriority.Background);
                 AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
-                using var history=window.CaptureRenderedFrame();
+                using var history = window.CaptureRenderedFrame();
                 Assert.NotNull(history);
                 if (Environment.GetEnvironmentVariable("MVM_UI_TEST_OUTPUT") is { } output)
-                    history.Save(Path.Combine(output,"desktop-history.png"));
+                    history.Save(Path.Combine(output, "desktop-history.png"));
+                if (Environment.GetEnvironmentVariable("MVM_TEST_EXPORT") is { } export)
+                {
+                    vm.Section = 3;
+                    await vm.PublishCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(60));
+                    Assert.Contains("RELEASED", vm.ReleaseDetails);
+                    vm.Section = 4;
+                    await vm.VerifyOnlineCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(60));
+                    Assert.True(vm.VerifyDetails.StartsWith("PASS", StringComparison.Ordinal), vm.VerifyDetails);
+                    vm.EvidenceDirectory = export;
+                    await vm.SaveEvidenceCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(60));
+                    Assert.True(vm.AnchorPin.Length == 64, vm.Status);
+                    await File.WriteAllTextAsync(Path.Combine(export, "pin.txt"), vm.AnchorPin);
+                }
             }
         }
         finally

@@ -213,9 +213,14 @@ class Stack(ExitStack):
 
     def start_worker(self):
         assert self.worker is None
+        project = (
+            ROOT / "tests/MedProvenance.FaultWorker"
+            if "MVM_TEST_FAULT_DIR" in self.worker_settings
+            else ROOT / "src/MedProvenance.Worker"
+        )
         self.worker = subprocess.Popen(
-            ["dotnet", "bin/Release/net10.0/MedProvenance.Worker.dll"],
-            cwd=ROOT / "src/MedProvenance.Worker",
+            ["dotnet", f"bin/Release/net10.0/{project.name}.dll"],
+            cwd=project,
             env={**self.appenv, **self.worker_settings},
         )
 

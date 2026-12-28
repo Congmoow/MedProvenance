@@ -20,8 +20,8 @@ internal static class HttpContract
     }
 
     public static async Task<IResult> PageAsync<T>(HttpContext context, PlatformSession db,
-        Func<Position?,int,Task<List<T>>> query, Func<T,Position> position, string filters = "",
-        Func<T,object>? project = null)
+        Func<Position?, int, Task<List<T>>> query, Func<T, Position> position, string filters = "",
+        Func<T, object>? project = null)
     {
         var q = context.Request.Query;
         int limit = 50;
@@ -68,6 +68,8 @@ internal static class HttpContract
             var error = ex switch
             {
                 MedProvenanceException original => original,
+                EvidenceException or FileNotFoundException or UnauthorizedAccessException =>
+                    new MedProvenanceException(ErrorCodes.EvidenceUnavailable, 503, "证据对象暂时不可用。"),
                 ProtocolException p when ErrorCodes.All.Contains(p.Code) =>
                     new MedProvenanceException(p.Code, p.Code == ErrorCodes.PathConflict ? 409 : 422, "协议校验未通过。"),
                 BadHttpRequestException or JsonException or InvalidDataException or ProtocolException

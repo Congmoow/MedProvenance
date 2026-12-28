@@ -82,6 +82,18 @@
               <TextBlock Text="版本历史"/>
             </StackPanel>
           </ListBoxItem>
+          <ListBoxItem>
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <PathIcon Width="17" Height="17" Data="M2 6L12 1L22 6V18L12 23L2 18ZM5 6L12 10L19 6L12 3ZM4 8V17L11 20V12ZM20 8L13 12V20L20 17Z"/>
+              <TextBlock Text="发布存证"/>
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem>
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <PathIcon Width="17" Height="17" Data="M12 1L22 5V12Q21 20 12 23Q3 20 2 12V5ZM12 3L4 7V12Q5 18 12 21Q19 18 20 12V7ZM6 12L8 10L11 13L16 8L18 10L11 17Z"/>
+              <TextBlock Text="完整性核验"/>
+            </StackPanel>
+          </ListBoxItem>
         </ListBox>
         <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="10" Margin="6,0" IsEnabled="{Binding Available}">
@@ -197,6 +209,58 @@
       </Grid>
       <views:WorkspaceView IsVisible="{Binding StagingVisible}"/>
       <views:HistoryView IsVisible="{Binding HistoryVisible}"/>
+      <ScrollViewer IsVisible="{Binding ReleaseVisible}" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="16" IsEnabled="{Binding Available}">
+          <TextBlock Text="发布存证" FontSize="27" FontWeight="Bold"/>
+          <TextBlock Text="{Binding SelectedLabel}" Classes="muted"/>
+          <Border Classes="panel" Padding="20">
+            <StackPanel Spacing="14">
+              <TextBlock Text="发布前复核" FontSize="17" FontWeight="SemiBold"/>
+              <TextBlock Classes="muted" Text="发布服务将重新读取目标文件，并核对冻结清单、版本根与直接父版本。" TextWrapping="Wrap"/>
+              <TextBox Watermark="发布说明，仅保存于链下" Text="{Binding ReleaseNote}"/>
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Classes="primary" Content="复核并发布" Command="{Binding PublishCommand}"/>
+                <Button Content="读取发布记录" Command="{Binding ReadReleaseCommand}"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Classes="panel" Padding="20">
+            <SelectableTextBlock Text="{Binding ReleaseDetails}" TextWrapping="Wrap"/>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+      <ScrollViewer IsVisible="{Binding VerifyVisible}" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="14" IsEnabled="{Binding Available}">
+          <TextBlock Text="完整性核验" FontSize="27" FontWeight="Bold"/>
+          <TextBlock Text="{Binding SelectedLabel}" Classes="muted"/>
+          <Border Classes="panel" Padding="16">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,*,Auto">
+                <CheckBox IsChecked="{Binding FullScope}" Content="全量核对文件字节"/>
+                <CheckBox Grid.Column="1" IsChecked="{Binding UseChain}" Content="在线比对链上锚定"/>
+                <Button Grid.Column="2" Content="发起在线核验" Classes="primary" Command="{Binding VerifyOnlineCommand}"/>
+              </Grid>
+              <TextBlock Text="取消全量检查时仅重放证据，结果不能证明当前影像字节完整。" Classes="muted"/>
+              <SelectableTextBlock Text="{Binding VerifyDetails}" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="panel" Padding="16">
+            <StackPanel Spacing="9">
+              <TextBlock Text="独立离线核验" FontWeight="SemiBold" FontSize="17"/>
+              <TextBlock Text="使用可信渠道取得的信任根与锚定文件摘要。离线读取不访问业务数据库。" Classes="muted" TextWrapping="Wrap"/>
+              <TextBox Text="{Binding TrustPath}" Watermark="信任根 trust-root.json 路径"/>
+              <TextBox Text="{Binding TrustPin}" Watermark="带外固定的信任根 SHA-256"/>
+              <TextBox Text="{Binding EvidenceDirectory}" Watermark="导出目录，或包含 evidence.zip 与 anchor.json 的目录"/>
+              <TextBox Text="{Binding AnchorPin}" Watermark="带外固定的 anchor.json SHA-256"/>
+              <TextBox Text="{Binding LocalImages}" Watermark="完整性检查使用的本地影像根目录"/>
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Command="{Binding SaveEvidenceCommand}" Content="在线核对并导出"/>
+                <Button Command="{Binding VerifyOfflineCommand}" Classes="primary" Content="运行离线核验"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
     </Grid>
     <Border Grid.Column="1" Grid.Row="2" Padding="24,0" Background="White" BorderBrush="#DFE5EB" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
