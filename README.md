@@ -4,7 +4,7 @@
 
 项目的核心目标是让科研所用数据能够**“说得清楚、找得回来、核验一致”**——即随时能够明确回答：**实验究竟使用了哪个数据版本、包含哪些病例和文件、后续经历了哪些修改，以及当前拿到的数据是否仍与正式发布时完全一致。**
 
-> **当前为 Stage 1B，协议基线为 D-091。** 桌面工作台与 [Web 审阅门户](apps/web/README.md)共用真实 API。可在桌面导入、版本化和离线核验，在浏览器复核影像、登记实验与追溯撤回影响。[本地运行与验收](tests/MedProvenance.Integration.Tests/README.md)使用隔离服务和合成输入，真实样本检查单独启用。
+> **当前为 Stage 2，协议基线为 D-091。** 桌面工作台与 [Web 审阅门户](apps/web/README.md)共用真实 API。可在桌面导入、版本化和离线核验，在浏览器复核影像、登记实验与追溯撤回影响。[本地运行与验收](tests/MedProvenance.Integration.Tests/README.md)使用隔离服务和合成输入，真实样本检查单独启用。
 >
 > [首次检出与完整检查](#81-开工前基线与实施顺序) · [核验记录](docs/reviews/README.md) · [数据集来源](datasets/README.md#数据集来源) · [许可证](LICENSE)
 >
@@ -152,7 +152,8 @@ flowchart TD
 | **版本操作 Python 参考实现与冻结测试向量** | 37 项版本行为测试、6 项 Manifest v4 测试、10 项 L0 测试、`archive-v1`、`archive-v3`、`archive-v4` 向量及 5 段冻结协议哈希校验通过 |
 | **数据库契约（42 表绿地基线）** | `greenfield-baseline.sql`（0 条 `NOT VALID`）、语句级 `COPY` 触发器、`READY`/`PURGED` 门禁、D-090/D-091 约束和最小权限运行角色，均已在隔离的原生 PostgreSQL 16.6 中验证；历史升级链不属于现行开工入口 |
 | **OpenAPI 3.1 与服务间契约** | 共定义 59 paths / 69 ops / 117 schemas / 35 error codes；端点、错误码和 D-091 分片接口已通过契约生成与校验脚本，发布工作流上下文兼容 v4/v2 与 v3/v1 |
-| **Rust 协议与流式哈希核（`crates/hash-engine/`）** | 已落地线程本地 64 KiB 流式 `SHA-256`/`BLAKE3`、Windows 长路径词法规整回退、单算法隔离基准 `benchmark_hash_files_single`、受限 JCS、流式 `MerkleV1Builder`、`Merkle v2` 分片根/证明核验与稳定 C ABI（`src/ffi.rs`），`cargo test --locked`（12/12）全部通过；.NET 10 P/Invoke 与 Python `ctypes`/`cffi` 调用端待 Stage 2 接入 |
+| **Rust 协议与流式哈希核** | [原生库](crates/hash-engine/README.md)已接入 .NET SafeHandle 和 Python ctypes，保留独立托管运行路径。使用相同向量对照规范字节、分片、包含证明、拒绝结果与取消行为。 |
+| **分片复用与缓存** | 提交时复用与原始证据及候选成员一致的病例分片。单对象与整例均可复核路径。[本机缓存](src/MedProvenance.CacheDaemon/README.md)每次先验授权，可选实验室只读缓存，取件通过后才交付字节。 |
 | **Solidity 存证合约（`packages/contracts/`）** | 已实现含构造期 `authorizedPublishers` 白名单与 `(0x0400,0x0200)\|(0x0300,0x0100)` 双协议校验的 `AnchorRegistry.sol` 及 15 项 Foundry 测试；宿主机 Foundry v1.11.0 + Solc 0.8.28 全量 `15/15 PASS` |
 | **开发环境与预检** | [统一检查脚本](infra/scripts/stage0-check.ps1) 串联契约、各语言工程和 Compose 配置检查。开发栈为应用、Temporal 和 MinIO 设置不同的访问权限 |
 | **桌面端、后端与 Web** | [69 项操作](docs/10-development-roadmap.md#9-业务接口分工)已注册。桌面和 Web 在相同快照上联合验收，覆盖成员、分片、发布、实验登记和病例撤回。可复查[运行时接口检查](tests/MedProvenance.Integration.Tests/run_routes.py)与[浏览器测试](apps/web/tests/portal.mjs)。 |

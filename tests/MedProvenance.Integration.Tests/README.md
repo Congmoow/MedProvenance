@@ -8,6 +8,19 @@ dotnet build src/MedProvenance.Api -c Release
 .venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a1.py
 ```
 
+## Stage 2 原生校验与缓存
+
+完成前面的依赖安装，准备 Rust 工具链。在项目根目录执行下列命令。可以传入 `-TargetDir` 指定外部构建目录，脚本只在当前进程临时选择动态库，结束时恢复原有设置。
+
+```powershell
+pwsh -NoProfile -File infra/scripts/stage2-check.ps1
+```
+
+- Rust 在 Release 配置运行测试、格式和 Clippy。C#、Python 和 Rust 分别核验 archive-v1、archive-v3、archive-v4、l0-v1、长路径与错误输入。单跑 Stage 0 不要求原生库，未提供动态库时会显式跳过相关集成项。
+- [十万条目程序](../scale/proof_sizes.cs)只用合成元数据。在同样条件下切换引擎，对照独立全量重建。分开记录兄弟哈希、完整证明、病例原文和读取的文件字节。
+- [C2 联调](./run_c2.py)在同一版本链切换引擎，使用故障 Worker 的读回副本确认损坏会被检出，观察存储接口确认未变分片没有发出写入请求。独立查询本轮部署地址和区块回执，在固定根上复核证明。
+- [C3 联调](./run_c3.py)分别使用原生与托管引擎测试本机、实验室只读服务和 MinIO。会主动停启本轮的 MinIO 与 API，预期出现缓存告警和依赖失败记录。端点和凭据配置见[缓存说明](../../src/MedProvenance.CacheDaemon/README.md)。
+
 ## Stage 1B 双端联合回归
 
 先完成 1A 的环境准备，再从仓库根目录安装影像 Worker 依赖和锁定的浏览器版本。测试复用开发工具，使用临时服务和模拟身份。浏览器可选输出目录只接收合成影像截图，请勿提交浏览器配置、登录缓存和短链。

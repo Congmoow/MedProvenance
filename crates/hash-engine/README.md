@@ -53,6 +53,8 @@ $env:CARGO_TARGET_DIR = Join-Path $env:TEMP 'mvm-hash-engine-target'
 cargo test --offline --manifest-path crates/hash-engine/Cargo.toml -- --nocapture
 ```
 
+缓存服务对交付流使用 `mvm_sha256_stream_new`、`mvm_sha256_stream_update`、`mvm_sha256_stream_finish` 和 `mvm_sha256_stream_free`。句柄只由一个取件操作持有，finish 写入 32 字节摘要并重置内部状态，free 仅调用一次。[托管端](../../src/MedProvenance.HashInterop/StreamingDigest.cs)在定稿后拒绝继续追加。
+
 ## Stage 2 双端接入
 
 C# [引擎选择](../../src/MedProvenance.HashInterop/HashEngines.cs)与 [Python 绑定](../../packages/sdk-python/src/medprovenance_sdk/native.py)读取相同设置。默认 `MVM_HASH_ENGINE=managed`。选择 `native` 时需要通过 `MVM_HASH_LIBRARY` 提供本机受信动态库的绝对路径。`auto` 只在未配置或找不到库时回退，已加载库的 ABI 不匹配、输入错误、校验失败和取消都会传给调用方。C# 进程固定绑定首次加载的路径，切换动态库须重启。不要将下载链接、数据目录中的文件名或请求参数用作库路径。

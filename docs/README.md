@@ -8,6 +8,7 @@
 - 更新时间：2026-12-28
 - 桌面工作台与 [Web 门户](../apps/web/README.md)已经接入 69 项业务操作，见[独立环境验收入口](../tests/MedProvenance.Integration.Tests/README.md)。契约检查和实际运行结果分别记录。
 - 工程入口见[分阶段开发与验收方案](./10-development-roadmap.md)。[总体设计 §12](./02-system-overall-design.md#12-分阶段交付)规定阶段范围，[Web 设计原型](../design-prototypes/web-portal/README.md)提供六个视图的交互参考。
+- [原生校验](../crates/hash-engine/README.md)、[缓存服务](../src/MedProvenance.CacheDaemon/README.md)和[Python SDK](../packages/sdk-python/README.md)分开部署。执行 [Stage 2 检查](../infra/scripts/stage2-check.ps1)复核绑定和故障场景。
 
 ## 开工前入口
 
@@ -32,7 +33,7 @@ pwsh -NoProfile -File infra/scripts/stage0-check.ps1 -Strict -Full -NativePostgr
 | [版本控制实施记录](./07-version-control-implementation.md) | Python 参考实现边界、协议兼容、D-089—D-091 收口与目标架构迁移入口 | `0.27` | 参考与迁移说明 |
 | [威胁模型与相关工作](./08-threat-model-and-related-work.md) | 部分妥协、TSA/日志对照、同域文献和贡献矩阵 | `1.0` | 论证基线 |
 | [目标架构与转型迁移方案](./09-target-architecture-and-transition-plan.md) | 五语协同、双端互补、`.NET 10 LTS`、零信任三层 CAS 缓存、跨边界契约与演示验收 | `0.27` | 终局目标，尚未实现 |
-| [分阶段开发与验收方案](./10-development-roadmap.md) | 首轮任务、阶段依赖、六个视图、[69 项接口分工](./10-development-roadmap.md#9-业务接口分工)及实验交付 | 基于 `0.27` | Stage 1B 双端联调 |
+| [分阶段开发与验收方案](./10-development-roadmap.md) | 首轮任务、阶段依赖、六个视图、[69 项接口分工](./10-development-roadmap.md#9-业务接口分工)及实验交付 | 基于 `0.27` | Stage 2 校验与缓存 |
 | [实施前可执行契约](./contracts/README.md) | 42 表绿地基线与 Signer WAL DDL、OpenAPI 59/69/117/35、D-088—D-091 细则、15/15 合约单测与预检 | `1.7` | 工作流已支持 v4/v2 与 v3/v1 |
 
 数据库契约以唯一纯净绿地基线 [greenfield-baseline.sql](./contracts/greenfield-baseline.sql)（42 表，0 条 `NOT VALID`）为准。现行协议为 **Manifest v4 + CaseShard v1 + Merkle v2 + Changeset v1 + ObjectState v1 + Subset Manifest v1**（ReleaseCommitment 11 字段形状不变，`manifestSchemaVersion = 0x0400 (1024)`、`merkleSchemaVersion = 0x0200 (512)`）；原 **Manifest v3 + Merkle v1**（`0x0300`/`0x0100`）与 `archive-v1`/`archive-v3`/`l0-v1` 原样保留作为论文扁平基线对照与原子测试向量。
