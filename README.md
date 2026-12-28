@@ -1,6 +1,6 @@
 # 基于区块链存证的医学影像数据集管理与可信版本追溯平台
 
-本毕业设计旨在开发一个**面向医学影像科研团队的桌面科研工作台 + Web 审阅与专业影像门户**，对 DICOM 与 NIfTI 影像、标注文件及相关元数据提供统一管理。研究人员可在 Avalonia 桌面端整理本地数据、按需选择本次提交的修改、创建数据集版本、比较差异或离线核验；审核人员可在 Next.js Web 端查看报告、审批发布、追溯血缘并通过 OHIF/NiiVue 进行研究级影像检视。
+本毕业设计旨在开发一个**面向医学影像科研团队的桌面科研工作台 + Web 审阅与专业影像门户**，对 DICOM 与 NIfTI 影像、标注文件及相关元数据提供统一管理。研究人员可在 Avalonia 桌面端整理本地数据、按需选择本次提交的修改、创建数据集版本、比较差异或离线核验。审核人员可在 Next.js Web 端查看报告、复核发布结果、追溯血缘并通过 OHIF/NiiVue 进行研究级影像检视。
 
 项目的核心目标是让科研所用数据能够**“说得清楚、找得回来、核验一致”**——即随时能够明确回答：**实验究竟使用了哪个数据版本、包含哪些病例和文件、后续经历了哪些修改，以及当前拿到的数据是否仍与正式发布时完全一致。**
 
@@ -8,7 +8,7 @@
 >
 > [首次检出与完整检查](#81-开工前基线与实施顺序) · [核验记录](docs/reviews/README.md) · [数据集来源](datasets/README.md#数据集来源) · [许可证](LICENSE)
 >
-> 当前协议为 `Manifest v4 + CaseShard v1 + Merkle v2`，保留 v3/v1 作为扁平对照。下一阶段从认证、真实依赖探测和 SQL-First 持久化开始，依次接入影像导入、提交、发布与独立核验。详见[目标架构](docs/09-target-architecture-and-transition-plan.md)和[分阶段交付](docs/02-system-overall-design.md#12-分阶段交付)。
+> 当前协议为 `Manifest v4 + CaseShard v1 + Merkle v2`，保留 v3/v1 作为扁平对照。[Web 设计原型](design-prototypes/web-portal/README.md)使用模拟数据独立运行。按[分阶段开发与验收方案](docs/10-development-roadmap.md)，首轮补齐工作流协议兼容，并打通登录、数据集创建与隔离访问。
 
 ## 1. 为什么要做这个项目
 
@@ -156,6 +156,7 @@ flowchart TD
 | **Solidity 存证合约（`packages/contracts/`）** | 已实现含构造期 `authorizedPublishers` 白名单与 `(0x0400,0x0200)\|(0x0300,0x0100)` 双协议校验的 `AnchorRegistry.sol` 及 15 项 Foundry 测试；宿主机 Foundry v1.11.0 + Solc 0.8.28 全量 `15/15 PASS` |
 | **开发环境与预检** | [统一检查脚本](infra/scripts/stage0-check.ps1) 串联契约、各语言工程和 Compose 配置检查。开发栈为应用、Temporal 和 MinIO 设置不同的访问权限 |
 | **桌面端、后端与 Web** | 已建立含测试在内的 13 个 .NET 项目和 Web 骨架。现有 API 提供健康及协议元数据，69 项业务操作与跨服务流程待实施 |
+| **Web 设计原型** | [六个视图与评审场景](design-prototypes/web-portal/README.md)已合入。正式门户在 `apps/web/` 实现，[双端验收计划](docs/10-development-roadmap.md#六个视图的验收)逐一说明所需接口与验证动作 |
 | **1K、10K、100K 交叉轴研究实验** | L0 内存合成算法核已完成基准测量；涉及真实文件、数据库、并发及四节点 QBFT 的系统级实验结论待 Stage 3 实测产出 |
 
 > **当前参考实现边界说明**：现行 Python 参考实现主要用于检验核心协议与单进程版本操作规则，尚未连接真实的 DICOM/NIfTI 文件处理、持久化数据库、HTTP 服务或链上节点。当前已通过测试的确切范围，请以[实施记录](docs/07-version-control-implementation.md)和[核验基线索引](docs/reviews/README.md)为准。
@@ -243,7 +244,7 @@ pwsh -NoProfile -File infra/scripts/stage0-check.ps1 -Strict -Full -NativePostgr
 
 | 阅读目的 | 文档入口 |
 |---|---|
-| 确认工程启动后先做什么、用哪些证据验收 | [总体设计 §12 分阶段交付](docs/02-system-overall-design.md#12-分阶段交付) |
+| 确认首轮任务、各阶段依赖与 69 项业务接口分工 | [分阶段开发与验收方案](docs/10-development-roadmap.md) · [总体设计 §12](docs/02-system-overall-design.md#12-分阶段交付) |
 | 查看全套文档的版本状态与总索引 | [文档索引](docs/README.md) |
 | 了解系统功能范围、角色职责和验收条件 | [系统需求规格说明书](docs/01-system-requirements-specification.md) |
 | 了解模块架构职责、API 接口与异步工作流 | [系统总体设计说明书](docs/02-system-overall-design.md) |

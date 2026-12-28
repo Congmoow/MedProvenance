@@ -7,7 +7,7 @@
 - 方案修订：`0.27`（D-086—D-091 五语协同 `.NET 10 LTS` 终局架构、真实 100K 影像细则、批量/质检门禁、Git+Scion 六项扩展及经用户批准的**病例分片双层 `Manifest v4` + `CaseShard v1` + `Merkle v2`** 正式协议基线），原 `archive-v3` 扁平基线完整保留作性能对照
 - 更新时间：2026-12-28
 - 当前阶段：业务系统尚未开工，仓库处于纯净绿地设计、契约与协议资产就绪阶段。现有 42 表绿地基线 `greenfield-baseline.sql`、`signer-sqlite-schema.sql`、OpenAPI 3.1（59 paths / 69 ops / 117 schemas / 35 errors）、`archive-v4`（68/68）+ `archive-v3`（110/110）冻结向量、Rust 稳定 C ABI（含 Merkle v2 分片根与两级证明核验，12/12）、15/15 已通过 Foundry 测试的 `AnchorRegistry` 合约及最小权限 Compose 用于工程启动前的契约复核，不代表真实 API、桌面端、Temporal、影像门户或 Besu 闭环已经实现。
-- 工程入口：[总体设计 §12](./02-system-overall-design.md#12-分阶段交付) 汇总实施依赖、验收证据和已知契约边界。
+- 工程入口见[分阶段开发与验收方案](./10-development-roadmap.md)。[总体设计 §12](./02-system-overall-design.md#12-分阶段交付)规定阶段范围，[Web 设计原型](../design-prototypes/web-portal/README.md)提供六个视图的交互参考。
 
 ## 开工前入口
 
@@ -17,7 +17,7 @@
 pwsh -NoProfile -File infra/scripts/stage0-check.ps1 -Strict -Full -NativePostgres
 ```
 
-检查覆盖 [Stage 0 证据](./reviews/README.md)。Stage 1 将在现有 API 骨架上接入认证、真实依赖探测和 SQL-First 持久化。
+检查覆盖 [Stage 0 证据](./reviews/README.md)。[首轮开发](./10-development-roadmap.md#2-首轮开发)并行补齐工作流的协议版本兼容，以及 API 认证、真实依赖探测与 SQL-First 持久化。
 
 ## 文档索引
 
@@ -32,7 +32,8 @@ pwsh -NoProfile -File infra/scripts/stage0-check.ps1 -Strict -Full -NativePostgr
 | [版本控制实施记录](./07-version-control-implementation.md) | Python 参考实现边界、协议兼容、D-089—D-091 收口与目标架构迁移入口 | `0.27` | 参考与迁移说明 |
 | [威胁模型与相关工作](./08-threat-model-and-related-work.md) | 部分妥协、TSA/日志对照、同域文献和贡献矩阵 | `1.0` | 论证基线 |
 | [目标架构与转型迁移方案](./09-target-architecture-and-transition-plan.md) | 五语协同、双端互补、`.NET 10 LTS`、零信任三层 CAS 缓存、跨边界契约与演示验收 | `0.27` | 终局目标，尚未实现 |
-| [实施前可执行契约](./contracts/README.md) | 42 表绿地基线与 Signer WAL DDL、OpenAPI 59/69/117/35、D-088—D-091 细则、15/15 合约单测与预检 | `1.7` | 已收口，Stage 1 待接入 |
+| [分阶段开发与验收方案](./10-development-roadmap.md) | 首轮任务、阶段依赖、六个视图、[69 项接口分工](./10-development-roadmap.md#9-业务接口分工)及实验交付 | 基于 `0.27` | Stage 1A 待实施 |
+| [实施前可执行契约](./contracts/README.md) | 42 表绿地基线与 Signer WAL DDL、OpenAPI 59/69/117/35、D-088—D-091 细则、15/15 合约单测与预检 | `1.7` | Stage 0 已复核，工作流 v4/v2 兼容待 A0 补齐 |
 
 数据库契约以唯一纯净绿地基线 [greenfield-baseline.sql](./contracts/greenfield-baseline.sql)（42 表，0 条 `NOT VALID`）为准。现行协议为 **Manifest v4 + CaseShard v1 + Merkle v2 + Changeset v1 + ObjectState v1 + Subset Manifest v1**（ReleaseCommitment 11 字段形状不变，`manifestSchemaVersion = 0x0400 (1024)`、`merkleSchemaVersion = 0x0200 (512)`）；原 **Manifest v3 + Merkle v1**（`0x0300`/`0x0100`）与 `archive-v1`/`archive-v3`/`l0-v1` 原样保留作为论文扁平基线对照与原子测试向量。
 
@@ -83,19 +84,19 @@ python -I -B -X utf8 docs/reviews/verify_protocol_sections.py
 - File Object 使用 SHA-256 内容寻址，Manifest 保存完整版本状态；
 - 目标支持 DICOM 完整导入与浏览，NIfTI 支持导入、摘要、版本管理和基础预览；
 - 单父版本、唯一 main 与多个命名 WORK Ref；候选准备后按目标 Ref 执行最终 CAS，分支之间不合并、不自动同步；新建object_id必须UUIDv7，追加命中率实测；
-- 暂存固定内容，Changeset 完整重放并由 Manifest v3 承诺；
+- 暂存固定内容，Manifest v4 绑定 Changeset v1 的摘要，独立验证时重放完整历史。
 - 恢复以目标 Ref 的当前头部为父，记录所选历史版本；标注绑定确切影像内容和语义摘要；
 - 完整快照处理仍含 O(N)，对象/病例历史由父索引和 Changeset 递归派生，异步或按需构建；
 - 验证者通过固定摘要的证据包取得原始 Manifest/Changeset 父链；缺失、不可访问与内容不匹配分别报告；
 - E1a 比较全量/增量索引，E1b 比较单 main、分支分散和同分支 CAS 竞争，E1c 规定分块清单的实测立项门槛，E1d 验证 L0 增量 Merkle 与规范化缓存；
 - 测试规模为当前成员数 N_t = 1K、10K、100K，根 N_0、逐版变化、历史深度和唯一文件字节另记；CPU/I/O、持久空间/峰值内存分开，报告斜率与 R²；
 - 正式存证链使用 SHA-256，BLAKE3 作为性能对比算法且不进入正式 Manifest；
-- Merkle v1 继续作为首版正式发布基线，Hierarchical Merkle v2 只在 100K 规模实验表明需要时再研究；
+- 正式发布采用病例分片的 Merkle v2，Merkle v1 保留作扁平对照。
 - 论文基线比较 Python `hashlib`、C# / `.NET 10` 托管流式和 Rust C ABI + Rayon 三组摘要实现（单算法冷读隔离并显式声明 SHA-NI 硬件指令集状态）；
 - 论文实验拟使用四节点 Besu QBFT 网络，开发联调先使用单节点；
 - 标注与影像统一进入 Manifest，通过 `role` 区分；
-- 首版采用机构级发布钱包：Worker 用机构私钥提交，链上 publisher 为机构地址，链下 `published_by_user_id` 记录实际操作者；
-- 链下 JCS 与链上 `bytes32` 的编码契约固定（UUID 零扩展、根父版本 `null`/全零、小写地址、`keccak256` 算法标识、Manifest v3 `0x0300`、Merkle v1 `0x0100`）；
+- 机构私钥由独立 Signer 保管，发布 Worker 经 mTLS 调用。链上 publisher 为机构地址，链下 `published_by_user_id` 记录实际操作者。
+- 链下 JCS 与链上 `bytes32` 沿用固定编码规则（UUID 零扩展、根父版本 `null`/全零、小写地址、`keccak256` 算法标识）。正式版本对为 `0x0400/0x0200`，扁平对照为 `0x0300/0x0100`，不得混配。
 - 实验追溯采用轻量记录，冻结 Changeset 及其摘要、版本摘要、Release 承诺摘要、证据包对象及摘要、登记验证 ID、病例与对象清单以及子集 Manifest 摘要；验证 ID 绑定当次完整重放的已完成 PASS；
 - 首次登记实验输入若证据包未就绪，返回构建任务并等待完整核验，不写入空包占位、不提前启动实验；
 - 恢复一致性只要求文件 SHA-256、Manifest 条目和 Merkle Root 一致，不要求新旧 Manifest Digest 相同；
