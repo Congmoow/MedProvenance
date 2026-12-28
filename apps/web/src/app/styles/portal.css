@@ -1,0 +1,125 @@
+/* 正式门户沿用设计基准，表单、无数据与实测状态在此补齐。 */
+body {margin:0;background:var(--bg);color:var(--ink)}
+html,body,.workspace,main,.context,.menu-wrap,.snapshot-key,.crumb,.page-head>div,.section-head>div {min-width:0}
+main>.panel {min-width:0}
+main a {color:var(--strong);text-decoration:none}
+h1,h2,h3,.page-head p,.subtitle-id,.dataset-name,dd,.profile strong {overflow-wrap:anywhere}
+:focus-visible {outline-offset:3px}
+.context {flex:1}
+.context select {font:inherit;color:inherit;border:0;background:none;appearance:none;text-overflow:ellipsis;max-width:clamp(130px,16vw,280px);outline-offset:3px;min-width:0}
+.context .version-wrap select {font-family:var(--mono);font-size:var(--text-ui)}
+.context option,.context select option {color:var(--ink);background:var(--paper)}
+.context .branch-wrap select {max-width:120px}
+.crumb, .snapshot-key {max-width:100%}
+.login {display:grid;align-content:center;justify-items:center;min-height:100svh}
+.login section {width:min(440px,100%);padding:36px;display:grid;gap:18px}
+.login .brand {padding:0;height:40px;min-height:40px}
+.login .btn {width:max-content}
+.sidebar nav button, .menu-line {text-align:left}
+.sidebar .profile span {min-width:0;text-align:left}
+.sidebar .profile strong {display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.empty {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:280px;padding:28px;text-align:center}
+.empty>.icon {color:var(--accent)}
+.table-scroll {max-width:100%;overflow:auto}
+.bounded {max-height:420px}
+.pad {padding:16px 20px}
+.table-scroll table {width:100%;min-width:480px}
+.table-scroll td {overflow-wrap:anywhere}
+.panel .section-head {flex-wrap:wrap}
+.member-row,.controls,.issue {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.member-row {justify-content:space-between}
+.controls,.issue {padding:14px 18px}
+.controls .actions {margin-left:auto}
+.case-list {display:grid;gap:8px;max-height:240px;overflow:auto;overflow-wrap:anywhere;font-size:var(--text-ui)}
+.case-strip select {max-width:min(100%,340px)}
+.blast .impact-start,.impact-item,.ledger td,details summary,.controls label {overflow-wrap:anywhere;min-width:0}
+.impact-item {flex-wrap:wrap}
+.impact-scroll {max-height:65vh}
+details summary {cursor:pointer;color:var(--strong);margin-block:6px}
+.ledger .exp-link {text-align:left}
+.ledger .table-scroll table {min-width:850px}
+.controls .field {flex:1 1 240px}
+input:not([type]),input[type=text],input[type=search],textarea,select:not(.context select) {
+  color:var(--ink);background:var(--paper);padding:8px 11px;border-radius:7px;
+  border:1px solid var(--control);font:inherit;min-width:0;max-width:100%;text-overflow:ellipsis
+}
+.controls input,.user-key {flex:1;min-width:min(100%,220px)}
+.select-inline {max-width:100%;min-width:0}
+.field {display:flex;flex-direction:column;gap:7px}
+.bounded th {position:sticky;top:0;z-index:1}
+.dataset-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.preview img {object-fit:contain}
+.empty-cover {display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:8px;font-size:var(--text-small);color:#9db5c8}
+.preview:has(.empty-cover) {background:#162839}
+.graph {width:100%}
+.graph .connections {overflow:visible}
+.graph .byline,.graph .ref-label {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.graph .empty-lane {grid-column:2/-1;color:var(--muted);font-size:var(--text-small)}
+.graph .empty-lane {margin-left:24px;align-self:center;transform:translateY(-8px)}
+.graph .ref-label {display:block;white-space:nowrap;text-align:left}
+.graph .ref-label .icon {margin-right:3px}
+.snapshot .author {display:flex;align-items:baseline;gap:3px 6px;flex-wrap:wrap}
+.snapshot .new-ref {align-self:flex-start;margin-bottom:10px}
+.snapshot .pairs dd {min-width:0}
+.snapshot .pairs time {display:inline-block;margin-left:0}
+.snapshot .pairs .copy {min-width:0}
+.proof-path {border-block:1px solid var(--line);display:flex;align-items:center;gap:20px;background:var(--subtle);overflow-x:auto;padding:18px}
+.proof-path>span {display:grid;justify-items:center;gap:8px;font:var(--text-ui) var(--mono);white-space:nowrap}
+.proof-path .trail {display:grid;gap:8px;justify-items:center;flex:auto;color:var(--accent)}
+.trail>div {display:flex;justify-content:space-around;width:100%;gap:6px;background:linear-gradient(currentColor,currentColor) center/100% 1px no-repeat}
+.trail span {background:var(--paper);border:1px solid currentColor;border-radius:50%;display:grid;place-items:center;width:21px;height:21px;font:11px var(--mono)}
+.proof-path .trail:last-of-type {color:var(--indigo)}
+.proof-foot,.result-caption {gap:12px;justify-content:space-between;flex-wrap:wrap}
+.proof-selection select,.viewer-heading select,.film-info select,.comparison-head select,.tools select {max-width:min(260px,100%)}
+.screen .image-plane {position:absolute;inset:0}
+.screen .image-plane img {object-fit:contain}
+.screen .overlay-mask {opacity:.55}
+.report-outline,.screen-note {padding:18px;position:relative;white-space:pre-wrap;overflow:auto;height:100%}
+.screen-note {display:grid;place-items:center;color:#bad0df}
+.screen .ohif {border:0;width:100%;height:100%;display:block;background:#111923}
+.instrument.full-mode .screen {height:clamp(390px,65vh,810px)}
+.instrument .screens>section {min-width:0}
+@container instrument (max-width:1680px){
+  .instrument .screens:has(.ohif) {grid-template-columns:minmax(0,1fr)}
+}
+@container instrument (max-width:835px){
+  .instrument .screen:has(.ohif) {overflow-x:auto}
+  .instrument .ohif {min-width:840px}
+}
+.instrument .tools select {font-size:var(--text-small);color:#eceff3;background:#181f28;border-color:#384451}
+#toast.show {max-width:min(85vw,580px)}
+@media(max-width:1150px) {
+  .context {gap:6px}
+  .context .crumb {gap:5px}
+  .context select {max-width:126px}
+}
+@media(max-width:760px) {
+  .context .menu-wrap {min-width:0}
+  .context select {max-width:108px}
+  .context .branch-wrap select {max-width:92px}
+  .top-actions {flex-shrink:0}
+  .proof-path {flex-direction:column;align-items:stretch;gap:14px}
+  .proof-path .trail {display:flex;flex-direction:column;align-items:center}
+  .proof-selection>.row {max-width:100%}
+  .proof-selection select,.viewer-heading select,.film-info select,.comparison-head select,.tools select {max-width:100%}
+  .image-plane img {max-height:100%}
+  .controls .actions {margin-left:0}
+}
+@media(max-width:590px) {
+  .context {grid-template-columns:minmax(0,max-content) minmax(0,1fr)}
+  .context .dataset-wrap select {max-width:100%}
+  .context .branch-wrap select {max-width:72px}
+  .context .version-wrap select {font-size:var(--text-mini)}
+  .snapshot-key {max-width:100%;padding-inline:3px}
+  .top-actions .btn {width:30px;min-height:30px}
+  .menu-line {white-space:normal}
+  .topbar>.mobile-only {width:29px}
+  .page-head .actions {max-width:100%}
+  .proof-path .trail>div {gap:1px}
+  .trail span {width:18px;height:18px}
+  .workspace main {width:100%}
+  .instrument .film-author,.film-head .copy {display:none}
+  .instrument .film-head {justify-content:flex-start;gap:6px}
+  .controls {align-items:stretch}
+  .viewer-heading,.viewer-heading>.row,.tools,.comparison-head,.film-info {min-width:0;max-width:100%}
+}

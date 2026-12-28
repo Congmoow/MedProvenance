@@ -19,6 +19,7 @@
     "mock:api": "npx --yes @stoplight/prism-cli mock -h 127.0.0.1 -p 4010 ../../docs/contracts/openapi.yaml"
   },
   "dependencies": {
+    "@niivue/niivue": "0.69.0",
     "@tanstack/react-query": "^5.66.0",
     "next": "^15.1.7",
     "openapi-fetch": "^0.13.4",
@@ -33,6 +34,7 @@
     "eslint": "^9.20.0",
     "eslint-config-next": "^15.1.7",
     "openapi-typescript": "^7.6.1",
+    "playwright": "1.66.1",
     "typescript": "^5.7.3"
   }
 }

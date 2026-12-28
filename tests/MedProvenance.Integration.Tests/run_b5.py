@@ -78,8 +78,9 @@ def complete(c, e, frozen, file_id):
 
 
 def save_inputs(c, e, body, key="original"):
+    before = c.send(e)["inputs"]
     pending = c.send(e + "/inputs", body, status=202, key=key)
-    assert not c.send(e)["inputs"]
+    assert c.send(e)["inputs"] == before
     c.send(e + "/inputs", {**body, "code_commit_id": "different"}, status=409, key=key)
     ready = outcome(c, "/evidence-jobs/" + pending["id"])
     assert ready["status"] == "COMPLETED"

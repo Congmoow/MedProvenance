@@ -146,7 +146,7 @@ class Stack(ExitStack):
         self.temp = Path(self.enter_context(tempfile.TemporaryDirectory(prefix="mvm-live-")))
         self.env_file = self.temp / ".env"
         self.env_file.touch()
-        self.callback(self.compose, "down", "--volumes", "--timeout", "3")
+        self.callback(self.compose, "--profile", "viewer", "down", "--volumes", "--timeout", "3")
         self.compose("up", "-d", "--wait", "--no-build", "postgres", "minio")
         self.compose("run", "--rm", "--no-deps", "minio-init")
         self.db = self.enter_context(
@@ -245,6 +245,9 @@ class Stack(ExitStack):
         }
         env.update(
             PYTHONPATH=str(ROOT / "services/imaging-worker/src"),
+            OMP_NUM_THREADS="1",
+            OPENBLAS_NUM_THREADS="1",
+            MKL_NUM_THREADS="1",
             MVM_TEMPORAL_HOST=self.appenv["Temporal__TargetHost"],
             MVM_S3_ENDPOINT=self.appenv["Storage__Endpoint"],
             MVM_S3_ACCESS_KEY=self.env["MVM_S3_ACCESS_KEY"],

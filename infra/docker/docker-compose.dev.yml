@@ -127,7 +127,7 @@ services:
       - mvm-dev-net
 
   ohif:
-    image: ohif/app:v3.11.0@sha256:dee5c696c712082fdd4321b6f5ad94846dc97df5d970548ca0e1d5289667b047
+    image: ohif/app:v3.12.0@sha256:4ab1c7275788c941c9a5ee78d5d1bdccf053e67517cd511d83fe9b79b06c8a95
     profiles: [viewer]
     ports:
       - "127.0.0.1:${MVM_OHIF_HOST_PORT:-18082}:80"

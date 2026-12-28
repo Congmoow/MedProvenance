@@ -22,6 +22,26 @@ public static class DesktopBoot
 
 public sealed class DesktopTests
 {
+    [AvaloniaFact]
+    public async Task DesktopReadsPinnedPortalSnapshot()
+    {
+        if (Environment.GetEnvironmentVariable("MVM_PORTAL_CHECK") is not { } request) return;
+        using var input = System.Text.Json.JsonDocument.Parse(request);
+        var expected = input.RootElement;
+        using var vm = new MainWindowViewModel { Section = 2, ApiAddress = Environment.GetEnvironmentVariable("MVM_TEST_API")! };
+        await vm.ConnectCommand.ExecuteAsync(null);
+        Assert.True(vm.Connected, vm.Status);
+        vm.Dataset = vm.Datasets.Single(d => d.Id == expected.GetProperty("dataset").GetGuid());
+        await vm.ViewHistoryCommand.ExecuteAsync(null);
+        Assert.Equal(expected.GetProperty("ref").GetGuid(), vm.HistoryRef?.Id);
+        Assert.Equal(expected.GetProperty("commit").GetGuid(), vm.SelectedVersion?.Id);
+        Assert.Equal(expected.GetProperty("manifest").GetString(), vm.SelectedVersion?.Digest);
+        Assert.Equal(expected.GetProperty("parent").GetGuid(), vm.SelectedVersion?.Parent);
+        vm.HistoryRef = vm.Branches.Single(r => r.Id == expected.GetProperty("work").GetGuid());
+        await vm.ViewHistoryCommand.ExecuteAsync(null);
+        Assert.Equal(expected.GetProperty("root").GetGuid(), vm.SelectedVersion?.Id);
+    }
+
     private static byte[] Volume()
     {
         var bytes = new byte[352 + 8 * 8 * 2];
