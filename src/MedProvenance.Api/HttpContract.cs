@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using MedProvenance.Application;
 using MedProvenance.Domain;
+using MedProvenance.Protocol;
 using Microsoft.AspNetCore.DataProtection;
 using Npgsql;
 
@@ -65,7 +66,10 @@ internal static class HttpContract
             var error = ex switch
             {
                 MedProvenanceException original => original,
-                BadHttpRequestException or JsonException or InvalidDataException => Errors.Invalid(),
+                ProtocolException p when ErrorCodes.All.Contains(p.Code) =>
+                    new MedProvenanceException(p.Code, p.Code == ErrorCodes.PathConflict ? 409 : 422, "协议校验未通过。"),
+                BadHttpRequestException or JsonException or InvalidDataException or ProtocolException
+                    or EndOfStreamException or OverflowException => Errors.Invalid(),
                 PostgresException { SqlState: "23505" } => Errors.Conflict(ErrorCodes.ObjectConflict),
                 PostgresException { SqlState: "22021" or "22P05" or "22001" or "22003" } => Errors.Invalid(),
                 NpgsqlException { IsTransient: true } or TimeoutException or HttpRequestException

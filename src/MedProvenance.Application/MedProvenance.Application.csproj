@@ -7,5 +7,6 @@
     <PackageReference Include="Dapper" />
     <ProjectReference Include="..\MedProvenance.Domain\MedProvenance.Domain.csproj" />
     <ProjectReference Include="..\MedProvenance.Protocol\MedProvenance.Protocol.csproj" />
+    <ProjectReference Include="..\MedProvenance.Imaging\MedProvenance.Imaging.csproj" />
   </ItemGroup>
 </Project>

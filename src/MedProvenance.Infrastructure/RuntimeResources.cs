@@ -1,8 +1,10 @@
 using System.Data.Common;
+using System.Security.Cryptography;
 using Dapper;
 using MedProvenance.Application.Abstractions;
 using MedProvenance.Domain;
 using MedProvenance.Infrastructure.Options;
+using MedProvenance.Protocol;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Amazon.S3;
@@ -84,14 +86,41 @@ public sealed class ObjectStorage : IObjectStoragePort, IDisposable
         return true;
     }
 
-    public async Task<bool> ObjectExistsAsync(string bucket, string objectKey, CancellationToken ct = default)
+    public async Task<StoredBlob> PutAsync(Stream input, string sha256, string mediaType, CancellationToken ct)
     {
+        ProtocolValidation.Hash(sha256);
+        var key = $"sha256/{sha256[..2]}/{sha256}";
+        var length = input.Length;
+        input.Position = 0;
         try
         {
-            await Client.GetObjectMetadataAsync(bucket, objectKey, ct);
-            return true;
+            await Client.PutObjectAsync(new PutObjectRequest
+            {
+                BucketName = Bucket, Key = key, ContentType = mediaType, InputStream = input,
+                IfNoneMatch = "*", AutoCloseStream = false, AutoResetStreamPosition = true
+            }, ct);
         }
-        catch (AmazonS3Exception e) when (e.StatusCode == System.Net.HttpStatusCode.NotFound) { return false; }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.PreconditionFailed)
+        {
+            // 已有内容也必须验证字节，不能将重复键视为数据可信的证明。
+        }
+        using var actual = await Client.GetObjectAsync(Bucket,key,ct);
+        var digest = await SHA256.HashDataAsync(actual.ResponseStream,ct);
+        if (actual.ContentLength != length || Convert.ToHexStringLower(digest) != sha256 ||
+            string.IsNullOrWhiteSpace(actual.VersionId) || actual.VersionId == "null")
+            throw new MedProvenanceException(ErrorCodes.DependencyUnavailable, 503, "内容读回或版本校验未通过。");
+        return new(Bucket, key, actual.VersionId, sha256, length, actual.ETag);
+    }
+
+    public async Task CopyAsync(StoredBlob blob, Stream output, CancellationToken ct)
+    {
+        if (blob.Bucket != Bucket || string.IsNullOrWhiteSpace(blob.VersionId))
+            throw new InvalidDataException("存储定位不符合部署配置。");
+        using var content = await Client.GetObjectAsync(new GetObjectRequest
+        {
+            BucketName = Bucket, Key = blob.ObjectKey, VersionId = blob.VersionId
+        }, ct);
+        await content.ResponseStream.CopyToAsync(output, 65536, ct);
     }
 
     public void Dispose()

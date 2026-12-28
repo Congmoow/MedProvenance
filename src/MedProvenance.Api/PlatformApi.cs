@@ -15,6 +15,11 @@ internal static class PlatformApi
         Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
         builder.Services.AddScoped<PlatformSession>();
         builder.Services.AddScoped<Datasets>();
+        builder.Services.AddScoped<ContentStore>();
+        builder.Services.AddScoped<Imports>();
+        bool isTest = builder.Environment.IsEnvironment("Test") || builder.Environment.IsDevelopment();
+        var approved = builder.Configuration.GetSection("Imports:ApprovedTestReports").Get<string[]>() ?? [];
+        builder.Services.AddSingleton(new ImportPolicy(isTest, approved.ToHashSet(StringComparer.Ordinal)));
         builder.Services.AddDataProtection();
         builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
         builder.Services.ConfigureHttpJsonOptions(o =>
@@ -94,6 +99,7 @@ internal static class PlatformApi
         api.MapGet("/datasets/{id:guid}/refs", (Guid id, Datasets datasets, PlatformSession db, HttpContext http) =>
             HttpContract.PageAsync<DatasetRef>(http, db, (p, n) => datasets.RefsAsync(id, p, n), r => new(r.CreatedAt, r.Id)))
             .WithName("listRefs");
+        api.MapImports();
         return api;
     }
 }

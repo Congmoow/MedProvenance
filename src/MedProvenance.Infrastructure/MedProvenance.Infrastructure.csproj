@@ -7,13 +7,13 @@
     <ProjectReference Include="..\MedProvenance.Application\MedProvenance.Application.csproj" />
     <ProjectReference Include="..\MedProvenance.Domain\MedProvenance.Domain.csproj" />
     <ProjectReference Include="..\MedProvenance.HashInterop\MedProvenance.HashInterop.csproj" />
+    <ProjectReference Include="..\MedProvenance.Imaging\MedProvenance.Imaging.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Npgsql" />
     <PackageReference Include="Dapper" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
-    <PackageReference Include="fo-dicom" />
     <PackageReference Include="AWSSDK.S3" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>

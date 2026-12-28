@@ -22,3 +22,21 @@ dotnet build src/MedProvenance.Api -c Release
 | `Oidc__Issuer`、`Oidc__ClientId`、`Oidc__Audience` | 签发方、公共客户端和受众。仅在 Development 或 Test 环境允许回环 HTTP 认证。用户表须预先绑定签发方与主体 |
 
 `/healthz` 检查进程，`/readyz` 检查数据库权限与表、正式桶版本控制、暂存桶访问。认证配置在 `GET /api/v1/auth/configuration` 公开。其余业务操作要求访问令牌。创建数据集需提供 `Idempotency-Key`。客户端遇到超时应保留原请求和键。
+
+## 协议和影像
+
+在同一工作区运行以下检查。A2 将 10 个冻结 ObjectState 经过 PostgreSQL 的 JSONB 读回，交给 C# 比较规范字节和摘要。A3 默认使用合成 DICOM 与 NIfTI。
+
+```powershell
+.venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a2.py
+.venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a3.py
+```
+
+有本地授权子集时可以追加以下验收。`--large` 临时生成 512 MiB 数据流，需要额外的临时文件和 Docker 卷空间。`--lidc` 将两份本地清单中的 77 个相同文件分别上传到两个独立数据集，预期产生 154 个授权绑定和 77 个物理对象。6 份 QIICR SR 缺失去标识声明，仅对本次测试显式列入摘要清单的 SR 放行。不得将此测试配置沿用到其他环境。
+
+```powershell
+.venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a3.py --lidc --large
+.venv/Scripts/python.exe -I -B -X utf8 tests/imaging/run_samples.py
+```
+
+跨语言检查从[本地子集](../../datasets/README.md)选择 DICOM 和 NIfTI，用 Python 计算独立语义摘要并与共享的 C# 影像库对照，检查二维像素输出、多帧与强度缩放。同步头检查仅覆盖规定字段，`READY` 表示内容已登记，不能作为像素质检通过的依据。

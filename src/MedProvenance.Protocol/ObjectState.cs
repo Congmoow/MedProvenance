@@ -72,6 +72,21 @@ public sealed record ObjectState(string ObjectStateSchemaVersion, Guid ObjectId,
         }
         if (Role != "annotation")
             Require(!MetadataSnapshot.TryGetProperty("annotation_targets", out _), "UNEXPECTED_ANNOTATION_TARGETS");
+        else
+        {
+            Require(MetadataSnapshot.TryGetProperty("annotation_targets", out var targets)
+                && targets.ValueKind == JsonValueKind.Array && targets.GetArrayLength() > 0, "ANNOTATION_TARGET_REQUIRED");
+            Guid previous = default;
+            foreach (var item in targets.EnumerateArray())
+            {
+                var target = item.Deserialize<AnnotationTarget>(CanonicalJson.Options)
+                    ?? throw new ProtocolException("INVALID_ANNOTATION_TARGET");
+                Require(previous.CompareTo(target.ObjectId) < 0, "INVALID_TARGET_ORDER");
+                previous = target.ObjectId;
+                Hash(target.FileSha256);
+                if (target.SemanticMetadataDigest != null) Hash(target.SemanticMetadataDigest);
+            }
+        }
         return new(ObjectId, CaseId, Role, Format, RelativePath, SizeBytes, Sha256,
             CanonicalJson.Digest(MetadataSnapshot), semanticDigest);
     }
@@ -89,15 +104,10 @@ public sealed record ObjectState(string ObjectStateSchemaVersion, Guid ObjectId,
         }
         foreach (var item in annotations)
         {
-            Require(item.MetadataSnapshot.TryGetProperty("annotation_targets", out var targets)
-                && targets.ValueKind == JsonValueKind.Array && targets.GetArrayLength() > 0, "ANNOTATION_TARGET_REQUIRED");
-            Guid previous = default;
-            foreach (var t in targets.EnumerateArray())
+            foreach (var t in item.MetadataSnapshot.GetProperty("annotation_targets").EnumerateArray())
             {
                 var target = t.Deserialize<AnnotationTarget>(CanonicalJson.Options) ??
                     throw new ProtocolException("INVALID_ANNOTATION_TARGET");
-                Require(previous.CompareTo(target.ObjectId) < 0, "INVALID_TARGET_ORDER");
-                previous = target.ObjectId;
                 Require(entries.TryGetValue(target.ObjectId, out var image) && image.CaseId == item.CaseId
                     && image.Role == "image", "ANNOTATION_TARGET_MISSING");
                 Require(target.FileSha256 == image!.Sha256 && target.SemanticMetadataDigest == image.SemanticMetadataDigest,
