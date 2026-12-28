@@ -69,3 +69,24 @@ docker pull hyperledger/besu:24.12.2
 [部署驱动](./test_chain.py)创建单验证者 QBFT 网络并部署合约，从真实区块和合约代码生成信任根。发布测试核对未配置时拒绝受理、无客户端证书时拒绝连接、链上机构地址与链下操作者、同键重试、唯一事件、签名器及 Worker 重启。仅适用于本地零手续费科研链。日志中的预期故障应与最终断言一起核对。
 
 手动联调时通过 `Chain__RpcUrl`、`Chain__TrustRootPath`、`Chain__TrustRootSha256`、`Chain__ProfilePath`、`Chain__KeyId` 固定同一部署。信任根摘要须带外获取。仅发布 Worker 获得签名器客户端证书、口令与服务端证书指纹。仅 Signer 进程获得加密钱包、解锁口令、日志加密密钥和只读发布查询账号。测试环境的分进程设置见部署驱动与[签名服务契约](../../docs/contracts/signing-service-contract.md)。
+
+## 证据、离线核验与故障恢复
+
+```powershell
+.venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a8.py
+.venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_acceptance.py
+```
+
+[十步验收](./run_acceptance.py)直接调用仓库[端到端驱动](../../docs/contracts/validation/e2e_acceptance.py)。专用 [FaultWorker](../MedProvenance.FaultWorker/Program.cs) 仅在 Test 环境对指定摘要的读取副本注入单字节差异或模拟缺失。RPC 测试代理仅代理本轮 Worker 的本机请求，等待真实超时并核对持久任务状态后才重启 Worker。原始影像、正式 Worker 和共享服务不受修改。
+
+桌面端在连接时先核对固定的部署信任根、承诺和回执，导出 `evidence.zip` 及独立的 `anchor.json`。单独保管锚定文件的 SHA-256 和信任根摘要。离线模式按所选范围验证历史证据和本地影像，不能证明断网后的最新链状态或后续撤回情况。
+
+手动运行桌面端时通过 `MVM_API_URL` 连接 API，开发模式的回环身份服务默认使用数据管理员。机构账号需通过外部受信流程取得短期访问令牌并经 `MVM_DESKTOP_ACCESS_TOKEN` 注入桌面进程。在线导出还需要 `MVM_TRUST_ROOT_PATH`、`MVM_TRUST_ROOT_SHA256`、`MVM_BESU_RPC_URL`、`MVM_SIGNER_KEY_ID` 和 `MVM_CONTRACT_PROFILE_PATH`，桌面端不持有签名私钥。
+
+## 一次运行 Stage 1A
+
+依赖准备好后，可从根目录运行[完整业务检查](../../infra/scripts/stage1a-check.ps1)。没有真实子集时省略 `-LocalSamples`，磁盘或内存紧张时省略 `-LargeUpload`。省略项不计入已测范围。
+
+```powershell
+pwsh -NoProfile -File infra/scripts/stage1a-check.ps1 -LocalSamples -LargeUpload
+```

@@ -1,6 +1,6 @@
 # MedProvenance 分阶段开发与验收方案
 
-基于 2026-12-28 的 `main`（`95d5f73`）。[Web 原型](../design-prototypes/web-portal/README.md)已合入，当前处于 Stage 0。阶段编号沿用[总体设计 §12](./02-system-overall-design.md#12-分阶段交付)与[迁移方案 §7](./09-target-architecture-and-transition-plan.md#7-分阶段迁移路线)。下文按交付依赖安排开发，阶段完成以验收记录为准。
+本方案制定于 2026-12-28，起点是 [Web 原型](../design-prototypes/web-portal/README.md)合入后的 `main`（`95d5f73`）。阶段编号沿用[总体设计 §12](./02-system-overall-design.md#12-分阶段交付)与[迁移方案 §7](./09-target-architecture-and-transition-plan.md#7-分阶段迁移路线)。下文按交付依赖安排开发，实际进度以[验收记录](./reviews/README.md)为准。
 
 **先做 A0 和 A1。** 第一次演示只需两个账号。数据管理员登录并创建数据集，重启 API 后仍能查到唯一的 `main`。另一位未获授权的系统管理员看不到该数据集。同期补齐工作流的版本兼容测试，为后续发布做准备。
 
@@ -23,7 +23,7 @@
 
 ### A0 · 补齐工作流的版本兼容
 
-在本版代码上，[契约检查](./contracts/validate_contracts.py)、五段协议哈希和 v4、v3 向量分别通过。[FrozenCommitContext](./contracts/workflow_types.py) 的往返测试使用默认值 `3.0/1.0`。单独给同一份 `LOADED` 上下文显式传入 `4.0/2.0`，调用 `to_json` 时复现了 `ValueError('protocol')`。这会阻断工作流接收正式版本，不妨碍先做身份与存储。
+起点版本的 [FrozenCommitContext](./contracts/workflow_types.py) 只接受默认的 `3.0/1.0`。显式传入 `4.0/2.0` 时，`to_json` 报 `ValueError('protocol')`。A0 已修复此问题，并将下列回归条件纳入[契约检查](./contracts/validate_contracts.py)。
 
 1. 先在契约测试中复现。用同一份合法上下文只变更版本对，在 `LOADED` 和 `FINALIZED` 两端做 JSON 往返。`4.0/2.0` 和 `3.0/1.0` 均应通过，两种混配和未知版本均应拒绝。
 2. 新请求从冻结 Commit 显式取得版本对，保留历史载荷的读取语义。同步[配置表](./contracts/configuration-contract.md)和[工作流活动表](./contracts/workflow-contract.md)的版本选择规则。不得通过重写历史向量或把所有输入强制改成 v4 来消除差异。

@@ -4,11 +4,11 @@
 
 项目的核心目标是让科研所用数据能够**“说得清楚、找得回来、核验一致”**——即随时能够明确回答：**实验究竟使用了哪个数据版本、包含哪些病例和文件、后续经历了哪些修改，以及当前拿到的数据是否仍与正式发布时完全一致。**
 
-> **当前进入 Stage 1A，协议基线为 D-091。** 仓库包含协议规范、参考实现、可执行契约、工程骨架和开发环境。医学影像只保存在本地，标准验收使用合成样本和冻结向量。
+> **当前为 Stage 1A，协议基线为 D-091。** 桌面端可扫描影像、部分暂存、生成版本、恢复、发布和离线核验。[本地运行与验收](tests/MedProvenance.Integration.Tests/README.md)使用隔离服务和合成输入。真实样本检查单独启用。
 >
 > [首次检出与完整检查](#81-开工前基线与实施顺序) · [核验记录](docs/reviews/README.md) · [数据集来源](datasets/README.md#数据集来源) · [许可证](LICENSE)
 >
-> 当前协议为 `Manifest v4 + CaseShard v1 + Merkle v2`，保留 v3/v1 作为扁平对照。[Web 设计原型](design-prototypes/web-portal/README.md)使用模拟数据独立运行。按[分阶段开发与验收方案](docs/10-development-roadmap.md)，首轮已接入登录、数据集创建与隔离访问。详见[真实服务验收](tests/MedProvenance.Integration.Tests/README.md)。
+> 当前协议为 `Manifest v4 + CaseShard v1 + Merkle v2`，保留 v3/v1 作为扁平对照。[Web 设计原型](design-prototypes/web-portal/README.md)使用模拟数据独立运行。正式门户和领域扩展按[分阶段开发与验收方案](docs/10-development-roadmap.md)推进。
 
 ## 1. 为什么要做这个项目
 
@@ -155,15 +155,23 @@ flowchart TD
 | **Rust 协议与流式哈希核（`crates/hash-engine/`）** | 已落地线程本地 64 KiB 流式 `SHA-256`/`BLAKE3`、Windows 长路径词法规整回退、单算法隔离基准 `benchmark_hash_files_single`、受限 JCS、流式 `MerkleV1Builder`、`Merkle v2` 分片根/证明核验与稳定 C ABI（`src/ffi.rs`），`cargo test --locked`（12/12）全部通过；.NET 10 P/Invoke 与 Python `ctypes`/`cffi` 调用端待 Stage 2 接入 |
 | **Solidity 存证合约（`packages/contracts/`）** | 已实现含构造期 `authorizedPublishers` 白名单与 `(0x0400,0x0200)\|(0x0300,0x0100)` 双协议校验的 `AnchorRegistry.sol` 及 15 项 Foundry 测试；宿主机 Foundry v1.11.0 + Solc 0.8.28 全量 `15/15 PASS` |
 | **开发环境与预检** | [统一检查脚本](infra/scripts/stage0-check.ps1) 串联契约、各语言工程和 Compose 配置检查。开发栈为应用、Temporal 和 MinIO 设置不同的访问权限 |
-| **桌面端、后端与 Web** | 已建立含测试在内的 13 个 .NET 项目和 Web 骨架。现有 API 在健康与协议元数据之外提供 A1 的 6 项业务操作，后续工作见开发方案 |
+| **桌面端、后端与 Web** | 1A 计划的 43 项操作已接入真实业务服务，包含身份认证、导入、工作区与版本管理、发布和验证。Web 正式界面在 1B 接入。 |
 | **Web 设计原型** | [六个视图与评审场景](design-prototypes/web-portal/README.md)已合入。正式门户在 `apps/web/` 实现，[双端验收计划](docs/10-development-roadmap.md#六个视图的验收)逐一说明所需接口与验证动作 |
 | **1K、10K、100K 交叉轴研究实验** | L0 内存合成算法核已完成基准测量；涉及真实文件、数据库、并发及四节点 QBFT 的系统级实验结论待 Stage 3 实测产出 |
 
 > **当前参考实现边界说明**：现行 Python 参考实现主要用于检验核心协议与单进程版本操作规则，尚未连接真实的 DICOM/NIfTI 文件处理、持久化数据库、HTTP 服务或链上节点。当前已通过测试的确切范围，请以[实施记录](docs/07-version-control-implementation.md)和[核验基线索引](docs/reviews/README.md)为准。
 
-**最终毕业设计预期交付物**包括：Avalonia 桌面科研工作台、Next.js Web 审阅与影像门户、.NET 业务主干、版本与发布协议规范、完整源代码及部署说明、正确性与性能实验材料，以及基于上述证据撰写的毕业论文。首版验收应完整贯通**“导入、修改、提交、发布、核验、追溯”**全过程，并完成历史版本恢复与故障场景演示。当前这些业务能力仍属于 Stage 1—3 的实施与验收目标。
+毕业设计预期交付 Avalonia 桌面科研工作台、Next.js Web 审阅与影像门户、.NET 业务主干、协议规范、完整源代码及部署说明、正确性与性能实验材料及毕业论文。首版验收覆盖导入、修改、提交、发布、核验与实验追溯，并包含历史恢复与故障演示。各阶段证据见[核验索引](docs/reviews/README.md)。
 
 ## 8. 当前可以怎样验证
+
+完成[环境准备](#81-开工前基线与实施顺序)及[业务测试依赖](tests/MedProvenance.Integration.Tests/README.md)后，可直接在根目录启动一次独立演示。命令会提供两份合成 DICOM 的目录，并启动桌面科研工作台。无需链上发布时可省略 `--chain`。
+
+```powershell
+.venv/Scripts/python.exe -I -B -X utf8 infra/scripts/demo.py --desktop --chain
+```
+
+点击「连接服务」，创建数据集，选择终端显示的合成目录并导入。在「暂存审阅」写入工作区，选择一份影像暂存并提交。到「版本历史」选择快照，再到「发布存证」和「完整性核验」复核。关闭演示会清理专用数据库、对象存储与临时密钥，只使用演示数据。需要离线复验时，应在关闭前另存证据、原文件、公开信任根及独立固定的摘要。
 
 现阶段可直接运行参考实现的行为测试、L0 算法加速测试及冻结向量校验。环境要求 **Python 3.10+**，仅依赖标准库，请在本 `README.md` 所在的项目根目录下执行：
 
@@ -177,7 +185,7 @@ python -I -B -X utf8 docs/fixtures/archive-v1/verify_vectors.py
 python -I -B -X utf8 docs/reviews/verify_protocol_sections.py
 ```
 
-其中，`-I` 启用隔离模式，`-B` 防止产生字节码缓存，`-X utf8` 固定使用 UTF-8 文本编码。以上为协议与参考实现校验命令；完整业务应用的启动步骤将在后续服务实现后补充。
+其中，`-I` 启用隔离模式，`-B` 防止产生字节码缓存，`-X utf8` 固定使用 UTF-8 文本编码。以上命令只检查协议和参考实现。准备好依赖后，另按[业务验收说明](tests/MedProvenance.Integration.Tests/README.md)运行完整链路。
 
 ### 8.1 开工前基线与实施顺序
 
