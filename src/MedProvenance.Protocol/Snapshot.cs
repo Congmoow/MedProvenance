@@ -37,10 +37,19 @@ public sealed record ReleaseCommitment(Guid DatasetId, Guid DatasetCommitId, Gui
     public static string Bytes32(Guid? value) => "0x" + (value ?? Guid.Empty).ToString("N").PadLeft(64, '0');
 }
 
+// 不同实现只替换规范序列化与计算。对象语义、排序、版本选择由协议层统一约束。
+public interface ISnapshotHasher
+{
+    string Digest<T>(T value);
+    string CaseRoot(ManifestEntry[] ordered, CancellationToken ct = default);
+    string DatasetRoot(ShardRef[] ordered);
+}
+
 public sealed record Snapshot(Manifest Manifest, string Digest, string Root, CaseShard[] Shards)
 {
     public static Snapshot Build(Guid datasetId, Guid commitId, Guid? parentId, string? parentDigest,
-        string changesetDigest, IEnumerable<ManifestEntry> entries, Snapshot? parent = null)
+        string changesetDigest, IEnumerable<ManifestEntry> entries, Snapshot? parent = null,
+        ISnapshotHasher? hasher = null, CancellationToken ct = default)
     {
         Require(datasetId != Guid.Empty && commitId != Guid.Empty && commitId != parentId, "INVALID_COMMIT");
         Pair(parentId, parentDigest);
@@ -50,6 +59,7 @@ public sealed record Snapshot(Manifest Manifest, string Digest, string Root, Cas
         var groups = new Dictionary<string, List<ManifestEntry>>(StringComparer.Ordinal);
         foreach (var entry in entries)
         {
+            ct.ThrowIfCancellationRequested();
             entry.Validate();
             Require(ids.Add(entry.ObjectId), "DUPLICATE_OBJECT_ID");
             Require(paths.Add(entry.RelativePath), "PATH_CONFLICT");
@@ -67,11 +77,14 @@ public sealed record Snapshot(Manifest Manifest, string Digest, string Root, Cas
             if (shard == null || !shard.Entries.SequenceEqual(sorted))
                 shard = new CaseShard("1.0", "2.0", "RFC8785-JCS", "SHA-256", group.Key, sorted.Length, sorted);
             shards.Add(shard);
-            refs.Add(new(group.Key, sorted.Length, CanonicalJson.Digest(shard), MerkleTree.Root(sorted)));
+            ct.ThrowIfCancellationRequested();
+            refs.Add(new(group.Key, sorted.Length, hasher?.Digest(shard) ?? CanonicalJson.Digest(shard),
+                hasher?.CaseRoot(sorted, ct) ?? MerkleTree.Root(sorted)));
         }
         var manifest = new Manifest("4.0", "2.0", "RFC8785-JCS", datasetId, commitId, parentId, parentDigest,
                                     changesetDigest, "SHA-256", ids.Count, refs.ToArray());
-        return new(manifest, CanonicalJson.Digest(manifest), MerkleTree.Root(refs, true), shards.ToArray());
+        return new(manifest, hasher?.Digest(manifest) ?? CanonicalJson.Digest(manifest),
+            hasher?.DatasetRoot(manifest.CaseShards) ?? MerkleTree.Root(refs, true), shards.ToArray());
     }
 
     public SubsetManifest Subset(IEnumerable<Guid> selected)

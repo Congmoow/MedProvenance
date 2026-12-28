@@ -12,7 +12,7 @@
 //!   `MVM_STATUS_INTERNAL_PANIC`.
 
 use crate::error::HashEngineError;
-use crate::hashing::hash_file_sha256_raw;
+use crate::hashing::hash_file_sha256_until;
 use crate::protocol::{
     canonical_jcs, merkle_leaf_hash_v1_bytes, merkle_tree_summary_v2, sha256_canonical_jcs_bytes,
     verify_merkle_v2_inclusion_proof_bytes, MerkleV1Builder,
@@ -29,6 +29,31 @@ pub const MVM_STATUS_INVALID_MERKLE_INPUT: i32 = 4;
 pub const MVM_STATUS_DUPLICATE_OBJECT_ID: i32 = 5;
 pub const MVM_STATUS_IO_ERROR: i32 = 6;
 pub const MVM_STATUS_INTERNAL_PANIC: i32 = 7;
+pub const MVM_STATUS_CANCELLED: i32 = 8;
+
+/// 对即将交付给调用者的同一段字节复核摘要，避免校验路径后再次打开文件。
+///
+/// # Safety
+/// 输入在本次调用中保持只读且长度有效。输出必须至少有 32 个可写字节。
+#[no_mangle]
+pub unsafe extern "C" fn mvm_sha256_bytes(input: *const u8, len: usize, output: *mut u8) -> i32 {
+    use sha2::{Digest, Sha256};
+    guarded(|| {
+        if output.is_null() || (input.is_null() && len != 0) {
+            return MVM_STATUS_NULL_POINTER;
+        }
+        let raw = if len == 0 {
+            &[][..]
+        } else {
+            unsafe { slice::from_raw_parts(input, len) }
+        };
+        let value = Sha256::digest(raw);
+        unsafe {
+            ptr::copy_nonoverlapping(value.as_ptr(), output, 32);
+        }
+        MVM_STATUS_OK
+    })
+}
 
 /// Opaque handle backing the streaming Merkle v1 C ABI builder.
 pub struct MvmMerkleBuilderHandle {
@@ -211,6 +236,33 @@ pub unsafe extern "C" fn mvm_hash_file_sha256(
     out_io_ns: *mut u64,
     out_hash_ns: *mut u64,
 ) -> i32 {
+    unsafe {
+        mvm_hash_file_sha256_cancelable(
+            path_ptr,
+            path_len,
+            out_digest_32,
+            out_size_bytes,
+            out_io_ns,
+            out_hash_ns,
+            None,
+        )
+    }
+}
+
+/// 在打开文件前和每次读取之前同步检查取消。返回 8 时不交付部分摘要。
+///
+/// # Safety
+/// 指针长度与 mvm_hash_file_sha256 一致。回调必须在调用期间有效，不得向外抛出异常。
+#[no_mangle]
+pub unsafe extern "C" fn mvm_hash_file_sha256_cancelable(
+    path_ptr: *const u8,
+    path_len: usize,
+    out_digest_32: *mut u8,
+    out_size_bytes: *mut u64,
+    out_io_ns: *mut u64,
+    out_hash_ns: *mut u64,
+    cancelled: Option<extern "C" fn() -> u8>,
+) -> i32 {
     guarded(|| {
         if path_ptr.is_null() || path_len == 0 || out_digest_32.is_null() {
             return MVM_STATUS_NULL_POINTER;
@@ -219,8 +271,9 @@ pub unsafe extern "C" fn mvm_hash_file_sha256(
             Ok(s) => s,
             Err(code) => return code,
         };
-        match hash_file_sha256_raw(path) {
-            Ok(outcome) => {
+        match hash_file_sha256_until(path, || cancelled.is_some_and(|cb| cb() != 0)) {
+            Ok(None) => MVM_STATUS_CANCELLED,
+            Ok(Some(outcome)) => {
                 unsafe {
                     ptr::copy_nonoverlapping(outcome.digest.as_ptr(), out_digest_32, 32);
                     if !out_size_bytes.is_null() {

@@ -17,6 +17,36 @@ fn fixtures_dir() -> PathBuf {
         .join("fixtures")
 }
 
+#[test]
+fn ffi_cancellation_does_not_return_a_partial_digest() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    extern "C" fn cancel() -> u8 {
+        u8::from(CALLS.fetch_add(1, Ordering::SeqCst) >= 2)
+    }
+    let dir = TempDirGuard::new("cancel");
+    let file = dir.path().join("合成.bin");
+    fs::write(&file, vec![5_u8; 200_000]).unwrap();
+    let path = file.to_str().unwrap();
+    let mut digest = [0x7b_u8; 32];
+    let mut size = 123_u64;
+    let status = unsafe {
+        ffi::mvm_hash_file_sha256_cancelable(
+            path.as_ptr(),
+            path.len(),
+            digest.as_mut_ptr(),
+            &mut size,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            Some(cancel),
+        )
+    };
+    assert_eq!(status, ffi::MVM_STATUS_CANCELLED);
+    assert_eq!(size, 123);
+    assert_eq!(digest, [0x7b_u8; 32]);
+    assert_eq!(CALLS.load(Ordering::SeqCst), 3);
+}
+
 fn read_json_fixture(rel: &str) -> Value {
     let path = fixtures_dir().join(rel);
     let text = fs::read_to_string(&path)
@@ -823,6 +853,25 @@ fn manifest_v4_and_merkle_v2_frozen_vectors_and_c_abi_match() {
         }
 
         for proof in vec["inclusion_proofs"].as_array().unwrap() {
+            for field in [
+                "leaf_index",
+                "shard_index",
+                "case_leaf_count",
+                "case_shard_count",
+                "case_id",
+                "merkle_root",
+            ] {
+                let mut inconsistent = proof.clone();
+                inconsistent[field] = if field == "case_id" || field == "merkle_root" {
+                    serde_json::json!("inconsistent")
+                } else {
+                    serde_json::json!(-1)
+                };
+                assert!(
+                    !verify_merkle_v2_inclusion_proof(&inconsistent.to_string(), expected_mr)
+                        .unwrap()
+                );
+            }
             let proof_json = serde_json::to_string(proof).unwrap();
             assert!(
                 verify_merkle_v2_inclusion_proof(&proof_json, expected_mr).unwrap(),

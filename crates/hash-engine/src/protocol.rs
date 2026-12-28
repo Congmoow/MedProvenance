@@ -714,7 +714,15 @@ fn decode_hex_32(hex_str: &str) -> Result<[u8; 32], HashEngineError> {
     Ok(out)
 }
 
-fn fold_proof_steps(mut cur: [u8; 32], steps: &[Value]) -> Result<[u8; 32], HashEngineError> {
+fn fold_proof_steps(
+    mut cur: [u8; 32],
+    steps: &[Value],
+    mut index: u64,
+    mut count: u64,
+) -> Result<Option<[u8; 32]>, HashEngineError> {
+    if count > MAX_SAFE_INTEGER || index >= count {
+        return Ok(None);
+    }
     for step in steps {
         let obj = step.as_object().ok_or_else(|| {
             HashEngineError::InvalidMerkleInput("proof step must be a JSON object".into())
@@ -727,6 +735,13 @@ fn fold_proof_steps(mut cur: [u8; 32], steps: &[Value]) -> Result<[u8; 32], Hash
             .and_then(Value::as_str)
             .ok_or_else(|| HashEngineError::InvalidMerkleInput("missing proof step hash".into()))?;
         let sib = decode_hex_32(sib_hex)?;
+        if count <= 1
+            || obj.len() != 2
+            || (index & 1 == 0) != (pos == "RIGHT")
+            || ((index ^ 1) >= count && sib != cur)
+        {
+            return Ok(None);
+        }
         cur = match pos {
             "LEFT" => compute_node_digest(&sib, &cur),
             "RIGHT" => compute_node_digest(&cur, &sib),
@@ -736,8 +751,10 @@ fn fold_proof_steps(mut cur: [u8; 32], steps: &[Value]) -> Result<[u8; 32], Hash
                 )))
             }
         };
+        index /= 2;
+        count = count.div_ceil(2);
     }
-    Ok(cur)
+    Ok((count == 1).then_some(cur))
 }
 
 /// Independently verifies a two-stage Merkle v2 inclusion proof JSON payload
@@ -761,35 +778,44 @@ pub fn verify_merkle_v2_inclusion_proof_bytes(
     let shard_ref = obj.get("case_shard_ref").ok_or_else(|| {
         HashEngineError::InvalidMerkleInput("proof missing case_shard_ref".into())
     })?;
-    let (shard_cid, _) = validate_case_shard_ref(shard_ref)?;
+    let (shard_cid, case_count) = validate_case_shard_ref(shard_ref)?;
 
     if obj.get("object_id").and_then(Value::as_str) != Some(entry_oid)
         || entry["case_id"].as_str() != Some(shard_cid)
+        || value["case_id"].as_str() != Some(shard_cid)
+        || value["case_leaf_count"].as_u64() != Some(case_count)
+        || obj
+            .get("merkle_root")
+            .is_some_and(|s| s != &encode_lower_hex(expected_root))
     {
         return Ok(false);
     }
 
     let computed_leaf = compute_leaf_digest(entry);
-    if let Some(claimed_leaf) = obj.get("leaf_hash").and_then(Value::as_str) {
-        if encode_lower_hex(&computed_leaf) != claimed_leaf {
-            return Ok(false);
-        }
+    if value["leaf_hash"] != encode_lower_hex(&computed_leaf) {
+        return Ok(false);
     }
     let case_siblings = obj
         .get("case_siblings")
         .and_then(Value::as_array)
         .ok_or_else(|| HashEngineError::InvalidMerkleInput("proof missing case_siblings".into()))?;
-    let computed_case_root = fold_proof_steps(computed_leaf, case_siblings)?;
+    let Some(computed_case_root) = fold_proof_steps(
+        computed_leaf,
+        case_siblings,
+        value["leaf_index"].as_u64().unwrap_or(u64::MAX),
+        case_count,
+    )?
+    else {
+        return Ok(false);
+    };
     if encode_lower_hex(&computed_case_root) != shard_ref["case_merkle_root"].as_str().unwrap_or("")
     {
         return Ok(false);
     }
 
     let computed_shard_leaf = compute_shard_leaf_digest(shard_ref);
-    if let Some(claimed_shard_leaf) = obj.get("shard_leaf_hash").and_then(Value::as_str) {
-        if encode_lower_hex(&computed_shard_leaf) != claimed_shard_leaf {
-            return Ok(false);
-        }
+    if value["shard_leaf_hash"] != encode_lower_hex(&computed_shard_leaf) {
+        return Ok(false);
     }
     let dataset_siblings = obj
         .get("dataset_siblings")
@@ -797,8 +823,13 @@ pub fn verify_merkle_v2_inclusion_proof_bytes(
         .ok_or_else(|| {
             HashEngineError::InvalidMerkleInput("proof missing dataset_siblings".into())
         })?;
-    let computed_root = fold_proof_steps(computed_shard_leaf, dataset_siblings)?;
-    Ok(&computed_root == expected_root)
+    let computed_root = fold_proof_steps(
+        computed_shard_leaf,
+        dataset_siblings,
+        value["shard_index"].as_u64().unwrap_or(u64::MAX),
+        value["case_shard_count"].as_u64().unwrap_or(0),
+    )?;
+    Ok(computed_root.as_ref() == Some(expected_root))
 }
 
 /// Verifies a two-stage Merkle v2 inclusion proof against a 64-hex expected root.

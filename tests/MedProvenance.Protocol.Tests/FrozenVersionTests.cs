@@ -6,11 +6,14 @@ namespace MedProvenance.Protocol.Tests;
 
 public sealed class FrozenVersionTests
 {
-    private static JsonElement[] Vectors(int archive, string name)
+    internal static JsonElement[] Vectors(int archive, string name)
+        => Fixture($"archive-v{archive}", name + "-test-vectors.json");
+
+    internal static JsonElement[] Fixture(string archive, string fileName)
     {
         var path = new DirectoryInfo(AppContext.BaseDirectory);
         while (path != null && !File.Exists(Path.Combine(path.FullName, "MedProvenance.sln"))) path = path.Parent;
-        var file = Path.Combine(path!.FullName, "docs", "fixtures", $"archive-v{archive}", name + "-test-vectors.json");
+        var file = Path.Combine(path!.FullName, "docs", "fixtures", archive, fileName);
         using var document = JsonDocument.Parse(File.ReadAllBytes(file));
         return document.RootElement.GetProperty("vectors").EnumerateArray().Select(x => x.Clone()).ToArray();
     }

@@ -197,6 +197,14 @@ fn open_file_long_path_aware(path: &str) -> io::Result<File> {
 }
 
 fn hash_single_file(path: &str, algorithm: HashAlgorithm) -> StreamHashOutcome {
+    hash_single_file_until(path, algorithm, || false)
+}
+
+fn hash_single_file_until(
+    path: &str,
+    algorithm: HashAlgorithm,
+    mut cancelled: impl FnMut() -> bool,
+) -> StreamHashOutcome {
     let total_start = Instant::now();
     let mut io_ns: u128 = 0;
     let mut hash_ns: u128 = 0;
@@ -226,6 +234,9 @@ fn hash_single_file(path: &str, algorithm: HashAlgorithm) -> StreamHashOutcome {
     let read_err: Option<String> = THREAD_STREAM_BUFFER.with(|cell| {
         let mut buffer = cell.borrow_mut();
         loop {
+            if cancelled() {
+                return Some("已取消读取".into());
+            }
             let read_start = Instant::now();
             let read_res = file.read(&mut buffer);
             io_ns += read_start.elapsed().as_nanos();
@@ -272,14 +283,31 @@ fn hash_single_file(path: &str, algorithm: HashAlgorithm) -> StreamHashOutcome {
 /// Streams a single file with a reusable thread-local 64 KiB buffer and returns
 /// raw 32-byte SHA-256 plus separated I/O and hash durations in nanoseconds.
 pub fn hash_file_sha256_raw(path: &str) -> Result<RawFileSha256Outcome, String> {
-    let outcome = hash_single_file(path, HashAlgorithm::Sha256);
+    hash_file_sha256_until(path, || false)?.ok_or_else(|| "已取消读取".into())
+}
+
+pub(crate) fn hash_file_sha256_until(
+    path: &str,
+    mut cancelled: impl FnMut() -> bool,
+) -> Result<Option<RawFileSha256Outcome>, String> {
+    if cancelled() {
+        return Ok(None);
+    }
+    let mut stopped = false;
+    let outcome = hash_single_file_until(path, HashAlgorithm::Sha256, || {
+        stopped = cancelled();
+        stopped
+    });
+    if stopped {
+        return Ok(None);
+    }
     match outcome.digest_bytes {
-        Some(digest) => Ok(RawFileSha256Outcome {
+        Some(digest) => Ok(Some(RawFileSha256Outcome {
             digest,
             size_bytes: outcome.size_bytes,
             io_ns: outcome.io_ns.min(u64::MAX as u128) as u64,
             hash_ns: outcome.hash_ns.min(u64::MAX as u128) as u64,
-        }),
+        })),
         None => Err(outcome
             .error
             .unwrap_or_else(|| "unknown file hashing error".to_string())),

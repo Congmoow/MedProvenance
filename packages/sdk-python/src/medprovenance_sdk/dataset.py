@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import io
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+
+from .native import configured_engine
 
 
 class IntegrityMismatchError(ValueError):
@@ -22,9 +25,25 @@ class ProofCarryingEntry:
     local_path: Path
 
 
+def _local_path(path: Path) -> Path:
+    if os.name != "nt":
+        return path
+    name = os.path.abspath(path)
+    if len(name) < 248 or name.startswith(("\\\\?\\", "\\\\.\\")):
+        return path
+    if name.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + name[2:])
+    return Path("\\\\?\\" + name)
+
+
 def sha256_file(path: Path, chunk_size: int = 65536) -> str:
+    if chunk_size <= 0:
+        raise ValueError("读取块大小必须为正数")
+    engine = configured_engine()
+    if engine and chunk_size == 65536:
+        return engine.hash_file(path).sha256
     hasher = hashlib.sha256()
-    with path.open("rb") as fp:
+    with _local_path(path).open("rb") as fp:
         while chunk := fp.read(chunk_size):
             hasher.update(chunk)
     return hasher.hexdigest()
@@ -50,16 +69,23 @@ class ProofCarryingDataset:
 
     def __getitem__(self, index: int) -> tuple[ProofCarryingEntry, bytes]:
         entry = self._entries[index]
-        hasher = hashlib.sha256()
+        engine = configured_engine()
+        hasher = hashlib.sha256() if engine is None else None
         payload = io.BytesIO()
-        with entry.local_path.open("rb") as fp:
+        with _local_path(entry.local_path).open("rb") as fp:
             while chunk := fp.read(65536):
-                hasher.update(chunk)
+                if hasher is not None:
+                    hasher.update(chunk)
                 payload.write(chunk)
-        actual = hasher.hexdigest()
+        raw = payload.getvalue()
+        if engine is None:
+            assert hasher is not None
+            actual = hasher.hexdigest()
+        else:
+            actual = engine.sha256(raw)
         if actual != entry.expected_sha256:
             raise IntegrityMismatchError(
                 f"SHA-256 mismatch for object {entry.object_id}: "
                 f"expected {entry.expected_sha256}, got {actual}"
             )
-        return entry, payload.getvalue()
+        return entry, raw

@@ -53,6 +53,15 @@ $env:CARGO_TARGET_DIR = Join-Path $env:TEMP 'mvm-hash-engine-target'
 cargo test --offline --manifest-path crates/hash-engine/Cargo.toml -- --nocapture
 ```
 
+## Stage 2 双端接入
+
+C# [引擎选择](../../src/MedProvenance.HashInterop/HashEngines.cs)与 [Python 绑定](../../packages/sdk-python/src/medprovenance_sdk/native.py)读取相同设置。默认 `MVM_HASH_ENGINE=managed`。选择 `native` 时需要通过 `MVM_HASH_LIBRARY` 提供本机受信动态库的绝对路径。`auto` 只在未配置或找不到库时回退，已加载库的 ABI 不匹配、输入错误、校验失败和取消都会传给调用方。C# 进程固定绑定首次加载的路径，切换动态库须重启。不要将下载链接、数据目录中的文件名或请求参数用作库路径。
+
+- `mvm_hash_file_sha256_cancelable` 在原有六个参数后增加可空 C 调用约定回调 `uint8_t (*cancelled)(void)`，在调用线程打开文件前和每次 64 KiB 读取前执行。返回非零会终止本次检查并返回状态 8，输出缓冲区保持不变。回调不得抛异常，不会被保存到函数返回之后。
+- `mvm_sha256_bytes(ptr, len, out_digest_32)` 对同一段已读取字节计算 SHA-256，供 SDK 在交付前核验。输入为空时长度为零，摘要仍须写入 32 字节的目标缓冲区。
+- `mvm_merkle_builder_finalize` 只计算结果，释放由 `mvm_merkle_builder_free` 负责。两端包装均限制定稿一次，C# 使用 SafeHandle，Python 使用上下文管理器和异常退出清理。树构建器拒绝重复对象。
+- 在 Merkle v2 验证时还检查病例标识、叶位置、节点方向、树高和奇数末项。调用方应从独立可信材料取得期望根。测试读取已有 archive-v1、archive-v3、archive-v4 与 l0-v1 向量。
+
 Build the native dynamic library (`mvm_hash_engine.dll` / `libmvm_hash_engine.so`) for .NET P/Invoke & Python `ctypes`:
 
 ```powershell

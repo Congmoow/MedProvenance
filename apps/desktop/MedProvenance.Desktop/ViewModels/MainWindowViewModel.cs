@@ -115,7 +115,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public Task Scan(string folder) => Run(async ct =>
     {
         Status = "正在计算文件摘要并读取影像目录…";
-        var files = await Task.Run(() => LocalCatalog.ScanAsync(folder, new ManagedStreamingHashEngine(), ct), ct);
+        var files = await Task.Run(() => LocalCatalog.ScanAsync(folder, HashEngines.Configured(), ct), ct);
         if (folder != Folder)
         {
             Registered.Clear();

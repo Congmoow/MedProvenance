@@ -51,7 +51,7 @@ public static class DependencyInjection
         services.AddScoped<Withdrawals>();
         services.AddScoped<Exports>();
         services.AddScoped<VersionIndexes>();
-        services.AddSingleton<IHashEngine, ManagedStreamingHashEngine>();
+        services.AddSingleton<IHashEngine>(_ => HashEngines.Configured());
         return services;
     }
 }

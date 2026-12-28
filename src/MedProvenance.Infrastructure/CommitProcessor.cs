@@ -2,6 +2,7 @@ using System.Globalization;
 using MedProvenance.Application;
 using MedProvenance.Application.Abstractions;
 using MedProvenance.Domain;
+using MedProvenance.HashInterop;
 using MedProvenance.Protocol;
 using Npgsql;
 
@@ -10,7 +11,7 @@ namespace MedProvenance.Infrastructure;
 public sealed record CommitCandidate(FrozenRequest Request, Changeset Changeset, ObjectState[] States,
     StoredBlob ChangesetBlob, StoredBlob ManifestBlob, StoredBlob[] Shards);
 
-public sealed class CommitProcessor(PlatformSession db, ContentStore store, Workspaces workspaces)
+public sealed class CommitProcessor(PlatformSession db, ContentStore store, Workspaces workspaces, IHashEngine hashes)
 {
     public async Task<bool> ProcessAsync(Guid request, bool finalize, CancellationToken ct)
     {
@@ -106,7 +107,7 @@ public sealed class CommitProcessor(PlatformSession db, ContentStore store, Work
         }
         var changesBlob = await store.PutJsonAsync(changes);
         var snapshot = Snapshot.Build(job.DatasetId, job.CandidateCommitUuid, ws.BaseCommitId,
-            changes.ParentManifestDigest, changesBlob.Sha256, states.Values.Select(s => s.Entry()));
+            changes.ParentManifestDigest, changesBlob.Sha256, states.Values.Select(s => s.Entry()), hasher: hashes, ct: db.Cancellation);
         var manifestBlob = await store.PutJsonAsync(snapshot.Manifest);
         var shards = new StoredBlob[snapshot.Shards.Length];
         for (var i = 0; i < shards.Length; i++) shards[i] = await store.PutJsonAsync(snapshot.Shards[i]);
@@ -133,7 +134,7 @@ public sealed class CommitProcessor(PlatformSession db, ContentStore store, Work
         SplitGuard.Enforce(SplitGuard.Frozen(data.States));
         var changes = data.Changeset;
         var snapshot = Snapshot.Build(job.DatasetId, job.CandidateCommitUuid, job.ExpectedRefTarget,
-            changes.ParentManifestDigest, CanonicalJson.Digest(changes), entries);
+            changes.ParentManifestDigest, CanonicalJson.Digest(changes), entries, hasher: hashes, ct: db.Cancellation);
         if (CanonicalJson.Digest(data.Request) != job.RequestDigest || snapshot.Digest != data.ManifestBlob.Sha256 ||
             snapshot.Manifest.ChangesetDigest != data.ChangesetBlob.Sha256 || data.Shards.Length != snapshot.Shards.Length ||
             !snapshot.Manifest.CaseShards.Select(x => x.CaseManifestDigest).SequenceEqual(data.Shards.Select(x => x.Sha256)))
