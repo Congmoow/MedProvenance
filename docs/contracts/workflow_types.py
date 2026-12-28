@@ -75,8 +75,8 @@ class FrozenCommitContext:
     manifest: BlobRef
     changeset: BlobRef
     member_snapshot: BlobRef
-    manifest_schema_version: str = '3.0'
-    merkle_schema_version: str = '1.0'
+    manifest_schema_version: str
+    merkle_schema_version: str
     hash_algorithm: str = 'SHA-256'
     canonicalization_scheme: str = 'RFC8785-JCS'
     file_check_report: Optional[BlobRef] = None
@@ -107,6 +107,11 @@ def from_json(payload: str) -> FrozenCommitContext:
             result[key] = value
         return result
     raw = json.loads(payload, object_pairs_hook=unique)
+    # 仅兼容版本字段尚未引入时的历史工作流。新建上下文必须显式传入冻结版本对。
+    if 'manifest_schema_version' not in raw and 'merkle_schema_version' not in raw:
+        raw.update(manifest_schema_version='3.0', merkle_schema_version='1.0')
+    elif 'manifest_schema_version' not in raw or 'merkle_schema_version' not in raw:
+        raise ValueError('protocol')
     raw['stage'] = Stage(raw['stage'])
     for name in ('manifest','changeset','member_snapshot','file_check_report','candidate_manifest','commitment'):
         if raw.get(name) is not None: raw[name] = BlobRef(**raw[name])
@@ -133,7 +138,8 @@ def validate_context(c: FrozenCommitContext) -> None:
         require(isinstance(getattr(c,name),str) and re.fullmatch('0x[0-9a-f]{40}',getattr(c,name)),name)
     require(type(c.file_count) is int and 0 <= c.file_count <= 2**53-1, 'file count')
     require(isinstance(c.network_id,str) and bool(c.network_id) and isinstance(c.signer_key_id,str) and bool(c.signer_key_id), 'configuration references')
-    require((c.manifest_schema_version,c.merkle_schema_version,c.hash_algorithm,c.canonicalization_scheme)==('3.0','1.0','SHA-256','RFC8785-JCS'),'protocol')
+    require((c.manifest_schema_version, c.merkle_schema_version) in (('4.0','2.0'), ('3.0','1.0'))
+            and c.hash_algorithm == 'SHA-256' and c.canonicalization_scheme == 'RFC8785-JCS', 'protocol')
     for name in ('manifest','changeset','member_snapshot','file_check_report','candidate_manifest','commitment'):
         b = getattr(c,name)
         if b is not None:
