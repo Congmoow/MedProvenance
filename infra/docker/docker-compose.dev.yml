@@ -139,14 +139,16 @@ services:
       DB_PORT: "5432"
       DBNAME: temporal
       VISIBILITY_DBNAME: temporal_visibility
+      # 两个专用库由 PostgreSQL 初始化脚本建立，运行角色仅负责库内架构。
+      SKIP_DB_CREATE: "true"
       POSTGRES_USER: ${MVM_TEMPORAL_POSTGRES_USER:-mvm_temporal}
       POSTGRES_PWD: ${MVM_TEMPORAL_POSTGRES_PASSWORD:-CHANGE_ME_DEV_TEMPORAL}
       POSTGRES_SEEDS: postgres
-      DYNAMIC_CONFIG_FILE_PATH: ""
+      DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/config/dynamicconfig/docker.yaml
     ports:
-      - "127.0.0.1:7233:7233"
+      - "127.0.0.1:${MVM_TEMPORAL_HOST_PORT:-7233}:7233"
     healthcheck:
-      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "127.0.0.1:7233"]
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "temporal:7233"]
       interval: 10s
       timeout: 5s
       retries: 20

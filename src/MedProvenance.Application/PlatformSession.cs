@@ -45,6 +45,23 @@ public sealed class PlatformSession(ISqlConnectionFactory factory) : IAsyncDispo
     public Guid RequestId { get; } = Guid.CreateVersion7();
     public CancellationToken Cancellation { get; private set; }
     private DbConnection Db => _connection ?? throw new InvalidOperationException("必须先绑定用户。");
+    public DbConnection TransactionConnection => _transaction?.Connection ??
+        throw new InvalidOperationException("批量写入必须在当前事务中执行。");
+
+    public async Task ConnectWorkerAsync(CancellationToken ct)
+    {
+        if (_connection != null) throw new InvalidOperationException("当前会话已连接。");
+        Cancellation = ct;
+        _connection = await factory.OpenRuntimeConnectionAsync(ct);
+    }
+
+    public async Task BindJobOwnerAsync(Guid owner)
+    {
+        if (_user != null && _user.Id != owner) throw Errors.Denied();
+        _user = await OneAsync<UserProfile>("""
+            SELECT id,display_name,platform_role FROM users WHERE id=@owner AND status='ACTIVE'
+            """,new {owner}) ?? throw Errors.Denied();
+    }
 
     public async Task IdentifyAsync(string issuer, string subject, CancellationToken ct)
     {
@@ -86,11 +103,11 @@ public sealed class PlatformSession(ISqlConnectionFactory factory) : IAsyncDispo
         return access;
     }
 
-    public Task AuditAsync(string action, string resourceType, Guid resourceId, object? details = null) =>
+    public Task AuditAsync(string action, string resourceType, Guid resourceId, object? details = null, Guid? request = null) =>
         ExecuteAsync("""
             INSERT INTO audit_events(id,actor_user_id,action,resource_type,resource_id,request_id,created_at,after_json)
             VALUES (@id,@actor,@action,@resourceType,@resourceId,@requestId,now(),CAST(@details AS jsonb))
-            """, new { id = Guid.CreateVersion7(), actor = User.Id, action, resourceType, resourceId, RequestId,
+            """, new { id = Guid.CreateVersion7(), actor = User.Id, action, resourceType, resourceId, requestId=request??RequestId,
                        details = details is null ? null : ContractJson.Encode(details) });
 
     public async Task<T> TransactionAsync<T>(Func<Task<T>> operation)

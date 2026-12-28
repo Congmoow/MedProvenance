@@ -114,6 +114,7 @@ class Stack(ExitStack):
             Logging__LogLevel__Microsoft="Error",
         )
         self.process = None
+        self.worker = None
 
     def compose(self, *args):
         subprocess.run(
@@ -201,6 +202,27 @@ class Stack(ExitStack):
             self.process.terminate()
             self.process.wait(timeout=15)
             self.process = None
+
+    def start_temporal(self):
+        port = available_port()
+        self.env["MVM_TEMPORAL_HOST_PORT"] = str(port)
+        self.appenv["Temporal__TargetHost"] = f"127.0.0.1:{port}"
+        self.compose("up", "-d", "--wait", "--wait-timeout", "90", "--no-build", "temporal")
+        self.callback(self.stop_worker)
+
+    def start_worker(self):
+        assert self.worker is None
+        self.worker = subprocess.Popen(
+            ["dotnet", "bin/Release/net10.0/MedProvenance.Worker.dll"],
+            cwd=ROOT / "src/MedProvenance.Worker",
+            env=self.appenv,
+        )
+
+    def stop_worker(self):
+        if self.worker is not None:
+            self.worker.terminate()
+            self.worker.wait(timeout=15)
+            self.worker = None
 
     def login(self, user):
         verifier = secrets.token_urlsafe(48)

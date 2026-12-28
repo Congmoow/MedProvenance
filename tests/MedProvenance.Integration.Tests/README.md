@@ -40,3 +40,17 @@ dotnet build src/MedProvenance.Api -c Release
 ```
 
 跨语言检查从[本地子集](../../datasets/README.md)选择 DICOM 和 NIfTI，用 Python 计算独立语义摘要并与共享的 C# 影像库对照，检查二维像素输出、多帧与强度缩放。同步头检查仅覆盖规定字段，`READY` 表示内容已登记，不能作为像素质检通过的依据。
+
+## 桌面、工作区与异步提交
+
+```powershell
+dotnet build MedProvenance.sln -c Release
+.venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_desktop.py
+.venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a4.py
+docker compose -f infra/docker/docker-compose.dev.yml pull temporal
+.venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a5.py
+```
+
+桌面验收通过真实客户端登记 1,001 个同内容文件，在无窗口模式验证操作和布局。A4 验证批量回滚、游标、暂存后继续编辑、撤销、隔离和重启。A5 额外启动受限的 Temporal 及 C# Worker，测试请求先落库、API 重启后继续提交、跨语言摘要、Ref 竞争与历史分页。无需运行链节点即可提交。
+
+手动启动 Worker 时使用与 API 相同的数据库和存储设置，另以 `Temporal__TargetHost` 指定 Temporal 地址。Compose 主机端口由 `MVM_TEMPORAL_HOST_PORT` 控制，默认 7233。PostgreSQL 在首次建库时创建独立的 Temporal 数据库，运行账号无建库权限。

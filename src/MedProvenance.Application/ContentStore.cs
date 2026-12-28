@@ -72,6 +72,28 @@ public sealed class ContentStore(PlatformSession db, IObjectStoragePort objects)
             throw new InvalidDataException("存储字节校验失败。");
     }
 
+    public async Task<StoredBlob> PutJsonAsync<T>(T value)
+    {
+        var bytes = CanonicalJson.Bytes(value);
+        using var stream = new MemoryStream(bytes, false);
+        return await objects.PutAsync(stream, ProtocolConstants.Sha256Hex(bytes), "application/json", db.Cancellation);
+    }
+
+    public Task<FileRow> InternalFileAsync(Guid id) =>
+        db.RequiredAsync<FileRow>(Columns+" WHERE f.id=@id",new {id});
+
+    public Task<FileRow> ByDigestAsync(string digest) =>
+        db.RequiredAsync<FileRow>(Columns+" WHERE f.sha256=@digest",new {digest});
+
+    public async Task<T> LoadJsonAsync<T>(FileRow row)
+    {
+        row.RequireReady();
+        await using var contents=PrivateSpool.Create();
+        await ReadVerifiedAsync(row.Blob,contents);
+        return await System.Text.Json.JsonSerializer.DeserializeAsync<T>(contents,CanonicalJson.Options,db.Cancellation)
+            ?? throw new InvalidDataException("协议对象内容为空。");
+    }
+
     public async Task<FileRow> RegisterAsync(StoredBlob blob, string mediaType)
     {
         var id = Guid.CreateVersion7();

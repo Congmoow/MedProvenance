@@ -18,6 +18,8 @@ internal static class PlatformApi
         builder.Services.AddScoped<ContentStore>();
         builder.Services.AddScoped<Imports>();
         builder.Services.AddScoped<Workspaces>();
+        builder.Services.AddScoped<CommitRequests>();
+        builder.Services.AddScoped<History>();
         bool isTest = builder.Environment.IsEnvironment("Test") || builder.Environment.IsDevelopment();
         var approved = builder.Configuration.GetSection("Imports:ApprovedTestReports").Get<string[]>() ?? [];
         builder.Services.AddSingleton(new ImportPolicy(isTest, approved.ToHashSet(StringComparer.Ordinal)));
@@ -104,6 +106,7 @@ internal static class PlatformApi
             .WithName("listRefs");
         api.MapImports();
         api.MapWorkspaces();
+        api.MapCommits();
         return api;
     }
 }
