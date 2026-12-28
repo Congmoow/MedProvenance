@@ -1,0 +1,136 @@
+using System.Text;
+using static MedProvenance.Protocol.ProtocolValidation;
+
+namespace MedProvenance.Protocol;
+
+public sealed record ShardRef(string CaseId, int EntryCount, string CaseManifestDigest, string CaseMerkleRoot);
+public sealed record CaseShard(string CaseShardSchemaVersion, string MerkleSchemaVersion, string CanonicalizationScheme,
+    string HashAlgorithm, string CaseId, int EntryCount, ManifestEntry[] Entries);
+public sealed record Manifest(string ManifestSchemaVersion, string MerkleSchemaVersion, string CanonicalizationScheme,
+    Guid DatasetId, Guid CommitId, Guid? ParentCommitId, string? ParentManifestDigest, string ChangesetDigest,
+    string HashAlgorithm, int TotalEntryCount, ShardRef[] CaseShards);
+public sealed record FlatManifest(string ManifestSchemaVersion, string MerkleSchemaVersion, string CanonicalizationScheme,
+    Guid DatasetId, Guid CommitId, Guid? ParentCommitId, string? ParentManifestDigest, string ChangesetDigest,
+    string HashAlgorithm, ManifestEntry[] Files);
+public sealed record SubsetManifest(string SubsetManifestSchemaVersion, Guid DatasetId, Guid DatasetCommitId,
+    string DatasetManifestDigest, string CanonicalizationScheme, ManifestEntry[] Entries);
+
+public sealed record ReleaseCommitment(Guid DatasetId, Guid DatasetCommitId, Guid? ParentCommitId, string ManifestDigest,
+    string MerkleRoot, long FileCount, string HashAlgorithm, string ManifestSchemaVersion, string MerkleSchemaVersion,
+    string CanonicalizationScheme, string Publisher)
+{
+    public string Digest()
+    {
+        Require(DatasetId != Guid.Empty && DatasetCommitId != Guid.Empty && ParentCommitId != Guid.Empty
+            && DatasetCommitId != ParentCommitId && FileCount is >= 0 and <= ProtocolConstants.MaxSafeInteger,
+            "INVALID_COMMITMENT");
+        Require(ProtocolConstants.IsValidSchemaPair(ManifestSchemaVersion, MerkleSchemaVersion)
+            && HashAlgorithm == ProtocolConstants.HashAlgorithm && CanonicalizationScheme == ProtocolConstants.CanonicalizationScheme,
+            "INVALID_PROTOCOL");
+        Require(Publisher.Length == 42 && Publisher.StartsWith("0x", StringComparison.Ordinal)
+            && Publisher[2..].All(char.IsAsciiHexDigitLower), "INVALID_PUBLISHER");
+        Hash(ManifestDigest);
+        Hash(MerkleRoot);
+        return CanonicalJson.Digest(this);
+    }
+
+    public static string Bytes32(Guid? value) => "0x" + (value ?? Guid.Empty).ToString("N").PadLeft(64, '0');
+}
+
+public sealed record Snapshot(Manifest Manifest, string Digest, string Root, CaseShard[] Shards)
+{
+    public static Snapshot Build(Guid datasetId, Guid commitId, Guid? parentId, string? parentDigest,
+        string changesetDigest, IEnumerable<ManifestEntry> entries, Snapshot? parent = null)
+    {
+        Require(datasetId != Guid.Empty && commitId != Guid.Empty && commitId != parentId, "INVALID_COMMIT");
+        Pair(parentId, parentDigest);
+        Hash(changesetDigest);
+        var ids = new HashSet<Guid>();
+        var paths = new HashSet<string>(StringComparer.Ordinal);
+        var groups = new Dictionary<string,List<ManifestEntry>>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            entry.Validate();
+            Require(ids.Add(entry.ObjectId), "DUPLICATE_OBJECT_ID");
+            Require(paths.Add(entry.RelativePath), "PATH_CONFLICT");
+            if (!groups.TryGetValue(entry.CaseId, out var group)) groups[entry.CaseId] = group = [];
+            group.Add(entry);
+        }
+        var refs = new List<ShardRef>();
+        var shards = new List<CaseShard>();
+        var reusable = parent?.Shards.ToDictionary(s => s.CaseId);
+        // 病例顺序按 UTF-8 比较，不能沿用 JCS 对象键的 UTF-16 顺序。
+        foreach (var group in groups.OrderBy(x => Encoding.UTF8.GetBytes(x.Key), Utf8Order.Instance))
+        {
+            var sorted = group.Value.OrderBy(e => e.ObjectId).ToArray();
+            var shard = reusable?.GetValueOrDefault(group.Key);
+            if (shard == null || !shard.Entries.SequenceEqual(sorted))
+                shard = new CaseShard("1.0","2.0","RFC8785-JCS","SHA-256",group.Key,sorted.Length,sorted);
+            shards.Add(shard);
+            refs.Add(new(group.Key, sorted.Length, CanonicalJson.Digest(shard), MerkleTree.Root(sorted)));
+        }
+        var manifest = new Manifest("4.0","2.0","RFC8785-JCS",datasetId,commitId,parentId,parentDigest,
+                                    changesetDigest,"SHA-256",ids.Count,refs.ToArray());
+        return new(manifest, CanonicalJson.Digest(manifest), MerkleTree.Root(refs, true), shards.ToArray());
+    }
+
+    public SubsetManifest Subset(IEnumerable<Guid> selected)
+    {
+        var wanted = new HashSet<Guid>();
+        foreach (var id in selected) Require(wanted.Add(id), "DUPLICATE_OBJECT_ID");
+        var items = Shards.SelectMany(s => s.Entries).Where(e => wanted.Contains(e.ObjectId))
+            .OrderBy(e => e.ObjectId).ToArray();
+        Require(items.Length == wanted.Count, "OBJECT_NOT_IN_MANIFEST");
+        return new("1.0", Manifest.DatasetId, Manifest.CommitId, Digest, Manifest.CanonicalizationScheme, items);
+    }
+
+    public ReleaseCommitment Commitment(string publisher) =>
+        new(Manifest.DatasetId, Manifest.CommitId, Manifest.ParentCommitId, Digest, Root, Manifest.TotalEntryCount,
+            Manifest.HashAlgorithm, Manifest.ManifestSchemaVersion, Manifest.MerkleSchemaVersion,
+            Manifest.CanonicalizationScheme, publisher.ToLowerInvariant());
+
+    public InclusionProof Prove(Guid objectId)
+    {
+        for (var i = 0; i < Shards.Length; ++i)
+        {
+            var shard = Shards[i];
+            var j = Array.FindIndex(shard.Entries, e => e.ObjectId == objectId);
+            if (j < 0) continue;
+            var lower = shard.Entries.Select(e => MerkleTree.Leaf(e)).ToArray();
+            var upper = Manifest.CaseShards.Select(r => MerkleTree.Leaf(r, 3)).ToArray();
+            return new("2.0", objectId, shard.CaseId, j, lower.Length, Convert.ToHexStringLower(lower[j]),
+                shard.Entries[j], MerkleTree.Siblings(lower,j), Manifest.CaseShards[i], i, upper.Length,
+                Convert.ToHexStringLower(upper[i]), MerkleTree.Siblings(upper,i), Root);
+        }
+        throw new ProtocolException("OBJECT_NOT_IN_MANIFEST");
+    }
+
+    private sealed class Utf8Order : IComparer<byte[]>
+    {
+        public static readonly Utf8Order Instance = new();
+        public int Compare(byte[]? x, byte[]? y) => x.AsSpan().SequenceCompareTo(y);
+    }
+}
+
+public sealed record InclusionProof(string MerkleSchemaVersion, Guid ObjectId, string CaseId, int LeafIndex,
+    int CaseLeafCount, string LeafHash, ManifestEntry Entry, ProofStep[] CaseSiblings, ShardRef CaseShardRef,
+    int ShardIndex, int CaseShardCount, string ShardLeafHash, ProofStep[] DatasetSiblings, string MerkleRoot)
+{
+    public bool Verify(string expectedRoot)
+    {
+        if (MerkleSchemaVersion != "2.0" || MerkleRoot != expectedRoot || ObjectId != Entry.ObjectId
+            || CaseId != Entry.CaseId || CaseId != CaseShardRef.CaseId || CaseLeafCount != CaseShardRef.EntryCount)
+            return false;
+        try
+        {
+            Entry.Validate();
+            Hash(CaseShardRef.CaseManifestDigest);
+            var leaf = MerkleTree.Leaf(Entry);
+            var upper = MerkleTree.Leaf(CaseShardRef, 3);
+            return Convert.ToHexStringLower(leaf) == LeafHash && Convert.ToHexStringLower(upper) == ShardLeafHash
+                && MerkleTree.Fold(leaf, LeafIndex, CaseLeafCount, CaseSiblings) == CaseShardRef.CaseMerkleRoot
+                && MerkleTree.Fold(upper, ShardIndex, CaseShardCount, DatasetSiblings) == expectedRoot;
+        }
+        catch (ProtocolException) { return false; }
+    }
+}
