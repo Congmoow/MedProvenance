@@ -25,6 +25,7 @@ internal static class PlatformApi
         builder.Services.AddScoped<Branches>();
         builder.Services.AddScoped<Downloads>();
         builder.Services.AddScoped<Viewer>();
+        builder.Services.AddScoped<ClinicalViews>();
         bool isTest = builder.Environment.IsEnvironment("Test") || builder.Environment.IsDevelopment();
         var approved = builder.Configuration.GetSection("Imports:ApprovedTestReports").Get<string[]>() ?? [];
         builder.Services.AddSingleton(new ImportPolicy(isTest, approved.ToHashSet(StringComparer.Ordinal)));
@@ -120,6 +121,20 @@ internal static class PlatformApi
         api.MapWorkspaces();
         api.MapCommits();
         api.MapEvidence();
+        api.MapGet("/datasets/{dataset:guid}/commits/{id:guid}/shards", (Guid dataset, Guid id,
+            string expected_manifest_digest, string? case_id, bool? include_download_urls, HttpContext ctx, ClinicalViews views) =>
+            views.ShardsAsync(dataset, id, expected_manifest_digest, case_id, include_download_urls ?? false, ctx))
+            .WithName("listCommitCaseShards");
+        api.MapGet("/datasets/{dataset:guid}/commits/{id:guid}/proofs/merkle", (Guid dataset, Guid id,
+            string expected_manifest_digest, Guid? object_id, string? case_id, HttpContext ctx, ClinicalViews views) =>
+            views.ProofsAsync(dataset, id, expected_manifest_digest, object_id, case_id, ctx))
+            .WithName("getMerkleInclusionProof");
+        api.MapPost("/datasets/{dataset:guid}/commits/{id:guid}/views:resolve", (Guid dataset, Guid id,
+            ClinicalInput input, HttpContext ctx, ClinicalViews views) =>
+            views.ResolveAsync(dataset, id, input, ctx)).WithName("resolveClinicalView");
+        api.MapPost("/datasets/{dataset:guid}/splits:validate", (Guid dataset, SplitInput input,
+            HttpRequest req, ClinicalViews views) =>
+            views.ValidateSplitAsync(dataset, input, req.Key())).WithName("validateDatasetSplit");
         api.MapPost("/datasets/{dataset:guid}/commits/{id:guid}/release", async (Guid dataset, Guid id,
             ReleaseInput input, Releases service, HttpRequest req) =>
             Results.Json(await service.SubmitAsync(dataset, id, input, req.Key()), statusCode: 202)).WithName("releaseCommit");

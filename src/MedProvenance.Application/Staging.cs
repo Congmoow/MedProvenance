@@ -99,9 +99,12 @@ public sealed partial class Workspaces
         {
             Reject(ErrorCodes.All.Contains(ex.Code) ? ex.Code : ErrorCodes.ValidationError, "请检查路径、标注目标及元数据。");
         }
-        var blocked = (await store.AuthorizedAsync(ws.DatasetId, states.Values.Select(x => x.Sha256).Distinct().ToArray()))
-            .Where(x => x.ContentStatus != "READY").Select(x => x.Sha256).ToHashSet();
+        var files = await store.AuthorizedAsync(ws.DatasetId, states.Values.Select(x => x.Sha256).Distinct().ToArray());
+        var blocked = files.Where(x => x.ContentStatus != "READY").Select(x => x.Sha256).ToHashSet();
         if (blocked.Count > 0) Reject(ErrorCodes.FileQuarantined, "候选快照引用了隔离文件。");
+        var leakage = SplitGuard.Frozen(states.Values);
+        if (leakage.Length > 0) Reject(ErrorCodes.SubjectSplitLeakage, "同一病例或相同文件出现在不同划分。");
+        var (summary, guards) = await ReviewAsync(ws, states, files.Select(f => f.FileObjectId).ToArray(), blocked, leakage);
         var branch = await db.RequiredAsync<DatasetRef>("SELECT * FROM dataset_refs WHERE id=@id", new { id = ws.TargetRefId });
         if (branch.State != "ACTIVE") Reject(ErrorCodes.BranchArchived, "目标分支已归档。");
         else if (branch.TargetCommitId != ws.BaseCommitId || branch.LockVersion != ws.BaseRefLockVersion)
@@ -121,7 +124,9 @@ public sealed partial class Workspaces
             moved = Count("MOVED"),
             moved_and_modified = Count("MOVED_AND_MODIFIED"),
             valid = errors.Count == 0,
-            conflicts = errors
+            conflicts = errors,
+            semantic_triage = summary,
+            domain_guard_checks = guards
         };
     });
 }

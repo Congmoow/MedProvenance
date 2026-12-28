@@ -98,6 +98,7 @@ public sealed partial class Workspaces(PlatformSession db, ContentStore store, I
         foreach (var state in states)
         {
             var entry = state.Entry();
+            _ = SplitGuard.Tag(state);
             if (!files.TryGetValue(state.Sha256, out var file))
                 throw new MedProvenanceException(ErrorCodes.FileNotInDataset, 422, "文件未登记至当前数据集。");
             file.RequireReady();

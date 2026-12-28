@@ -179,12 +179,13 @@ public sealed class Imports(PlatformSession db, ContentStore store, IObjectStora
         var meta = d.MetadataSnapshot?.Deserialize<Dictionary<string, JsonElement>>(CanonicalJson.Options) ?? [];
         if (meta.TryGetValue("semantic", out var s) && header.SemanticDigest != CanonicalJson.Digest(s))
             throw Errors.Invalid("上传语义必须与服务端解析结果一致。");
-        if (meta.Keys.Any(k => k is not ("semantic" or "annotation_targets")))
-            throw Errors.Invalid("仅接收受控的语义字段与标注目标。");
+        if (meta.Keys.Any(k => k is not ("semantic" or "annotation_targets" or "split_tag")))
+            throw Errors.Invalid("仅接收受控的语义字段、标注目标与划分标签。");
         if (header.Semantic is { } semantic) meta["semantic"] = semantic;
         var state = new ObjectState("1.0", Guid.CreateVersion7(), subject.SubjectCode, d.Role, header.Format,
             d.RelativePath, length, digest, JsonSerializer.SerializeToElement(meta));
         _ = state.Entry();
+        _ = SplitGuard.Tag(state);
         return state;
     }
 

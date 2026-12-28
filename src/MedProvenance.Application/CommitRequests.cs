@@ -71,6 +71,8 @@ public sealed class CommitRequests(PlatformSession db, ContentStore store, Works
             var stage = await SnapshotRows.LoadStageAsync(db, current);
             if (!stage.Items.Any(x => x.Selected) && current.BaseCommitId != null && current.RestoredFromCommitId == null)
                 throw new MedProvenanceException(ErrorCodes.EmptyChangeset, 422, "非根提交必须存在变化。");
+            var basis = await SnapshotRows.LoadAsync(db, current.BaseCommitId);
+            SplitGuard.Enforce(SplitGuard.Frozen(SnapshotRows.Apply(basis, stage.Changes()).Values));
             var body = await store.RegisterAsync(blob, "application/json");
             var id = Guid.CreateVersion7();
             await db.ExecuteAsync("""

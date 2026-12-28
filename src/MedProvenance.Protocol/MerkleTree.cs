@@ -43,19 +43,33 @@ public static class MerkleTree
         return Convert.ToHexStringLower(current[0]);
     }
 
-    public static ProofStep[] Siblings(byte[][] level, int index)
+    public sealed class Paths
     {
-        Require(index >= 0 && index < level.Length, "INVALID_LEAF_INDEX");
-        var result = new List<ProofStep>();
-        while (level.Length > 1)
+        private readonly List<byte[][]> _levels = [];
+        public Paths(byte[][] leaves)
         {
-            var sibling = level[Math.Min(index ^ 1, level.Length - 1)];
-            result.Add(new(index % 2 == 0 ? "RIGHT" : "LEFT", Convert.ToHexStringLower(sibling)));
-            index /= 2;
-            level = Next(level);
+            Require(leaves.Length > 0, "EMPTY_PROOF_TREE");
+            _levels.Add(leaves);
+            while (_levels[^1].Length > 1) _levels.Add(Next(_levels[^1]));
         }
-        return result.ToArray();
+        public int Height => _levels.Count;
+        public string Root => Convert.ToHexStringLower(_levels[^1][0]);
+        public ProofStep[] For(int index)
+        {
+            Require(index >= 0 && index < _levels[0].Length, "INVALID_LEAF_INDEX");
+            var steps = new List<ProofStep>();
+            foreach (var level in _levels)
+            {
+                if (level.Length == 1) break;
+                var sibling = level[Math.Min(index ^ 1, level.Length - 1)];
+                steps.Add(new(index % 2 == 0 ? "RIGHT" : "LEFT", Convert.ToHexStringLower(sibling)));
+                index /= 2;
+            }
+            return steps.ToArray();
+        }
     }
+
+    public static ProofStep[] Siblings(byte[][] level, int index) => new Paths(level).For(index);
 
     public static string Fold(byte[] leaf, int index, int count, IReadOnlyList<ProofStep> path)
     {

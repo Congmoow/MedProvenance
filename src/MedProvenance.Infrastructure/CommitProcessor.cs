@@ -98,6 +98,7 @@ public sealed class CommitProcessor(PlatformSession db, ContentStore store, Work
             ws.RestoredFromCommitId, await ManifestDigestAsync(ws.RestoredFromCommitId), index.Changes());
         var basis = await SnapshotRows.LoadAsync(db, ws.BaseCommitId);
         var states = changes.Replay(basis);
+        SplitGuard.Enforce(SplitGuard.Frozen(states.Values));
         if (ws.RestoredFromCommitId is { } source)
         {
             var original = await SnapshotRows.LoadAsync(db, source);
@@ -129,6 +130,7 @@ public sealed class CommitProcessor(PlatformSession db, ContentStore store, Work
         if (job.Status != "READY") throw new InvalidOperationException("候选还未准备完成。");
         var data = await store.LoadJsonAsync<CommitCandidate>(await store.InternalFileAsync(job.PreparedPayloadObjectId));
         var entries = ObjectState.ValidateSnapshot(data.States);
+        SplitGuard.Enforce(SplitGuard.Frozen(data.States));
         var changes = data.Changeset;
         var snapshot = Snapshot.Build(job.DatasetId, job.CandidateCommitUuid, job.ExpectedRefTarget,
             changes.ParentManifestDigest, CanonicalJson.Digest(changes), entries);
