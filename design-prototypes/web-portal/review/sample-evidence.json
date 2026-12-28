@@ -1,0 +1,118 @@
+{
+  "mock": true,
+  "notice": "原型演示。模拟标识与路径不构成真实密码学证明。兄弟哈希体积不包含此 JSON 的封装、元数据和可信根。",
+  "dataset": "PROSTATEx-100K",
+  "commit_id": "8d4f9a2f76cd3ce2fd2f16d9161e9264d614c31b",
+  "ref": "main",
+  "verification_id": "VR-F-F861D73C",
+  "scope": "FULL",
+  "result": "MISMATCH",
+  "trust_basis": "CHAIN_ANCHOR",
+  "summary": "内容不匹配",
+  "current_bytes_checked": true,
+  "current_file_alert": true,
+  "evidence_availability": "AVAILABLE",
+  "manifest_v4": "21732e1853fdda97fe2a370a567bbae12d2616ccee5f63bb164685de8a0833a5",
+  "recorded_root": "5a3ac14319f675c64135d26d8aa710e87e4f3f27646db25a75daddf119833e9c",
+  "observed_root": "f353c1c3e2ee7c46eae526ed44b95b68816c07a79946e0da37e93a71b598f11c",
+  "besu": {
+    "merkle_root": "5a3ac14319f675c64135d26d8aa710e87e4f3f27646db25a75daddf119833e9c",
+    "release_commitment": "0x6f5b54e091c382bf4e1bb11287261d49252a861428f7ba6338f1dc66047dc88d",
+    "tx_hash": "0x69893b91174bbfbc530897ebb6594c4e86fce75572bf90b084ff6c4f5645ed62",
+    "block": "18426052"
+  },
+  "mismatch": {
+    "path": "ProstateX-0042/T2_AX/IM-0018.dcm",
+    "offset": "0x00001A37",
+    "before": "4F",
+    "after": "4E",
+    "expected_sha256": "a76dc4c2b0593d39b9ecc54447b20fd35e62d31604b46f7d41396ab8d8d6aeb7",
+    "actual_sha256": "bbbf2dd26ae7f309d0ece0d42ebed6238edcc526b4e81a4d7837f748c9d53207"
+  },
+  "proof": {
+    "version": 2,
+    "case_shard_version": 1,
+    "subject": "ProstateX-0042/T2_AX/IM-0018.dcm",
+    "case": "ProstateX-0042",
+    "mode": "slice",
+    "source": "observed",
+    "leaf": "bbbf2dd26ae7f309d0ece0d42ebed6238edcc526b4e81a4d7837f748c9d53207",
+    "case_root": "58ca1f4855313a07d7bcafba8831fbd1a8b702fc0386822bb853b18e484b8b95",
+    "case_siblings": [
+      {
+        "side": "left",
+        "hash": "3830d366301a538d53d45f88708ffd470e9819fa1debe111b7bf273c8fa1d96b"
+      },
+      {
+        "side": "right",
+        "hash": "03352ceff9607582ced8b6f9f4a874041b9a6f9311162fd69d84a53d38f6a578"
+      },
+      {
+        "side": "right",
+        "hash": "a22820549d8e0fa35dcbb0a6685f0fcdf4936ec837974387ec342b3a3cf84151"
+      },
+      {
+        "side": "right",
+        "hash": "6d2c79dd66d43198d8d00817ec77868a0195c4612ac1924cd1f9a93be64d0d5e"
+      },
+      {
+        "side": "left",
+        "hash": "0c1f6d420b01cbb967c301c4602e2253da8ec3965142a5fd20a92f38ea4ea937"
+      },
+      {
+        "side": "right",
+        "hash": "d723c6cbd447edaee2c75935e4469910e791192f446cf4c2066ead3993a37544"
+      },
+      {
+        "side": "right",
+        "hash": "7616ba30787587cf71ba52e257fd34d9c08a18646aee0873551e333697a5111d"
+      },
+      {
+        "side": "right",
+        "hash": "411b13b941bba9c4ecbeaa53dc15ab96cd8c6dfd5e1857383ae3b13740f9dd2a"
+      },
+      {
+        "side": "right",
+        "hash": "e00e071ee5e943e57bb1a4004fcc475fa6856d3284996ae98993373444fb7903"
+      },
+      {
+        "side": "right",
+        "hash": "ab1260a7af2f65daf6b5fb71d3e4be1cb387c2cb77c3b9ae6f58b535ee504510"
+      }
+    ],
+    "dataset_siblings": [
+      {
+        "side": "right",
+        "hash": "45cce55bd11bdafe56e846450ef702e0b1ff58bfae698f121f8e6349445a1414"
+      },
+      {
+        "side": "left",
+        "hash": "7ac88bd207d5b909dbe3eed48ade8c23a4fd0326bb3f404d39c8e5489b054807"
+      },
+      {
+        "side": "right",
+        "hash": "afc432493e8f971460df976306c6156697faad8dc814f18854036747f1b07bfa"
+      },
+      {
+        "side": "left",
+        "hash": "e4bfd8c07549751fe5db3ff282ad9ea98af857f4d4eaa2c36e3de946485bafed"
+      },
+      {
+        "side": "right",
+        "hash": "71de4b7ff63462d242f9a4091f58ddd4e608af237b12ca26b6a45b4de9ad4448"
+      },
+      {
+        "side": "left",
+        "hash": "a6d9f1f62cee40ddc7f54c989b406717d906598a87e87b61d0dedd4c4058783b"
+      },
+      {
+        "side": "right",
+        "hash": "dbd5986d63a81ee84cf0f5271727f05acc0403f194be2c9ceb195f4b9703ac2e"
+      }
+    ],
+    "sibling_bytes": 544,
+    "computed_root": "f353c1c3e2ee7c46eae526ed44b95b68816c07a79946e0da37e93a71b598f11c",
+    "verdict": "MISMATCH"
+  },
+  "trust_root": "离线校验需另行取得带外可信根"
+}
