@@ -50,6 +50,8 @@ if __name__ == "__main__":
             """SELECT (after_json->>'count')::int AS n FROM audit_events
                WHERE action='OBJECTS_REGISTERED' ORDER BY n"""
         ).fetchall() == [(1,), (1000,)]
+        stack.start_temporal()
+        stack.start_worker()
         subprocess.run(
             ["dotnet", "test", "tests/MedProvenance.E2E.Tests", "-c", "Release", "--no-build"],
             cwd=ROOT,

@@ -2,7 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:MedProvenance.Desktop.ViewModels"
              x:Class="MedProvenance.Desktop.Views.WorkspaceView" x:DataType="vm:MainWindowViewModel">
-  <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="16" IsEnabled="{Binding Available}">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="14" IsEnabled="{Binding Available}">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
       <StackPanel Spacing="5">
         <TextBlock Text="暂存审阅" FontSize="27" FontWeight="Bold"/>
@@ -50,6 +50,12 @@
       <Button Grid.Column="1" Content="修改路径" Command="{Binding RenameCommand}"/>
       <Button Grid.Column="2" Content="取消暂存" Command="{Binding UnstageSelectedCommand}"/>
       <Button Grid.Column="3" Content="暂存所选" Command="{Binding StageSelectedCommand}" Classes="primary"/>
+    </Grid>
+    <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="9" IsEnabled="{Binding CanStage}">
+      <Button Content="刷新基准" Command="{Binding RefreshBaseCommand}"/>
+      <TextBox Grid.Column="1" Watermark="填写提交说明，冻结当前暂存内容" Text="{Binding Message}"/>
+      <TextBlock Grid.Column="2" VerticalAlignment="Center" Classes="muted" Text="{Binding CommitStatus}"/>
+      <Button Grid.Column="3" Content="提交版本" Command="{Binding CommitCommand}" Classes="primary"/>
     </Grid>
   </Grid>
 </UserControl>

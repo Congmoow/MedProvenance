@@ -136,6 +136,36 @@ public sealed class DesktopTests
             Assert.NotNull(capture);
             if (Environment.GetEnvironmentVariable("MVM_UI_TEST_OUTPUT") is { } path)
                 capture.Save(Path.Combine(path,"desktop-workspace.png"));
+            if (Environment.GetEnvironmentVariable("MVM_TEST_API") != null)
+            {
+                vm.Message="冻结选择";
+                await vm.CommitCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(60));
+                Assert.True(vm.Versions.Count==1,vm.Status);
+                var root=vm.Versions.Single();
+                Assert.Equal(1,root.Count);
+                vm.Section=1;
+                vm.CheckedItems.Add(Assert.Single(vm.WorkItems));
+                await vm.StageSelectedCommand.ExecuteAsync(null);
+                vm.Message="补齐第二份影像";
+                await vm.CommitCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(60));
+                Assert.True(vm.Versions.Count==2,vm.Status);
+                await vm.CompareCommand.ExecuteAsync(null);
+                Assert.Single(vm.Differences);
+                vm.SelectedVersion=vm.Versions[1];
+                await vm.RestoreCommand.ExecuteAsync(null);
+                Assert.True(vm.Section==1,vm.Status);
+                await vm.CommitCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(60));
+                Assert.Equal(root.Root,vm.SelectedVersion?.Root);
+                Assert.NotEqual(root.Digest,vm.SelectedVersion?.Digest);
+                Assert.Equal(root.Id,vm.SelectedVersion?.Restored);
+                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => window.UpdateLayout(),
+                    Avalonia.Threading.DispatcherPriority.Background);
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
+                using var history=window.CaptureRenderedFrame();
+                Assert.NotNull(history);
+                if (Environment.GetEnvironmentVariable("MVM_UI_TEST_OUTPUT") is { } output)
+                    history.Save(Path.Combine(output,"desktop-history.png"));
+            }
         }
         finally
         {

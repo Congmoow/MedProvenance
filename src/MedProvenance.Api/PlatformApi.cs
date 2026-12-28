@@ -20,6 +20,7 @@ internal static class PlatformApi
         builder.Services.AddScoped<Workspaces>();
         builder.Services.AddScoped<CommitRequests>();
         builder.Services.AddScoped<History>();
+        builder.Services.AddScoped<Branches>();
         bool isTest = builder.Environment.IsEnvironment("Test") || builder.Environment.IsDevelopment();
         var approved = builder.Configuration.GetSection("Imports:ApprovedTestReports").Get<string[]>() ?? [];
         builder.Services.AddSingleton(new ImportPolicy(isTest, approved.ToHashSet(StringComparer.Ordinal)));
@@ -107,6 +108,21 @@ internal static class PlatformApi
         api.MapImports();
         api.MapWorkspaces();
         api.MapCommits();
+        api.MapPost("/datasets/{dataset:guid}/branches",async (Guid dataset, BranchInput input, Branches service,
+            HttpRequest req) => Results.Json(await service.CreateAsync(dataset,input,req.Key()),statusCode:201))
+            .WithName("createBranch");
+        api.MapGet("/datasets/{dataset:guid}/branches",(Guid dataset,string? name,string? purpose,string? state,
+            Branches service,PlatformSession db,HttpContext http) => HttpContract.PageAsync<DatasetRef>(http,db,
+                (p,n)=>service.ListAsync(dataset,p,n,name,purpose,state),r=>new(r.CreatedAt,r.Id),
+                ContractJson.Encode(new { name,purpose,state }))).WithName("listBranches");
+        api.MapPost("/datasets/{dataset:guid}/branches/{id:guid}/archive",async (Guid dataset,Guid id,
+            ArchiveInput input,Branches service,HttpRequest req) =>
+                Results.Ok(await service.ArchiveAsync(dataset,id,input,req.Key()))).WithName("archiveBranch");
+        api.MapPost("/datasets/{dataset:guid}/commits/{id:guid}/restore",async (Guid dataset,Guid id,
+            RestoreInput input,Branches service,HttpRequest req) =>
+                Results.Json(await service.RestoreAsync(dataset,id,input,req.Key()),statusCode:201)).WithName("restoreCommit");
+        api.MapPost("/workspaces/{id:guid}/refresh",async (Guid id,RefreshInput input,Branches service,HttpRequest req) =>
+            Results.Ok(await service.RefreshAsync(id,input,req.Key()))).WithName("refreshWorkspace");
         return api;
     }
 }

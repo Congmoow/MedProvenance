@@ -17,7 +17,8 @@ public sealed partial class MainWindowViewModel
     private Guid? _workspace;
     private long _revision;
     private readonly Dictionary<Guid,ObjectState> _pending=new();
-    [ObservableProperty,NotifyPropertyChangedFor(nameof(ImportVisible)),NotifyPropertyChangedFor(nameof(StagingVisible))]
+    [ObservableProperty,NotifyPropertyChangedFor(nameof(ImportVisible)),NotifyPropertyChangedFor(nameof(StagingVisible)),
+        NotifyPropertyChangedFor(nameof(HistoryVisible))]
     private int _section;
     public bool ImportVisible => Section==0;
     public bool StagingVisible => Section==1;

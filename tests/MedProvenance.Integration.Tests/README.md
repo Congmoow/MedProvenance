@@ -45,12 +45,13 @@ dotnet build src/MedProvenance.Api -c Release
 
 ```powershell
 dotnet build MedProvenance.sln -c Release
+docker compose -f infra/docker/docker-compose.dev.yml pull temporal
 .venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_desktop.py
 .venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a4.py
-docker compose -f infra/docker/docker-compose.dev.yml pull temporal
 .venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a5.py
+.venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a6.py
 ```
 
-桌面验收通过真实客户端登记 1,001 个同内容文件，在无窗口模式验证操作和布局。A4 验证批量回滚、游标、暂存后继续编辑、撤销、隔离和重启。A5 额外启动受限的 Temporal 及 C# Worker，测试请求先落库、API 重启后继续提交、跨语言摘要、Ref 竞争与历史分页。无需运行链节点即可提交。
+桌面验收通过真实客户端登记 1,001 个同内容文件，在无窗口模式验证部分提交、比较、恢复和布局。A4 验证批量回滚、游标、暂存后继续编辑、撤销、隔离和重启。A5 测试请求先落库、API 重启后继续提交、跨语言摘要、Ref 竞争与历史分页。A6 核对 main 和 WORK 并行推进、过期拒绝、恢复和归档。桌面、A5 和 A6 验收会启动隔离的 Temporal 及 C# Worker，无需链节点即可提交。
 
 手动启动 Worker 时使用与 API 相同的数据库和存储设置，另以 `Temporal__TargetHost` 指定 Temporal 地址。Compose 主机端口由 `MVM_TEMPORAL_HOST_PORT` 控制，默认 7233。PostgreSQL 在首次建库时创建独立的 Temporal 数据库，运行账号无建库权限。
