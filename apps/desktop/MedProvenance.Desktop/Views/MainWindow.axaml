@@ -1,11 +1,12 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:MedProvenance.Desktop.Views"
         xmlns:vm="using:MedProvenance.Desktop.ViewModels"
         xmlns:services="using:MedProvenance.Desktop.Services"
         x:Class="MedProvenance.Desktop.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="MedProvenance · 科研工作台" Background="#F3F6FA" RequestedThemeVariant="Light"
-        FontFamily="Microsoft YaHei UI, Inter, sans-serif" Foreground="#162A40"
+        Title="MedProvenance · 科研工作台" Background="#F6F8FA" RequestedThemeVariant="Light"
+        FontFamily="Microsoft YaHei UI, Inter, sans-serif" Foreground="#152236"
         Width="1270" Height="850" MinWidth="980" MinHeight="670">
   <Window.Styles>
     <Style Selector="Button">
@@ -16,7 +17,7 @@
       <Setter Property="Foreground" Value="#213C59"/>
     </Style>
     <Style Selector="Button.primary">
-      <Setter Property="Background" Value="#086D73"/>
+      <Setter Property="Background" Value="#007E79"/>
       <Setter Property="Foreground" Value="White"/>
     </Style>
     <Style Selector="TextBox">
@@ -26,63 +27,101 @@
       <Setter Property="FontSize" Value="13"/>
     </Style>
     <Style Selector="TextBlock.muted">
-      <Setter Property="Foreground" Value="#536D87"/>
+      <Setter Property="Foreground" Value="#58677A"/>
       <Setter Property="FontSize" Value="13"/>
     </Style>
     <Style Selector="Border.panel">
-      <Setter Property="CornerRadius" Value="10"/>
-      <Setter Property="BorderBrush" Value="#DAE3EC"/>
+      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="BorderBrush" Value="#DFE5EB"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Background" Value="White"/>
     </Style>
   </Window.Styles>
-  <Grid RowDefinitions="68,*,44">
-    <Border Background="#122C46" Padding="24,0">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="13">
-        <Border Width="34" Height="34" CornerRadius="8" Background="#21B5AB">
-          <PathIcon Width="22" Height="22" Foreground="White" Data="M8 1H14V8H21V14H14V21H8V14H1V8H8Z"/>
-        </Border>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-          <TextBlock Text="MedProvenance" FontSize="18" FontWeight="SemiBold" Foreground="White"/>
-          <TextBlock Text="医学影像科研工作台" FontSize="11" Foreground="#A7C3D5"/>
+  <Grid ColumnDefinitions="225,*" RowDefinitions="64,*,42">
+    <Border Grid.RowSpan="3" Background="White" BorderBrush="#DFE5EB" BorderThickness="0,0,1,0" Padding="13,0">
+      <Grid RowDefinitions="64,Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+          <Viewbox Width="34" Height="34">
+            <Canvas Width="36" Height="32">
+              <Path Fill="#1478BF" Data="M1 23L18 16L35 23L18 30Z"/>
+              <Path Fill="#04A3BC" Data="M1 16L18 9L35 16L18 23Z"/>
+              <Path Fill="#03B6A1" Data="M1 9L18 2L35 9L18 16Z"/>
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="MedProvenance" FontSize="18" FontWeight="Bold" VerticalAlignment="Center"/>
         </StackPanel>
-        <TextBlock Grid.Column="3" Text="{Binding Identity}" VerticalAlignment="Center" Foreground="#D7E6F0"/>
-        <Button Grid.Column="4" Content="连接服务" Classes="primary" Command="{Binding ConnectCommand}" IsEnabled="{Binding Available}"/>
+        <ListBox Grid.Row="1" Margin="0,12,0,18" BorderThickness="0" Background="White" SelectedIndex="{Binding Section, Mode=TwoWay}">
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem">
+              <Setter Property="Padding" Value="14,12"/>
+              <Setter Property="CornerRadius" Value="8"/>
+              <Setter Property="Margin" Value="0,2"/>
+              <Setter Property="FontSize" Value="15"/>
+            </Style>
+            <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+              <Setter Property="Background" Value="#E3F5F2"/>
+              <Setter Property="Foreground" Value="#006D69"/>
+              <Setter Property="CornerRadius" Value="8"/>
+            </Style>
+          </ListBox.Styles>
+          <ListBoxItem>
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <PathIcon Width="17" Height="17" Data="M2 2H22V22H2ZM4 4V17L9 12L13 16L16 13L20 17V4Z" />
+              <TextBlock Text="影像导入"/>
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem>
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <PathIcon Width="17" Height="17" Data="M4 3H9V1H15V3H20V23H4ZM6 5V21H18V5H15V7H9V5ZM8 10H16V12H8ZM8 15H16V17H8Z"/>
+              <TextBlock Text="暂存审阅"/>
+            </StackPanel>
+          </ListBoxItem>
+        </ListBox>
+        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="10" Margin="6,0" IsEnabled="{Binding Available}">
+            <TextBlock Classes="muted" Text="数据集"/>
+            <TextBox Text="{Binding Name}" Watermark="新数据集名称" MaxLength="200"/>
+            <Button Content="创建数据集" Command="{Binding CreateDatasetCommand}" IsEnabled="{Binding Connected}"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+            <Border Height="1" Margin="0,6" Background="#E9EDF2"/>
+            <TextBlock Text="{Binding Imported}" FontWeight="SemiBold"/>
+            <TextBlock Classes="muted" Text="{Binding Folder}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Classes="muted" Text="API 地址"/>
+            <TextBox Text="{Binding ApiAddress}" ToolTip.Tip="{Binding ApiAddress}"/>
+          </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="3" BorderBrush="#DFE5EB" BorderThickness="0,1,0,0" Padding="6,16">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <Border Background="#D9F3EF" CornerRadius="20" Width="36" Height="36">
+              <TextBlock Text="MP" Foreground="#006D69" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold"/>
+            </Border>
+            <StackPanel Grid.Column="1">
+              <TextBlock Text="{Binding Identity}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Classes="muted" Text="桌面科研工作台"/>
+            </StackPanel>
+          </Grid>
+        </Border>
       </Grid>
     </Border>
-    <Grid Grid.Row="1" Margin="20,16" ColumnDefinitions="232,*" ColumnSpacing="18">
-      <Border Classes="panel" Padding="16,20" IsEnabled="{Binding Available}">
-        <Grid RowDefinitions="*,Auto">
-          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="12">
-              <TextBlock Text="项目环境" FontSize="16" FontWeight="SemiBold"/>
-              <TextBlock Classes="muted" Text="API 地址"/>
-              <TextBox Text="{Binding ApiAddress}" ToolTip.Tip="{Binding ApiAddress}"/>
-              <Border Height="1" Background="#E4EBF2" Margin="0,5"/>
-              <TextBlock Classes="muted" Text="当前数据集"/>
-              <ComboBox HorizontalAlignment="Stretch" PlaceholderText="请先连接" ItemsSource="{Binding Datasets}"
-                        SelectedItem="{Binding Dataset}" IsEnabled="{Binding Connected}"/>
-              <TextBox Text="{Binding Name}" Watermark="新数据集名称" MaxLength="200"/>
-              <Button Content="创建数据集" Command="{Binding CreateDatasetCommand}" IsEnabled="{Binding Connected}"
-                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
-              <Border Height="1" Background="#E4EBF2" Margin="0,5"/>
-              <TextBlock Classes="muted" Text="当前登记"/>
-              <TextBlock Text="{Binding Imported}" FontWeight="SemiBold" FontSize="16"/>
-              <TextBlock Classes="muted" Text="{Binding Folder}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"/>
-            </StackPanel>
-          </ScrollViewer>
-          <StackPanel Grid.Row="1" Spacing="4">
-            <TextBlock Classes="muted" Text="Manifest v4  ·  Merkle v2"/>
-            <TextBlock Classes="muted" Text="仅用于科研，不用于诊断"/>
-          </StackPanel>
-        </Grid>
-      </Border>
-      <TabControl Grid.Column="1" x:Name="Sections">
-        <TabItem Header="影像导入">
-          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14" Margin="0,12,0,0">
+    <Border Grid.Column="1" Background="White" BorderBrush="#DFE5EB" BorderThickness="0,0,0,1" Padding="24,0">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="14" IsEnabled="{Binding Available}">
+        <ComboBox Width="190" PlaceholderText="选择数据集" ItemsSource="{Binding Datasets}" BorderThickness="0"
+                  SelectedItem="{Binding Dataset}" IsEnabled="{Binding Connected}" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Text="›" Classes="muted" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="2" FontFamily="Consolas" Text="{Binding RefName}" MaxWidth="130" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="3" Text="›" Classes="muted" VerticalAlignment="Center"/>
+        <Border Grid.Column="4" Background="#F3F6F8" CornerRadius="6" Padding="12,6" HorizontalAlignment="Left" VerticalAlignment="Center">
+          <TextBlock Text="{Binding BaseLabel}" FontSize="13"/>
+        </Border>
+        <Button Grid.Column="5" Content="连接服务" Classes="primary" Command="{Binding ConnectCommand}" VerticalAlignment="Center"/>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="1" Grid.Column="1" Margin="24">
+      <Grid IsVisible="{Binding ImportVisible}">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14" Margin="0">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <StackPanel Spacing="3">
-                <TextBlock Text="本地影像" FontSize="21" FontWeight="SemiBold"/>
+                <TextBlock Text="影像导入" FontSize="27" FontWeight="Bold"/>
                 <TextBlock Text="{Binding Summary}" Classes="muted"/>
               </StackPanel>
               <Button Grid.Column="1" Content="选择目录" Click="ChooseFolder" IsEnabled="{Binding Available}" VerticalAlignment="Center"/>
@@ -149,12 +188,13 @@
               <Button Grid.Column="4" Content="导入所选" Classes="primary" Command="{Binding ImportSelectedCommand}" IsEnabled="{Binding Connected}"/>
             </Grid>
           </Grid>
-        </TabItem>
-      </TabControl>
+      </Grid>
+      <views:WorkspaceView IsVisible="{Binding StagingVisible}"/>
     </Grid>
-    <Border Grid.Row="2" Padding="20,0" Background="White" BorderBrush="#DAE3EC" BorderThickness="0,1,0,0">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+    <Border Grid.Column="1" Grid.Row="2" Padding="24,0" Background="White" BorderBrush="#DFE5EB" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
         <TextBlock Text="{Binding Status}" Foreground="#35546C" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="2" Text="仅供科研" Classes="muted" VerticalAlignment="Center"/>
         <Button Grid.Column="1" Padding="12,5" IsVisible="{Binding !Available}" Content="取消" Command="{Binding CancelCommand}"/>
       </Grid>
     </Border>

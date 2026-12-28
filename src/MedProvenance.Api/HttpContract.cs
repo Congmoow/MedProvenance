@@ -20,7 +20,8 @@ internal static class HttpContract
     }
 
     public static async Task<IResult> PageAsync<T>(HttpContext context, PlatformSession db,
-        Func<Position?,int,Task<List<T>>> query, Func<T,Position> position, string filters = "")
+        Func<Position?,int,Task<List<T>>> query, Func<T,Position> position, string filters = "",
+        Func<T,object>? project = null)
     {
         var q = context.Request.Query;
         int limit = 50;
@@ -43,6 +44,7 @@ internal static class HttpContract
         var more = rows.Count > limit;
         if (more) rows.RemoveAt(limit);
         var next = more ? protector.Protect(JsonSerializer.Serialize(position(rows[^1])), TimeSpan.FromMinutes(15)) : null;
+        if (project != null) return Results.Ok(new Page<object>(rows.Select(project).ToArray(), next, more));
         return Results.Ok(new Page<T>(rows, next, more));
     }
 

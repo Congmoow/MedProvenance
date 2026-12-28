@@ -76,8 +76,10 @@ public sealed class DesktopTests
             Assert.Equal(2,vm.FrameCount);
             await vm.NextCommand.ExecuteAsync(null);
             Assert.Equal(2,vm.Frame);
+            Assert.Contains("NIfTI",vm.PreviewCaption);
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => window.UpdateLayout(),
                 Avalonia.Threading.DispatcherPriority.Background);
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
             using var capture=window.CaptureRenderedFrame();
             Assert.NotNull(capture);
             Assert.True(capture.PixelSize.Width>=width);
@@ -88,6 +90,52 @@ public sealed class DesktopTests
             }
             if (Environment.GetEnvironmentVariable("MVM_UI_TEST_OUTPUT") is { } path)
                 capture.Save(Path.Combine(path,$"desktop-{width}.png"));
+        }
+        finally
+        {
+            window.Close();
+            temp.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task WorkspaceRejectsEmptySelectionAndCanStageAnImportedSlice()
+    {
+        var temp=Directory.CreateTempSubdirectory("mvm-workspace-");
+        var vm=new MainWindowViewModel { Section=1 };
+        var window=new MainWindow { DataContext=vm,Width=1160,Height=760 };
+        try
+        {
+            window.Show();
+            await vm.StageSelectedCommand.ExecuteAsync(null);
+            Assert.Contains("请先选中",vm.Status);
+            if (Environment.GetEnvironmentVariable("MVM_TEST_API") is { } api)
+            {
+                vm.ApiAddress=api;
+                await vm.ConnectCommand.ExecuteAsync(null);
+                Assert.True(vm.Connected,vm.Status);
+                vm.Name="桌面测试 "+Guid.NewGuid().ToString("N")[..6];
+                await vm.CreateDatasetCommand.ExecuteAsync(null);
+                Assert.NotNull(vm.Dataset);
+                await File.WriteAllBytesAsync(Path.Combine(temp.FullName,"a.nii"),Volume());
+                await File.WriteAllBytesAsync(Path.Combine(temp.FullName,"b.nii"),Volume());
+                await vm.Scan(temp.FullName);
+                await vm.ImportAllCommand.ExecuteAsync(null);
+                Assert.True(vm.Registered.Count==2,vm.Status);
+                await vm.AddToWorkspaceCommand.ExecuteAsync(null);
+                Assert.True(vm.WorkItems.Count==2,vm.Status);
+                vm.CheckedItems.Add(vm.WorkItems[0]);
+                await vm.StageSelectedCommand.ExecuteAsync(null);
+                Assert.True(vm.WorkItems.Count(x=>x.State=="已暂存")==1,vm.Status);
+                Assert.StartsWith("预览通过",vm.Validation);
+            }
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => window.UpdateLayout(),
+                Avalonia.Threading.DispatcherPriority.Background);
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick(3);
+            using var capture=window.CaptureRenderedFrame();
+            Assert.NotNull(capture);
+            if (Environment.GetEnvironmentVariable("MVM_UI_TEST_OUTPUT") is { } path)
+                capture.Save(Path.Combine(path,"desktop-workspace.png"));
         }
         finally
         {

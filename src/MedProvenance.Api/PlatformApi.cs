@@ -17,6 +17,7 @@ internal static class PlatformApi
         builder.Services.AddScoped<Datasets>();
         builder.Services.AddScoped<ContentStore>();
         builder.Services.AddScoped<Imports>();
+        builder.Services.AddScoped<Workspaces>();
         bool isTest = builder.Environment.IsEnvironment("Test") || builder.Environment.IsDevelopment();
         var approved = builder.Configuration.GetSection("Imports:ApprovedTestReports").Get<string[]>() ?? [];
         builder.Services.AddSingleton(new ImportPolicy(isTest, approved.ToHashSet(StringComparer.Ordinal)));
@@ -29,6 +30,8 @@ internal static class PlatformApi
             o.SerializerOptions.AllowDuplicateProperties = false;
             o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;
             o.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+            o.SerializerOptions.RespectRequiredConstructorParameters = true;
+            o.SerializerOptions.RespectNullableAnnotations = true;
         });
         var oidc = builder.Configuration.GetSection(OidcOptions.SectionName).Get<OidcOptions>() ?? new();
         builder.Services.AddSingleton(oidc);
@@ -100,6 +103,7 @@ internal static class PlatformApi
             HttpContract.PageAsync<DatasetRef>(http, db, (p, n) => datasets.RefsAsync(id, p, n), r => new(r.CreatedAt, r.Id)))
             .WithName("listRefs");
         api.MapImports();
+        api.MapWorkspaces();
         return api;
     }
 }
