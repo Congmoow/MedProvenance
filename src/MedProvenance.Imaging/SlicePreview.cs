@@ -32,7 +32,8 @@ public sealed record SlicePreview(int Width, int Height, int Frame, int FrameCou
 
     public SlicePreview Overlay(SlicePreview mask)
     {
-        if (mask.Width != Width || mask.Height != Height || Pixels.Length == 0 || mask.Kind != "SEG")
+        if (mask.Width != Width || mask.Height != Height || Pixels.Length == 0 ||
+            mask.Kind != "SEG" || mask.Pixels.Length != Pixels.Length)
             throw new InvalidDataException("掩码与当前切片不匹配。");
         var blended = (byte[])Pixels.Clone();
         for (var i = 0; i < blended.Length; i += 4)
@@ -83,13 +84,23 @@ public sealed record SlicePreview(int Width, int Height, int Frame, int FrameCou
         var index = Math.Clamp(requested ?? 0, 0, count - 1);
         if (ds.InternalTransferSyntax.IsEncapsulated)
             throw new InvalidDataException("此压缩传输语法需要解码器。");
-        var data = pixels.GetFrame(index).Data;
         if (pixels.BitsAllocated == 1)
         {
+            // 原生单比特帧连续排列，第二帧可能从前一帧最后一个字节的中间开始。
+            if (pixels.SamplesPerPixel != 1 || ds.InternalTransferSyntax == DicomTransferSyntax.ExplicitVRBigEndian)
+                throw new InvalidDataException("不支持该单比特像素布局。");
+            var buffer = ds.GetDicomItem<DicomElement>(DicomTag.PixelData)?.Buffer;
+            if (buffer == null || buffer.Size < ((long)length * count + 7) / 8)
+                throw new InvalidDataException("单比特像素数据不完整。");
+            var start = (long)index * length;
+            int offset = (int)(start % 8);
+            var packed = new byte[(offset + length + 7) / 8];
+            buffer.GetByteRange(start / 8, packed.Length, packed);
             var mask = new byte[length * 4];
             for (int i = 0; i < length; i++)
             {
-                if ((data[i >> 3] & (1 << (i & 7))) == 0) continue;
+                var bit = offset + i;
+                if ((packed[bit >> 3] & (1 << (bit & 7))) == 0) continue;
                 mask[4 * i] = 12;
                 mask[4 * i + 1] = 211;
                 mask[4 * i + 2] = 168;
@@ -97,6 +108,7 @@ public sealed record SlicePreview(int Width, int Height, int Frame, int FrameCou
             }
             return new(w, h, index, count, "SEG", mask);
         }
+        var data = pixels.GetFrame(index).Data;
         if (pixels.SamplesPerPixel == 3 && pixels.BitsAllocated == 8
             && ds.GetSingleValueOrDefault(DicomTag.PhotometricInterpretation, "") == "RGB")
         {

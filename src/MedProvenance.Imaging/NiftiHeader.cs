@@ -9,6 +9,10 @@ namespace MedProvenance.Imaging;
 public sealed record NiftiHeader(int[] Dimensions, int Datatype, int BytesPerVoxel, bool BigEndian,
     long Offset, double Scale, double Intercept, JsonElement Semantic, int HeaderLength)
 {
+    // 空间单位仅用于本机叠加检查，不改变冻结的语义字段与摘要。
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int SpatialUnits { get; init; }
+
     public static bool Matches(ReadOnlySpan<byte> start) => start.Length >= 4 &&
         (BinaryPrimitives.ReadInt32LittleEndian(start) is 348 or 540
         || BinaryPrimitives.ReadInt32BigEndian(start) is 348 or 540);
@@ -104,7 +108,10 @@ public sealed record NiftiHeader(int[] Dimensions, int Datatype, int BytesPerVox
             qform_matrix = qform,
             sform_matrix = sform
         });
-        return new(dims, code, bytes, be, offset, slope, intercept, semantic, v2 ? 540 : 348);
+        return new(dims, code, bytes, be, offset, slope, intercept, semantic, v2 ? 540 : 348)
+        {
+            SpatialUnits = (v2 ? I32(500) : header[123]) & 7
+        };
     }
 
     private static string Number(double value)

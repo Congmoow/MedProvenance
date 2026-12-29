@@ -88,9 +88,20 @@ pwsh -NoProfile -File infra/scripts/stage1b-check.ps1 -LocalSamples -Screenshots
 ```powershell
 .venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a3.py --lidc --large
 .venv/Scripts/python.exe -I -B -X utf8 tests/imaging/run_samples.py
+.venv/Scripts/python.exe -I -B -X utf8 tests/imaging/run_masks.py
 ```
 
 跨语言检查从[本地子集](../../datasets/README.md)选择 DICOM 和 NIfTI，用 Python 计算独立语义摘要并与共享的 C# 影像库对照，检查二维像素输出、多帧与强度缩放。同步头检查仅覆盖规定字段，`READY` 表示内容已登记，不能作为像素质检通过的依据。
+
+最后一条命令按[本地分割检查](../imaging/run_masks.py)逐份选择一个来源候选。可用 `--datasets` 指定独立的只读来源。没有直接来源或存在重复来源时检查拒绝行为。若允许叠加，则用 pydicom 独立解码该帧，并与 C# 的显示掩码逐像素核对。只输出各集合的数量。
+
+### 本地标注叠加
+
+桌面选择「确认标注目标」只绑定目标集合。选择顺序不决定 SEG 帧次序。[DICOM 分割功能组](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_A.51.5.html)允许同一参考坐标系中的分割具有不同采样网格。[本地快检](../../src/MedProvenance.Imaging/AlignedMask.cs)只处理无需重采样的情况。
+
+- 二值 SEG 先按[来源引用和功能组](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_C.7.6.16.2.html)定位唯一帧，再比对参考坐标系、行列、位置、方向与像素间距。目标为多帧时还需明确的来源帧号。按[原生像素数据规则](https://dicom.nema.org/medical/dicom/current/output/chtml/part05/chapter_8.html)读取跨字节边界的连续 1 位帧。
+- NIfTI 仅在三维尺寸、已知空间单位、有效空间编码和所选网格变换一致时叠加整数掩码。优先使用 sform，缺少时使用 qform。空间单位按 [NIfTI-1](https://github.com/NIFTI-Imaging/nifti_clib/blob/master/niftilib/nifti1.h) 和 [NIfTI-2](https://github.com/NIFTI-Imaging/nifti_clib/blob/master/nifti2/nifti2.h) 头字段读取，只影响本地预览，不加入协议语义摘要。
+- 无法唯一对应时保留原图并提示复核。合成测试覆盖帧乱序、重复来源、坐标偏移、无单位和不一致的网格，见[标注预览测试](../MedProvenance.E2E.Tests/MaskPreviewTests.cs)。本地显示不能替代深度质检或人工审阅。
 
 ## 桌面、工作区与异步提交
 

@@ -170,7 +170,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         _bindings[masks[0].RelativePath] = frames.Select(x => x.RelativePath).ToArray();
         _mask = masks[0];
-        Status = $"已明确绑定 {frames.Length} 份目标影像。请选择对应切片检查叠加。";
+        Status = $"已绑定 {frames.Length} 份目标影像。仅在切片对应关系与空间信息明确时叠加。";
+        _ = PreviewAsync(Frame - 1);
     }
 
     partial void OnCurrentChanged(LocalFile? value)
@@ -209,11 +210,30 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             var slice = await Task.Run(() => SlicePreview.Open(item.Path, frame, center, width));
+            var pairing = "";
             if (mask != null && item.Role == "image" && mask.CaseKey == item.CaseKey &&
                 _bindings.TryGetValue(mask.RelativePath, out var targets) && targets.Contains(item.RelativePath))
             {
-                var layer = await Task.Run(() => SlicePreview.Open(mask.Path, Array.IndexOf(targets, item.RelativePath)));
-                if (layer.Kind == "SEG" && layer.FrameCount == targets.Length) slice = slice.Overlay(layer);
+                // 确认绑定只确定目标集合，文件选择顺序不能确定 SEG 帧与源切片的对应关系。
+                pairing = "   ·   配对待复核，未叠加";
+                try
+                {
+                    if (File.GetLastWriteTimeUtc(item.Path) == item.LastWrite &&
+                        File.GetLastWriteTimeUtc(mask.Path) == mask.LastWrite)
+                    {
+                        var layer = await Task.Run(() => AlignedMask.Open(item.Path, mask.Path, slice.Frame));
+                        if (layer != null)
+                        {
+                            slice = slice.Overlay(layer);
+                            pairing = "   ·   已叠加标注";
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
+                    or FormatException or ArgumentException or FellowOakDicom.DicomException)
+                {
+                    pairing = "   ·   无法核对标注，已保留原图";
+                }
             }
             if (version != _previewVersion) return;
             Frame = slice.Frame + 1;
@@ -230,7 +250,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 for (int y = 0; y < slice.Height; y++)
                     Marshal.Copy(slice.Pixels, y * slice.Width * 4, fb.Address + y * fb.RowBytes, slice.Width * 4);
             Image = bitmap;
-            PreviewCaption = $"{slice.Kind}   ·   {slice.Width} × {slice.Height}   ·   {Frame} / {FrameCount}";
+            PreviewCaption = $"{slice.Kind}   ·   {slice.Width} × {slice.Height}   ·   {Frame} / {FrameCount}{pairing}";
         }
         catch (Exception)
         {
