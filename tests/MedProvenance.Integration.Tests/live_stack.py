@@ -28,9 +28,19 @@ from mvm_oidc_mock.server import create_oidc_mock_server  # noqa: E402
 
 
 def available_port():
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
+    # Windows 下服务实际启动可能晚于选端口数十秒，避开默认的出站动态端口区间。
+    for _ in range(32):
+        with socket.socket() as sock:
+            if os.name == "nt":
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                port = 20000 + secrets.randbelow(26000) if os.name == "nt" else 0
+                sock.bind(("127.0.0.1", port))
+                sock.listen(1)
+            except OSError:
+                continue
+            return sock.getsockname()[1]
+    raise RuntimeError("未能为隔离服务分配可监听的回环端口")
 
 
 def request(base, path, token=None, *, method="GET", body=None, key=None, status=200, mime=None):
