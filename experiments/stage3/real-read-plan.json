@@ -1,0 +1,54 @@
+{
+  "revision": 1,
+  "seed": 20261229,
+  "preflight_count": 1000,
+  "ingestion_workers": 4,
+  "preparation": "normal_import_checks_without_release",
+  "groups": [
+    {
+      "name": "mr",
+      "sources": {
+        "prostatex": [
+          "MR"
+        ]
+      },
+      "objects": 100000,
+      "reads": 100
+    },
+    {
+      "name": "mixed",
+      "sources": {
+        "ct-org": [
+          "volume"
+        ],
+        "brats": [
+          "flair",
+          "t1",
+          "t1ce",
+          "t2"
+        ]
+      },
+      "objects": 46,
+      "reads": 46
+    }
+  ],
+  "selection": "unique_sha256_ascending",
+  "full": "export_then_download_and_verify_every_member",
+  "full_repeats": 1,
+  "modes": [
+    "ORIGIN",
+    "LAN",
+    "LOCAL",
+    "DAMAGED_LOCAL"
+  ],
+  "repeats": 5,
+  "corruption": "toggle_one_byte_of_each_local_copy",
+  "check_first_frame": "first_verified_and_decoded_slice",
+  "e3_sensitivity": {
+    "collection": "prostatex",
+    "size": 100000,
+    "repeats": 1,
+    "conditions": "same_plan_after_service_pilots_finish",
+    "model_input": false
+  }
+}
