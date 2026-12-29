@@ -66,17 +66,61 @@ public sealed partial class Workspaces(PlatformSession db, ContentStore store, I
             return await InsertAsync(branch);
         }, () => db.RequireDatasetAsync(dataset, edit: true));
 
-    public Task<List<ChangePageItem>> ChangesAsync(Workspace ws, Position? after, int take) =>
-        db.ManyAsync<ChangePageItem>("""
+    private const string NetChanges = """
+        c.workspace_id=@id AND c.change_type<>'UNCHANGED'
+        AND (CAST(@actor AS text) IS NULL OR c.actor_kind=@actor)
+        AND (CAST(@layer AS text) IS NULL OR c.source_layer=@layer)
+        """;
+
+    private const string ChangePageScope = NetChanges + """
+
+        AND (CAST(@objectId AS uuid) IS NULL OR c.object_id=@objectId)
+        """;
+
+    public Task<long> ChangeCountAsync(Workspace ws, ChangeFilter filter, Guid? objectId) =>
+        db.RequiredAsync<long>("SELECT count(*) FROM workspace_changes c WHERE " + ChangePageScope,
+            new { ws.Id, actor = filter.ActorKind, layer = filter.SourceLayer, objectId });
+
+    public Task<List<ChangePageItem>> ChangesAsync(Workspace ws, Position? after, int take, ChangeFilter filter,
+        Guid? objectId, bool review)
+    {
+        // 先取一页再投影，避免在大工作区传送全部前后状态。筛选和计数共用同一修订及条件。
+        const string page = "WITH listed AS (SELECT c.* FROM workspace_changes c WHERE " + ChangePageScope + """
+
+            AND (CAST(@at AS timestamptz) IS NULL OR (c.created_at,c.id)<(@at,@last))
+            ORDER BY c.created_at DESC,c.id DESC LIMIT @take)
+
+            """;
+        const string summary = """
+            SELECT c.id,c.created_at,jsonb_build_object('id',c.id,'object_id',c.object_id,
+                'change_type',c.change_type,'change_revision',c.change_revision,
+                'case_id',coalesce(c.after_state_json,c.before_state_json)->>'case_id',
+                'relative_path',coalesce(c.after_state_json,c.before_state_json)->>'relative_path',
+                'actor_kind',c.actor_kind,'source_layer',c.source_layer,
+                'staged_change_revision',s.source_change_revision)::text AS value
+            FROM listed c LEFT JOIN staging_items s ON s.workspace_id=c.workspace_id AND s.object_id=c.object_id
+            ORDER BY c.created_at DESC,c.id DESC
+            """;
+        const string full = """
             SELECT id,created_at,jsonb_build_object('id',id,'workspace_id',workspace_id,'object_id',object_id,
                 'change_type',change_type,'change_revision',change_revision,'before_state',before_state_json,
                 'after_state',after_state_json,'actor_kind',actor_kind,'source_layer',source_layer,
                 'provenance_meta',provenance_meta,'workspace_lock_version',@lockVersion::bigint)::text AS value
-            FROM workspace_changes
-            WHERE workspace_id=@id AND change_type<>'UNCHANGED'
-              AND (CAST(@at AS timestamptz) IS NULL OR (created_at,id)<(@at,@last))
-            ORDER BY created_at DESC,id DESC LIMIT @take
-            """, new { ws.Id, ws.LockVersion, at = after?.CreatedAt, last = after?.Id, take });
+            FROM listed ORDER BY created_at DESC,id DESC
+            """;
+        return db.ManyAsync<ChangePageItem>(page + (review ? summary : full),
+            new
+            {
+                ws.Id,
+                ws.LockVersion,
+                actor = filter.ActorKind,
+                layer = filter.SourceLayer,
+                objectId,
+                at = after?.CreatedAt,
+                last = after?.Id,
+                take
+            });
+    }
 
     private sealed record ObjectLink(Guid Id, string ObjectType, string SubjectCode);
 

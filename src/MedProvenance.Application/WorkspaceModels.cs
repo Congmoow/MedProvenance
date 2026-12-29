@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using MedProvenance.Protocol;
 
 namespace MedProvenance.Application;
@@ -21,10 +22,22 @@ public sealed record WorkspaceChange(Guid Id, Guid WorkspaceId, Guid ObjectId, s
     JsonElement ProvenanceMeta, long WorkspaceLockVersion);
 
 public sealed record ChangePageItem(Guid Id, DateTime CreatedAt, string Value);
+public sealed record ChangeFilter(string? ActorKind = null, string? SourceLayer = null, bool AllChanges = false)
+{
+    public void Validate()
+    {
+        if (AllChanges != (ActorKind == null && SourceLayer == null)
+            || ActorKind is not (null or "HUMAN" or "QC_WORKER" or "AI_AGENT")
+            || SourceLayer is not null && (string.IsNullOrWhiteSpace(SourceLayer) || SourceLayer.Length > 64))
+            throw Errors.Invalid("请选择有效的变更来源或逻辑层，或仅指定全部净变更。");
+    }
+}
 public sealed record BatchChanges(Guid WorkspaceId, long WorkspaceLockVersion, int RecordedCount, WorkspaceChange[] Items);
 public sealed record Stage(long ExpectedWorkspaceLockVersion, Guid[]? ObjectIds = null,
-    bool StageAll = false, string[]? SourceLayers = null);
-public sealed record Unstage(long ExpectedWorkspaceLockVersion, Guid[]? ObjectIds = null, bool UnstageAll = false);
+    bool StageAll = false, string[]? SourceLayers = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChangeFilter? ChangeFilter = null);
+public sealed record Unstage(long ExpectedWorkspaceLockVersion, Guid[]? ObjectIds = null, bool UnstageAll = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ChangeFilter? ChangeFilter = null);
 public sealed record Staged(Guid ObjectId, long SourceChangeRevision, ObjectState? BeforeState,
     ObjectState? StagedState, string StagedStateDigest, bool Selected)
 {

@@ -54,3 +54,17 @@ python -m venv .venv
 参数 JSON 与 metadata 的十进制小数使用规范字符串。API 中 run 一次只绑定一个已登记 `experiment_input_id`，与 42 表 DDL 一致；多输入联合实验需要另行设计关联表，不能将数组静默丢成首项。
 
 代码尚未实现的条件门禁：真实 `.NET 10` HTTP 端到端、Temporal 历史重放与故障恢复、实际部署 `trust-root.json` 与四节点 Besu 链视图核验。原生 PostgreSQL 16.6 绿地 42 表建库、语句级 `COPY` 触发器、双会话锁序与 15/15 Foundry 合约测试均已通过；它们不替代完整业务服务或跨系统并发验收。
+
+## 工作区审阅的内容协商
+
+原有 `application/json` 仍为默认格式。旧客户端请求的变更页、暂存索引、变更写入回执和暂存预览不增加字段。以下格式在 `Accept` 中单独指定，服务按同一身份和工作区权限执行，与原来的幂等键和锁版本规则兼容。
+
+| 请求 | 可选媒体类型 | 内容 |
+|---|---|---|
+| GET 工作区 changes | `application/vnd.medprovenance.workspace-review+json` | 当前页的病例、文件、变更类别、来源、逻辑层、当前和暂存修订，附带筛选总数与页游标 |
+| GET 工作区 staging/preview | `application/vnd.medprovenance.workspace-review+json` | 原始预览及候选快照中的异常样本身份、病例和文件路径，不返回整份暂存明细 |
+| POST 工作区 staging 或 staging:unstage-batch | `application/vnd.medprovenance.staging-receipt+json` | 工作区身份、修订、暂存摘要和已选总数 |
+
+变更页可组合 `actor_kind`、`source_layer` 和 `object_id`。工作区修订过期时，显式给定的 `expected_workspace_lock_version` 会得到 409 WORKSPACE_MOVED。游标绑定请求用户、工作区、修订、响应格式及筛选条件。更换条件应从第一页开始。
+
+两种批量暂存写入均可单独设置 `change_filter`，按当前净变更的来源与逻辑层取交集。例如 `{"expected_workspace_lock_version":7,"change_filter":{"actor_kind":"QC_WORKER","source_layer":"curation"}}`。仅用 `{"all_changes":true}` 作为筛选对象时匹配全部净变更。旧选择器与新筛选不能混用。详见[跨页与旧客户端回归](../../tests/MedProvenance.Integration.Tests/run_review.py)。

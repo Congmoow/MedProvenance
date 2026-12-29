@@ -9,7 +9,7 @@ public sealed partial class Workspaces
     private sealed record Assessment(string Sha256, Guid? SeriesId, string? Outcome, bool Phi, bool Drift);
 
     // 来源计数针对工作区的全部当前变化。领域门禁只看基础快照与已冻结修订合成的候选快照。
-    private async Task<(object, object)> ReviewAsync(Workspace ws, IReadOnlyDictionary<Guid, ObjectState> states,
+    private async Task<(object, object, HashSet<Guid>)> ReviewAsync(Workspace ws, IReadOnlyDictionary<Guid, ObjectState> states,
         Guid[] fileIds, HashSet<string> blocked, SplitConflict[] leakage)
     {
         var origins = await db.ManyAsync<Origin>("""
@@ -31,12 +31,15 @@ public sealed partial class Workspaces
         var members = states.Values.ToArray();
         var buckets = new List<object>();
         var flagged = new HashSet<Guid>();
+        var samples = new HashSet<Guid>();
         Guid[] Bucket(string category, string severity, IEnumerable<Guid> ids)
         {
             var unique = ids.Distinct().Order().ToArray();
             if (unique.Length == 0) return unique;
             flagged.UnionWith(unique);
-            buckets.Add(new { category, severity, count = unique.Length, sample_object_ids = unique.Take(20).ToArray() });
+            var sample = unique.Take(20).ToArray();
+            samples.UnionWith(sample);
+            buckets.Add(new { category, severity, count = unique.Length, sample_object_ids = sample });
             return unique;
         }
         IEnumerable<Guid> Objects(IEnumerable<string> hashes)
@@ -85,6 +88,6 @@ public sealed partial class Workspaces
             subject_split_leakage_cases = leakage.Where(x => x.Kind == "SUBJECT_OVERLAP").Select(x => x.Key).ToArray(),
             cross_case_duplicate_sha256 = duplicates,
             quarantined_object_ids = quarantined
-        });
+        }, samples);
     }
 }

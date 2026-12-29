@@ -411,7 +411,7 @@ paths:
     get:
       operationId: listWorkspaceChanges
       summary: listWorkspaceChanges
-      description: 分页读取工作区当前未提交变更清单。
+      description: 分页读取当前净变更。筛选条件取交集，游标绑定修订、筛选及响应格式。指定修订已过期时返回 409 WORKSPACE_MOVED。显式请求 workspace-review 格式可取得匹配总数和当前页各对象的暂存修订，不含完整元数据。
       parameters:
       - name: workspace_id
         in: path
@@ -419,6 +419,38 @@ paths:
         schema: *id001
       - $ref: '#/components/parameters/Limit'
       - $ref: '#/components/parameters/Cursor'
+      - name: actor_kind
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - HUMAN
+          - QC_WORKER
+          - AI_AGENT
+      - name: source_layer
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+      - name: object_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          not:
+            const: 00000000-0000-0000-0000-000000000000
+      - name: expected_workspace_lock_version
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
       responses:
         '200':
           description: 成功；资源身份固定，状态含义见契约
@@ -426,6 +458,97 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/WorkspaceChangePage'
+            application/vnd.medprovenance.workspace-review+json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  workspace_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                    not:
+                      const: 00000000-0000-0000-0000-000000000000
+                  workspace_lock_version:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                  total_count:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                          not:
+                            const: 00000000-0000-0000-0000-000000000000
+                        object_id:
+                          type: string
+                          format: uuid
+                          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                          not:
+                            const: 00000000-0000-0000-0000-000000000000
+                        case_id:
+                          type: string
+                        relative_path:
+                          type: string
+                        change_type:
+                          type: string
+                          enum:
+                          - ADDED
+                          - DELETED
+                          - MODIFIED
+                          - MOVED
+                          - MOVED_AND_MODIFIED
+                          - UNCHANGED
+                        change_revision:
+                          type: integer
+                          minimum: 0
+                          maximum: 9007199254740991
+                        actor_kind:
+                          type: string
+                          enum:
+                          - HUMAN
+                          - QC_WORKER
+                          - AI_AGENT
+                        source_layer:
+                          type: string
+                        staged_change_revision:
+                          anyOf:
+                          - type: integer
+                            minimum: 0
+                            maximum: 9007199254740991
+                          - type: 'null'
+                      required:
+                      - id
+                      - object_id
+                      - case_id
+                      - relative_path
+                      - change_type
+                      - change_revision
+                      - actor_kind
+                      - source_layer
+                      - staged_change_revision
+                  next_cursor:
+                    anyOf:
+                    - type: string
+                    - type: 'null'
+                  has_more:
+                    type: boolean
+                required:
+                - workspace_id
+                - workspace_lock_version
+                - total_count
+                - items
+                - next_cursor
+                - has_more
         '401':
           $ref: '#/components/responses/Error401'
         '403':
@@ -551,7 +674,8 @@ paths:
     post:
       operationId: stageChanges
       summary: stageChanges
-      description: 将指定 object_ids（最多 1000 项）或全部变更（stage_all=true）固定加入 Staging Index。
+      description: 将指定 object_ids（最多 1000 项）或全部变更（stage_all=true）固定加入 Staging Index。可按 change_filter 选择净变更组。显式请求
+        staging-receipt 格式仅返回工作区、修订、摘要与暂存总数。
       parameters:
       - name: workspace_id
         in: path
@@ -565,6 +689,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/StagingIndex'
+            application/vnd.medprovenance.staging-receipt+json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  workspace_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                    not:
+                      const: 00000000-0000-0000-0000-000000000000
+                  workspace_lock_version:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                  staging_digest:
+                    type: string
+                    pattern: ^[0-9a-f]{64}$
+                  selected_object_count:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                required:
+                - workspace_id
+                - workspace_lock_version
+                - staging_digest
+                - selected_object_count
         '401':
           $ref: '#/components/responses/Error401'
         '403':
@@ -589,7 +740,8 @@ paths:
     post:
       operationId: unstageChangesBatch
       summary: unstageChangesBatch
-      description: 批量取消指定 object_ids（最多 1000 项）或全部已暂存项（unstage_all=true），保留工作区未提交编辑。
+      description: 批量取消指定 object_ids（最多 1000 项）或全部已暂存项（unstage_all=true），保留工作区未提交编辑。可按 change_filter 选择净变更组。显式请求
+        staging-receipt 格式仅返回工作区、修订、摘要与暂存总数。
       parameters:
       - name: workspace_id
         in: path
@@ -603,6 +755,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/StagingIndex'
+            application/vnd.medprovenance.staging-receipt+json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  workspace_id:
+                    type: string
+                    format: uuid
+                    pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                    not:
+                      const: 00000000-0000-0000-0000-000000000000
+                  workspace_lock_version:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                  staging_digest:
+                    type: string
+                    pattern: ^[0-9a-f]{64}$
+                  selected_object_count:
+                    type: integer
+                    minimum: 0
+                    maximum: 9007199254740991
+                required:
+                - workspace_id
+                - workspace_lock_version
+                - staging_digest
+                - selected_object_count
         '401':
           $ref: '#/components/responses/Error401'
         '403':
@@ -640,6 +819,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/StagingPreview'
+            application/vnd.medprovenance.workspace-review+json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  preview:
+                    $ref: '#/components/schemas/StagingPreview'
+                  samples:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      properties:
+                        object_id:
+                          type: string
+                          format: uuid
+                          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                          not:
+                            const: 00000000-0000-0000-0000-000000000000
+                        case_id:
+                          type: string
+                        relative_path:
+                          type: string
+                      required:
+                      - object_id
+                      - case_id
+                      - relative_path
+                required:
+                - preview
+                - samples
         '401':
           $ref: '#/components/responses/Error401'
         '403':
@@ -3296,6 +3505,34 @@ components:
             type: string
             minLength: 1
             maxLength: 64
+        change_filter:
+          type: object
+          additionalProperties: false
+          properties:
+            actor_kind:
+              type: string
+              enum:
+              - HUMAN
+              - QC_WORKER
+              - AI_AGENT
+            source_layer:
+              type: string
+              minLength: 1
+              maxLength: 64
+            all_changes:
+              type: boolean
+          required: []
+          anyOf:
+          - required:
+            - actor_kind
+          - required:
+            - source_layer
+          - required:
+            - all_changes
+            properties:
+              all_changes:
+                const: true
+          description: 对当前净变更取来源与逻辑层交集，或仅传 all_changes=true 选择全部净变更。不得与其他选择器混用。
       required:
       - expected_workspace_lock_version
       anyOf:
@@ -3308,8 +3545,10 @@ components:
         - stage_all
       - required:
         - source_layers
+      - required:
+        - change_filter
       description: 将指定 object_ids（最多 1000 项）、指定逻辑叠加层（source_layers，如 annotations/curation）或工作区全部未暂存变更（stage_all=true）固定加入
-        Staging Index；三者至少提供一个。
+        Staging Index；三者至少提供一个。也可单独提供 change_filter，按同一工作区修订一次处理筛选组。
     UnstageBatchRequest:
       type: object
       additionalProperties: false
@@ -3324,6 +3563,34 @@ components:
         unstage_all:
           type: boolean
           default: false
+        change_filter:
+          type: object
+          additionalProperties: false
+          properties:
+            actor_kind:
+              type: string
+              enum:
+              - HUMAN
+              - QC_WORKER
+              - AI_AGENT
+            source_layer:
+              type: string
+              minLength: 1
+              maxLength: 64
+            all_changes:
+              type: boolean
+          required: []
+          anyOf:
+          - required:
+            - actor_kind
+          - required:
+            - source_layer
+          - required:
+            - all_changes
+            properties:
+              all_changes:
+                const: true
+          description: 对当前净变更取来源与逻辑层交集，或仅传 all_changes=true 选择全部净变更。不得与其他选择器混用。
       required:
       - expected_workspace_lock_version
       anyOf:
@@ -3334,7 +3601,10 @@ components:
             const: true
         required:
         - unstage_all
-      description: 批量取消指定 object_ids（最多 1000 项）或全部已暂存项（unstage_all=true），保留工作区未提交编辑并推进一次 workspace_lock_version。
+      - required:
+        - change_filter
+      description: 批量取消指定 object_ids（最多 1000 项）或全部已暂存项（unstage_all=true），保留工作区未提交编辑并推进一次 workspace_lock_version。也可单独提供
+        change_filter，按同一工作区修订一次处理筛选组。
     StagingItem:
       type: object
       additionalProperties: false

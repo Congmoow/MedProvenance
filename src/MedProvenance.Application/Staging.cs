@@ -23,25 +23,40 @@ public sealed partial class Workspaces
             await TargetAsync(ws.DatasetId, ws.TargetRefId);
             var ids = command.ObjectIds ?? [];
             var layers = command.SourceLayers ?? [];
-            if ((!command.StageAll && ids.Length == 0 && layers.Length == 0) ||
+            var filter = command.ChangeFilter;
+            filter?.Validate();
+            if ((filter == null && !command.StageAll && ids.Length == 0 && layers.Length == 0) ||
+                (filter != null && (command.StageAll || command.ObjectIds != null || command.SourceLayers != null)) ||
                 command.ObjectIds is { Length: 0 or > 1000 } || command.SourceLayers is { Length: 0 or > 32 }
                 || ids.Contains(Guid.Empty) || ids.Distinct().Count() != ids.Length ||
                 layers.Any(l => string.IsNullOrWhiteSpace(l) || l.Length > 64) || layers.Distinct().Count() != layers.Length)
                 throw Errors.Invalid();
             if (undo)
             {
-                await db.ExecuteAsync("""
-                    DELETE FROM staging_items WHERE workspace_id=@id AND (@all OR object_id=ANY(@ids))
-                    """, new { id, all = command.StageAll, ids });
+                if (filter != null)
+                {
+                    await db.ExecuteAsync("""
+                        DELETE FROM staging_items s USING workspace_changes c
+                        WHERE s.workspace_id=c.workspace_id AND s.object_id=c.object_id AND
+
+                        """ + NetChanges, new { id, actor = filter.ActorKind, layer = filter.SourceLayer });
+                }
+                else
+                {
+                    await db.ExecuteAsync("""
+                        DELETE FROM staging_items WHERE workspace_id=@id AND (@all OR object_id=ANY(@ids))
+                        """, new { id, all = command.StageAll, ids });
+                }
             }
             else
             {
+                const string legacy = "workspace_id=@id AND (@all OR object_id=ANY(@ids) OR source_layer=ANY(@layers))";
                 var edits = await db.ManyAsync<CurrentEdit>("""
                     SELECT id,object_id,before_state_json::text AS before_json,after_state_json::text AS after_json,
-                        change_revision,change_type FROM workspace_changes
-                    WHERE workspace_id=@id AND (@all OR object_id=ANY(@ids) OR source_layer=ANY(@layers))
-                    ORDER BY object_id
-                    """, new { id, all = command.StageAll, ids, layers });
+                        change_revision,change_type FROM workspace_changes c WHERE
+
+                    """ + (filter == null ? legacy : NetChanges) + " ORDER BY object_id",
+                    new { id, all = command.StageAll, ids, layers, actor = filter?.ActorKind, layer = filter?.SourceLayer });
                 if (ids.Except(edits.Select(x => x.ObjectId)).Any()) throw Errors.Invalid("所选对象没有工作区修订。");
                 var values = edits.Where(x => x.ChangeType != "UNCHANGED").Select(e =>
                 {
@@ -79,7 +94,7 @@ public sealed partial class Workspaces
             return await SnapshotRows.LoadStageAsync(db, next);
         }, () => GetAsync(id, true));
 
-    public Task<object> PreviewAsync(Guid id) => db.TransactionAsync<object>(async () =>
+    public Task<object> PreviewAsync(Guid id, bool includeSamples = false) => db.TransactionAsync<object>(async () =>
     {
         var ws = await GetAsync(id, locked: true);
         var stage = await SnapshotRows.LoadStageAsync(db, ws);
@@ -104,13 +119,13 @@ public sealed partial class Workspaces
         if (blocked.Count > 0) Reject(ErrorCodes.FileQuarantined, "候选快照引用了隔离文件。");
         var leakage = SplitGuard.Frozen(states.Values);
         if (leakage.Length > 0) Reject(ErrorCodes.SubjectSplitLeakage, "同一病例或相同文件出现在不同划分。");
-        var (summary, guards) = await ReviewAsync(ws, states, files.Select(f => f.FileObjectId).ToArray(), blocked, leakage);
+        var (summary, guards, samples) = await ReviewAsync(ws, states, files.Select(f => f.FileObjectId).ToArray(), blocked, leakage);
         var branch = await db.RequiredAsync<DatasetRef>("SELECT * FROM dataset_refs WHERE id=@id", new { id = ws.TargetRefId });
         if (branch.State != "ACTIVE") Reject(ErrorCodes.BranchArchived, "目标分支已归档。");
         else if (branch.TargetCommitId != ws.BaseCommitId || branch.LockVersion != ws.BaseRefLockVersion)
             Reject(ErrorCodes.RefMoved, "目标分支已推进，请重新核对。");
         int Count(string kind) => changes.Count(x => x.ChangeType == kind);
-        return new
+        var preview = new
         {
             workspace_id = id,
             workspace_lock_version = ws.LockVersion,
@@ -127,6 +142,17 @@ public sealed partial class Workspaces
             conflicts = errors,
             semantic_triage = summary,
             domain_guard_checks = guards
+        };
+        if (!includeSamples) return preview;
+        // 异常归属冻结候选，不能用暂存之后的编辑覆盖样本文件名。
+        return new
+        {
+            preview,
+            samples = samples.Order().Select(key =>
+            {
+                var item = states[key];
+                return new { item.ObjectId, item.CaseId, item.RelativePath };
+            }).ToArray()
         };
     });
 }
