@@ -93,6 +93,9 @@ FIELDS.update(names("condition PathPadding MetadataPadding FileBytes logical_ite
 FIELDS.update(names("member_tuple_bytes path_bytes metadata_text_bytes heap_bytes index_bytes"))
 FIELDS.update(names("toast_bytes relations_bytes file_cpu_ns"))
 FIELDS.update(names("loops processed_bytes"))
+FIELDS.update(
+    names("missing_current missing_ancestor blocked_input restored_input_count checks final")
+)
 DIGESTS = names("""
 plan_sha256 design selection_digest root digest subset_digest output_digest payload_digest
 index_digest query_digest
@@ -109,7 +112,8 @@ commitment_changed file_changed manifest_changed missing_parent missing_parent_m
 missing_target parent_changed root_changed ANNOTATION_TARGET_STALE ANNOTATION_TARGET_MISSING
 ADDED DELETED MODIFIED MOVED UNCHANGED MOVED_AND_MODIFIED PASS same removed added moved
 replaced moved_modified metadata dicom_header volume mask sequential clock multiple rollback
-queue mirror pinned
+queue mirror pinned EVIDENCE_UNAVAILABLE EVIDENCE_MISMATCH UNREACHABLE NOT_CHECKED
+ACCESS_DENIED AVAILABLE EVIDENCE_REPLAY FULL short denied offline rpc_timeout changed
 """)
     | OPERATIONS
 )
@@ -440,6 +444,30 @@ def published(rows, proofs):
                     )
 
 
+def evidence_controls(rows):
+    expected = {
+        ("EVIDENCE_REPLAY", "denied"): ("INCOMPLETE", "ACCESS_DENIED"),
+        ("EVIDENCE_REPLAY", "offline"): ("INCOMPLETE", "UNREACHABLE"),
+        ("EVIDENCE_REPLAY", "changed"): ("EVIDENCE_MISMATCH", "NOT_CHECKED"),
+        ("FULL", "short"): ("FILE_MISMATCH", "AVAILABLE"),
+        ("FULL", "denied"): ("INCOMPLETE", "ACCESS_DENIED"),
+        ("FULL", "rpc_timeout"): ("INCOMPLETE", "UNREACHABLE"),
+    }
+    for row in rows:
+        actual = {(scope, case): (status, reason) for scope, case, status, reason in row["checks"]}
+        require(
+            row["missing_current"] == "RETRYABLE"
+            and row["missing_ancestor"] == "INCOMPLETE"
+            and row["blocked_input"] == "EVIDENCE_UNAVAILABLE"
+            and row["restored_input_count"] == row["events"] == 1
+            and row["final"] == "PASS"
+            and row["archive"]["archive_nodes"] == 3
+            and len(row["checks"]) == len(expected)
+            and actual == expected,
+            "独立故障对照不符合预期",
+        )
+
+
 NAMES = (
     "versions",
     "widths",
@@ -454,6 +482,7 @@ NAMES = (
     "sensitivity",
     "e4",
     "e4b",
+    "evidence-controls",
     "monitor",
 )
 DEST = ROOT / "docs/reviews/stage3/raw"
@@ -467,7 +496,8 @@ def read(directory):
             if name == "sensitivity":
                 path = directory / "sensitivity/e3.jsonl"
             elif (
-                name in ("e4", "e4b", "e2") and (directory / "compose-trial" / path.name).is_file()
+                name in ("e4", "e4b", "e2", "evidence-controls")
+                and (directory / "compose-trial" / path.name).is_file()
             ):
                 path = directory / "compose-trial" / path.name
         require(path.is_file(), name + " 缺少正式采集文件")
@@ -484,6 +514,7 @@ def read(directory):
     hashes(dataset["e3"], dataset["sensitivity"])
     restore(dataset["e2"])
     published(dataset["e4"], dataset["e4b"])
+    evidence_controls(dataset["evidence-controls"])
     for entry in dataset["monitor"]:
         require(
             entry["series"]["5"] == 4

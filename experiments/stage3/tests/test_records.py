@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from records import safe, unique  # noqa: E402
+from records import evidence_controls, safe, unique  # noqa: E402
 
 
 def test_fields_only_accept_planned_values():
@@ -34,3 +34,28 @@ def test_no_replacement_with_duplicate_run():
     for labels in ([1, 2], [1, 2, 2], [1, 2, 3, 2], [1, 2, 4]):
         with pytest.raises(ValueError):
             unique(labels, range(1, 4), "缺失或重复")
+
+
+def test_chain_timeout_is_not_missing_source_evidence():
+    row = dict(
+        missing_current="RETRYABLE",
+        missing_ancestor="INCOMPLETE",
+        blocked_input="EVIDENCE_UNAVAILABLE",
+        restored_input_count=1,
+        archive={"archive_nodes": 3},
+        events=1,
+        final="PASS",
+        checks=[
+            ["EVIDENCE_REPLAY", "denied", "INCOMPLETE", "ACCESS_DENIED"],
+            ["EVIDENCE_REPLAY", "offline", "INCOMPLETE", "UNREACHABLE"],
+            ["EVIDENCE_REPLAY", "changed", "EVIDENCE_MISMATCH", "NOT_CHECKED"],
+            ["FULL", "short", "FILE_MISMATCH", "AVAILABLE"],
+            ["FULL", "denied", "INCOMPLETE", "ACCESS_DENIED"],
+            ["FULL", "rpc_timeout", "INCOMPLETE", "UNREACHABLE"],
+        ],
+    )
+    safe(row)
+    evidence_controls([row])
+    row["checks"][-1][-1] = "MISSING"
+    with pytest.raises(ValueError, match="故障对照"):
+        evidence_controls([row])
