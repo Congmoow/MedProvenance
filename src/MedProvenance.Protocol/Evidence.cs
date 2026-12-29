@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -51,7 +52,8 @@ public static class Evidence
             Check(descriptor.EvidenceBundleSchemaVersion == "1.0" &&
                 descriptor.CanonicalizationScheme == ProtocolConstants.CanonicalizationScheme &&
                 descriptor.DatasetId == dataset && descriptor.DatasetCommitId == target &&
-                descriptor.ManifestDigest == expectedManifest && descriptor.Nodes.Length != 0 &&
+                descriptor.ManifestDigest == expectedManifest && descriptor.Nodes is { Length: > 0 } &&
+                Array.TrueForAll(descriptor.Nodes, node => node != null) &&
                 descriptor.Nodes[^1].CommitId == target && descriptor.Nodes[^1].ManifestDigest == expectedManifest);
             Guid? previous = null;
             Snapshot? snapshot = null;
@@ -73,7 +75,8 @@ public static class Evidence
                 component = "CHANGESET";
                 status = "CHANGESET_MISMATCH";
                 var delta = await Load<Changeset>(node.ChangesetDigest);
-                Check(delta.DatasetId == dataset && delta.ParentCommitId == previous &&
+                Check(delta.Items != null && Array.TrueForAll(delta.Items, item => item != null) &&
+                    delta.DatasetId == dataset && delta.ParentCommitId == previous &&
                     delta.ParentManifestDigest == node.ParentManifestDigest);
                 states = delta.Replay(states);
                 component = "MANIFEST";
@@ -113,6 +116,32 @@ public static class Evidence
         }
     }
 
+    private static async Task<(string Digest, long Bytes)> ReadFileAsync(Stream file, CancellationToken ct)
+    {
+        if (file.CanSeek)
+        {
+            if (file.Position != 0) file.Position = 0;
+            var digest = await SHA256.HashDataAsync(file, ct);
+            return (Convert.ToHexStringLower(digest), file.Length);
+        }
+
+        // 前向流没有 Length。计量真正交给摘要器的字节，避免另起一次读取。
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = ArrayPool<byte>.Shared.Rent(65536);
+        long size = 0;
+        try
+        {
+            int read;
+            while ((read = await file.ReadAsync(buffer.AsMemory(), ct)) > 0)
+            {
+                hash.AppendData(buffer, 0, read);
+                size += read;
+            }
+            return (Convert.ToHexStringLower(hash.GetHashAndReset()), size);
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer, clearArray: true); }
+    }
+
     public static async Task<FileDifference[]> CheckFilesAsync(ReplayResult proof, Func<ManifestEntry, Task<Stream>> open,
         CancellationToken ct = default)
     {
@@ -123,8 +152,8 @@ public static class Evidence
             try
             {
                 await using var file = await open(item);
-                var actual = Convert.ToHexStringLower(await SHA256.HashDataAsync(file, ct));
-                if (item.Sha256 != actual || file.CanSeek && file.Length != item.SizeBytes)
+                var (actual, size) = await ReadFileAsync(file, ct);
+                if (item.Sha256 != actual || size != item.SizeBytes)
                     issues.Add(new(item.ObjectId, "FILE_MISMATCH", item.Sha256, actual));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException)
