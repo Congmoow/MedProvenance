@@ -1,0 +1,364 @@
+"""绘制论文用数据图。每个点来自已审核记录，不插补缺失规模。"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.font_manager import fontManager  # noqa: E402
+from matplotlib.ticker import FuncFormatter, PercentFormatter  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import PLAN, require  # noqa: E402
+from records import DEST, read  # noqa: E402
+from tables import MIB, summarize  # noqa: E402
+
+BLUE = "#25579A"
+TEAL = "#007B73"
+SKY = "#41878B"
+OCHRE = "#BC642E"
+INK = "#152942"
+GREY = "#50647B"
+GRID = "#DBE4EC"
+HUES = (BLUE, TEAL, OCHRE)
+SIZES = PLAN["sizes"]
+LABELS = ["1K", "10K", "100K"]
+ENGINES = {"CSHARP_PIPELINES": "C#", "PYTHON_HASHLIB": "Python", "RUST_C_ABI_RAYON": "Rust"}
+FIGURES = DEST.parent / "figures"
+
+
+def style():
+    installed = {f.name for f in fontManager.ttflist}
+    fonts = [
+        name
+        for name in ("Microsoft YaHei", "Source Han Sans CN", "Noto Sans CJK SC", "SimHei")
+        if name in installed
+    ]
+    require(fonts, "需要可显示中文的字体")
+    plt.rcParams.update(
+        {
+            "font.family": fonts[0],
+            "font.size": 10,
+            "text.color": INK,
+            "axes.labelcolor": GREY,
+            "axes.titlesize": 12,
+            "axes.titleweight": "bold",
+            "axes.titlecolor": INK,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.spines.left": False,
+            "axes.edgecolor": GRID,
+            "axes.axisbelow": True,
+            "axes.unicode_minus": False,
+            "xtick.color": GREY,
+            "ytick.color": GREY,
+            "xtick.major.size": 0,
+            "ytick.major.size": 0,
+            "ytick.minor.size": 0,
+            "grid.color": GRID,
+            "grid.linewidth": 0.65,
+            "legend.frameon": False,
+            "legend.fontsize": 9,
+            "legend.handlelength": 1.7,
+            "figure.facecolor": "white",
+            "savefig.facecolor": "white",
+        }
+    )
+
+
+def pair(index, title, note):
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5.4))
+    fig.subplots_adjust(left=0.078, right=0.971, bottom=0.203, top=0.72, wspace=0.246)
+    fig.text(0.042, 0.91, index, fontsize=10, color=TEAL, weight="bold")
+    fig.text(0.042, 0.828, title, fontsize=17, weight="bold")
+    fig.text(0.042, 0.044, note, fontsize=9.4, color=GREY)
+    for ax in axes:
+        ax.grid(axis="y")
+        ax.tick_params(axis="both", pad=6)
+    return fig, axes
+
+
+def logarithmic(ax):
+    ax.set_yscale("log")
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))
+
+
+def trio(ax, series, labels=LABELS):
+    for i, (name, values) in enumerate(series):
+        ax.plot(
+            range(len(labels)),
+            values,
+            linewidth=2.1,
+            markersize=6,
+            marker=("o", "s", "D")[i],
+            label=name,
+            color=HUES[i],
+            markeredgecolor="white",
+            markeredgewidth=0.75,
+        )
+    ax.set_xticks(range(len(labels)), labels)
+    ax.margins(0.11, 0.22)
+    ax.legend(loc="upper left", ncols=1)
+
+
+def bars(ax, series, labels=LABELS):
+    width = 0.72 / len(series)
+    for i, (name, values) in enumerate(series):
+        ax.bar(
+            [j + (i - (len(series) - 1) / 2) * width for j in range(len(labels))],
+            values,
+            width=width * 0.90,
+            label=name,
+            color=HUES[i],
+        )
+    ax.set_xticks(range(len(labels)), labels)
+    ax.margins(0.09, 0.25)
+    ax.legend(loc="upper left", ncols=min(3, len(series)), columnspacing=1)
+
+
+def save(fig, target):
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(target, dpi=165, metadata={"Software": "MedProvenance"})
+    plt.close(fig)
+
+
+def hashing(rows, extra, directory):
+    primary = sorted((r for r in rows if r["objects"] == 100000), key=lambda r: r["utc"])
+    aug = sorted(extra, key=lambda r: r["utc"])
+    require(len(primary) == 30 and len(aug) == 6, "缺少时间序列")
+    fig, (left, right) = pair(
+        "E3    /    100K MR、SEG、SR",
+        "同机按时间顺序观察复制、读取与摘要耗时",
+        "每个点代表一次十万文件批次。左图含准备时间，右图单列首次读取与摘要计算。虚线右侧为六次补测，不并入原定五轮。",
+    )
+    timeline = primary + aug
+    seq = range(1, len(timeline) + 1)
+    left.plot(
+        seq,
+        [v["prep_ns"] / 1e9 for v in timeline],
+        color=OCHRE,
+        marker=".",
+        lw=1.45,
+        label="新建副本",
+    )
+    left.plot(
+        seq,
+        [v["independent_copy"]["wall_ns"] / 1e9 for v in timeline],
+        color=BLUE,
+        marker=".",
+        lw=1.45,
+        label="首次读取",
+    )
+    left.plot(
+        seq,
+        [v["immediate_reread"]["wall_ns"] / 1e9 for v in timeline],
+        color=TEAL,
+        marker=".",
+        lw=1.45,
+        label="立即复读",
+    )
+    left.set_title("各步骤墙钟时间（秒）", loc="left", pad=13)
+    left.set_ylim(bottom=0)
+    left.legend(loc="upper right")
+    right.set_title("首次读取与摘要计算（秒）", loc="left", pad=13)
+    for name, color in zip(ENGINES, HUES, strict=True):
+        for token, marker in (("SHA-256", "o"), ("BLAKE3", "^")):
+            pairs = [
+                (i, r["independent_copy"]["wall_ns"] / 1e9)
+                for i, r in enumerate(timeline, 1)
+                if r["engine"] == name and r["algorithm"] == token
+            ]
+            right.scatter(
+                *zip(*pairs, strict=True),
+                s=43,
+                marker=marker,
+                color=color,
+                edgecolor="white",
+                linewidth=0.7,
+                label=f"{ENGINES[name]} · {token}",
+            )
+    right.set_ylim(bottom=0)
+    right.legend(ncols=2, loc="upper right", columnspacing=0.8, handletextpad=0.25)
+    for ax in (left, right):
+        ax.axvline(30.5, ymax=0.7, color=GREY, ls="--", lw=1.15)
+        ax.set_xticks([1, 6, 12, 18, 24, 30, 36])
+        ax.set_xlim(0, 37)
+        ax.set_xlabel("采集顺序", labelpad=7)
+    save(fig, directory / "hashing.png")
+
+
+def versioning(data, directory):
+    series = sorted(
+        (
+            r
+            for r in data["versions"]
+            if not r["growth"] and r["depth"] == 10 and r["permille"] == 10
+        ),
+        key=lambda r: r["n"],
+    )
+    require([r["n"] for r in series] == SIZES, "版本规模不齐")
+    fig, (left, right) = pair(
+        "E1    /    E1a",
+        "内容寻址减少重复的文件字节，历史索引可复用已有前缀",
+        "稳定规模，初始版本后再提交 10 次，每次变化 1%。左图仅含 128 字节合成文件。"
+        "右图的增量路径已备好前缀，重新启动时保留一半前缀。",
+    )
+    left.set_title("累计文件写入（MiB，对数轴）", loc="left", pad=13)
+    logarithmic(left)
+    trio(
+        left,
+        [
+            ("每版复制", [r["copy_bytes"] / MIB for r in series]),
+            ("内容寻址", [r["unique_bytes"] / MIB for r in series]),
+        ],
+    )
+    hist = sorted(
+        (
+            r
+            for r in data["history"]
+            if not r["growth"]
+            and r["depth"] == 10
+            and r["permille"] == 10
+            and r["kind"] == "OBJECT_HISTORY"
+        ),
+        key=lambda v: v["n"],
+    )
+    right.set_title("对象历史索引准备（毫秒，对数轴）", loc="left", pad=13)
+    logarithmic(right)
+    trio(
+        right,
+        [
+            (label, [r["p50_ms"] for r in hist if r["mode"] == key])
+            for label, key in (("从头重建", "full"), ("新增一版", "warm"), ("重启恢复", "cold"))
+        ],
+    )
+    save(fig, directory / "versioning.png")
+
+
+def competing(data, directory):
+    fig, axes = pair(
+        "E1b    /    10K",
+        "同一分支与分散分支的持续提交表现",
+        "每个配置五轮，每轮 100 个逻辑提交。横轴为并发数。"
+        "吞吐量按成功数除以总排空时间统计，失败和有限重试均计入分母。",
+    )
+    for ax, metric, caption in zip(
+        axes,
+        ("successes_per_s", "cas_failure"),
+        ("每秒成功提交数", "定稿时分支头已移动的比例"),
+        strict=True,
+    ):
+        ax.set_title(caption, loc="left", pad=13)
+        for idx, (refs, overlap) in enumerate(((1, 0), (1, 10), (4, 0), (4, 10))):
+            chosen = sorted(
+                (
+                    x
+                    for x in data["contention"]
+                    if x["n"] == 10000
+                    and not x["sync"]
+                    and x["refs"] == refs
+                    and x["overlap"] == overlap
+                ),
+                key=lambda v: v["workers"],
+            )
+            ax.plot(
+                [x["workers"] for x in chosen],
+                [x[metric] for x in chosen],
+                color=BLUE if refs == 1 else TEAL,
+                label=f"{refs} 条 Ref · 重叠 {overlap}%",
+                marker=("o", "D", "s", "^")[idx],
+                lw=2,
+                ls="--" if overlap else "-",
+                markeredgecolor="white",
+                markeredgewidth=0.7,
+            )
+        ax.set_xscale("log", base=2)
+        ax.set_xticks([1, 2, 4, 8, 16], ["1", "2", "4", "8", "16"])
+        ax.margins(0.07, 0.17)
+        ax.legend(loc="best", fontsize=8.5)
+    axes[1].yaxis.set_major_formatter(PercentFormatter(xmax=1))
+    axes[1].set_ylim(0, 1.07)
+    save(fig, directory / "competition.png")
+
+
+def sparse(data, directory):
+    fig, (left, right) = pair(
+        "E1e    /    本地授权子集",
+        "首次显示与后续取件分开衡量",
+        "左图为真实输入的首张切片解码完成时间，全量导出每组一次，其余为五轮中位数。"
+        "右图使用合成快照、111 份文件和回环网络。",
+    )
+    rows = sorted(data["real"], key=lambda x: x["group"] != "mr")
+    left.set_title("从请求到解码首张切片（毫秒，对数轴）", loc="left", pad=13)
+    logarithmic(left)
+    full = [x["whole_frame_s"] * 1000 for x in rows if x["mode"] == "ORIGIN"]
+    bars(
+        left,
+        [
+            ("全量导出", full),
+            ("稀疏回源", [x["first_frame_ms"] for x in rows if x["mode"] == "ORIGIN"]),
+            ("稀疏本机", [x["first_frame_ms"] for x in rows if x["mode"] == "LOCAL"]),
+        ],
+        labels=["100K MR", "46 份 NIfTI"],
+    )
+    right.set_title("固定子集单次取件 p95（毫秒）", loc="left", pad=13)
+    cache = sorted(data["cache"], key=lambda x: x["n"])
+    bars(
+        right,
+        [
+            (title, [x["p95_ms"] for x in cache if x["source"] == key])
+            for title, key in (("回源", "ORIGIN"), ("实验室", "LAN"), ("本机", "LOCAL"))
+        ],
+    )
+    save(fig, directory / "sparse.png")
+
+
+def proofs(data, directory):
+    fig, (left, right) = pair(
+        "E4b    /    四验证者 QBFT",
+        "从可信事件核对成员证明与完整快照",
+        "每个规模发布一次、重复核验五次。兄弟摘要不含条目与协议字段。"
+        "FULL 还会重放历史并读回当前文件，部分证明只回答成员包含问题。",
+    )
+    rows = data["proofs"]
+    left.set_title("成员证明的不同字节口径", loc="left", pad=13)
+    bars(
+        left,
+        [
+            ("兄弟摘要", [r["lower_bytes"] + r["upper_bytes"] for r in rows]),
+            ("规范证明", [r["canonical_bytes"] for r in rows]),
+            ("响应正文", [r["response_bytes"] for r in rows]),
+        ],
+    )
+    right.set_title("中位耗时（毫秒，对数轴）", loc="left", pad=13)
+    logarithmic(right)
+    bars(
+        right,
+        [
+            (label, [r[key] for r in rows])
+            for label, key in (
+                ("离线验真", "proof_ms"),
+                ("整例含取件", "with_requests_ms"),
+                ("完整核验", "full_ms"),
+            )
+        ],
+    )
+    save(fig, directory / "proofs.png")
+
+
+def render(records, output):
+    style()
+    data = summarize(records)
+    hashing(records["e3"], records["sensitivity"], output)
+    versioning(data, output)
+    competing(data, output)
+    sparse(data, output)
+    proofs(data, output)
+
+
+if __name__ == "__main__":
+    render(read(DEST), FIGURES)
