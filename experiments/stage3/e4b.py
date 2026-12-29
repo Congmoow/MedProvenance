@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 import orjson
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from bundle_check import archive  # noqa: E402
 from common import PLAN, existing, identity, record, require, wall  # noqa: E402
 from defense import options  # noqa: E402
 from e1e import get_raw, seed  # noqa: E402
@@ -132,7 +133,9 @@ def size_run(stack, chain, n, repeats):
         samples.append(dict(repeat=r, full_ns=duration, **sample))
         print("E4b 抽检与全验通过", n, r + 1, flush=True)
     require(len(files) == PARAMS["scale"]["distinct_files"], "物理文件数不符")
-    return dict(n=n, publish=timing, samples=samples, **details)
+    packed = archive(c, path, current, valid["evidence_bundle_digest_actual"])
+    require(packed["archive_nodes"] == 1, "根证据包节点数量错误")
+    return dict(n=n, publish=timing, samples=samples, archive=packed, **details)
 
 
 def withdrawal_run(stack, chain, depth):
@@ -197,7 +200,10 @@ def withdrawal_run(stack, chain, depth):
             )
             reads.append([stats.source, stats.file_bytes, stats.elapsed_ns])
     require(chain.event_count(head["dataset_id"], head["id"]) == 1, "原始版本事件异常")
+    packed = archive(c, p + "/commits/" + head["id"], head, frozen["evidence_bundle_digest"])
+    require(packed["archive_nodes"] == depth, "归档未覆盖撤回前全部版本")
     return dict(
+        archive=packed,
         depth=depth,
         history_ns=prep,
         before=timing,

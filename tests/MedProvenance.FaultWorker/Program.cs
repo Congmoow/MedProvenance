@@ -24,7 +24,15 @@ internal sealed class TestReads(ObjectStorage source, string marker) : IObjectSt
     public async Task CopyAsync(StoredBlob blob, Stream output, CancellationToken ct)
     {
         if (File.Exists(Path.Combine(marker, blob.Sha256 + ".missing"))) throw new FileNotFoundException();
+        if (File.Exists(Path.Combine(marker, blob.Sha256 + ".denied"))) throw new UnauthorizedAccessException();
+        if (File.Exists(Path.Combine(marker, blob.Sha256 + ".offline"))) throw new HttpRequestException();
         await source.CopyAsync(blob, output, ct);
+        if (File.Exists(Path.Combine(marker, blob.Sha256 + ".short")))
+        {
+            if (output.Length == 0) throw new InvalidDataException();
+            output.SetLength(output.Length - 1);
+            output.Position = output.Length;
+        }
         if (File.Exists(Path.Combine(marker, blob.Sha256 + ".changed")))
         {
             output.Position = 0;
