@@ -19,6 +19,7 @@ from competition import series  # noqa: E402
 from e1d import matrix  # noqa: E402
 from metrics import OPERATIONS, SERVICES  # noqa: E402
 from versions import settings, validate  # noqa: E402
+from widths import validate as check_widths  # noqa: E402
 
 
 # 冻结可公开报表的字段名、枚举与度量名称。新来源或新格式须先复核。
@@ -86,6 +87,12 @@ mirror.gcr.io/prom/prometheus:v3.2.0
 """)
 FIELDS.update(BINARIES)
 FIELDS.add("transport_retries")
+FIELDS.update(names("archive archive_nodes descriptor_bytes payload_bytes zip_bytes zip_objects"))
+FIELDS.update(names("zip_resolve_ns zip_download_ns zip_check_ns"))
+FIELDS.update(names("condition PathPadding MetadataPadding FileBytes logical_items top_bytes"))
+FIELDS.update(names("member_tuple_bytes path_bytes metadata_text_bytes heap_bytes index_bytes"))
+FIELDS.update(names("toast_bytes relations_bytes file_cpu_ns"))
+FIELDS.update(names("loops processed_bytes"))
 DIGESTS = names("""
 plan_sha256 design selection_digest root digest subset_digest output_digest payload_digest
 index_digest query_digest
@@ -94,7 +101,7 @@ WORDS = (
     names("""
 OBJECT_HISTORY CASE_HISTORY case cold flat full random shards warm APPEND FULL_REBUILD REPLACE
 insert append replace COLD MIXED COMMITTED OBJECT_CONFLICT SYNC_MOVED EXHAUSTED LAN LOCAL ORIGIN
-DAMAGED_LOCAL mixed mr COPY_FILE_NO_BUFFERING POSIX_FADV_DONTNEED SHA-256 BLAKE3
+DAMAGED_LOCAL mixed mr synthetic COPY_FILE_NO_BUFFERING POSIX_FADV_DONTNEED SHA-256 BLAKE3
 CSHARP_PIPELINES PYTHON_HASHLIB RUST_C_ABI_RAYON QueryPerformanceCounter() X64
 CHANGESET_MISMATCH CONFIRMED FILE_MISMATCH INCOMPLETE MANIFEST_MISMATCH
 OFFLINE_DIGEST_DIFFERENT PENDING RECONCILE_FAILED RETRYABLE RUNNING changeset_changed
@@ -114,6 +121,8 @@ FORMATS = {
     "os": r"Microsoft Windows \d+\.\d+\.\d+",
     "sample": r"(?:prostatex/(?:1000|10000|100000)|lung-pet-ct-dx/1000|ct-org/12)",
     "paths": r"(?:APPEND|REPLACE|FULL_REBUILD|MIXED|COLD)",
+    "condition": r"(?:base|PathPadding-(?:32|192)|MetadataPadding-(?:128|1024)"
+    r"|FileBytes-(?:1000|8192))",
     "run": r"(?:history-(10|100)-[0-4]|scale-10{3,5}|"
     r"10{3,5}-(?:\d+|replace|append|insert)(?:-(?:\d+|True|False)){2,5})",
 }
@@ -303,6 +312,33 @@ def authorized(cache, real):
             )
 
 
+def check_cpu(rows, cache, real):
+    raw = (HERE / "checksum-plan.json").read_bytes()
+    config = orjson.loads(raw)
+    unique(
+        ((r["group"], r["repeat"]) for r in rows),
+        product(config["groups"], range(config["repeats"])),
+        "合批复查",
+    )
+    volumes = defaultdict(set)
+    for snapshot in cache:
+        for batch in snapshot["rows"]:
+            volumes["synthetic"].add(sum(x[3] for x in batch["samples"]))
+    for snapshot in real:
+        for batch in snapshot["reads"]:
+            volumes[snapshot["group"]].add(sum(x[3] for x in batch["samples"]))
+    for r in rows:
+        require(
+            r["design"] == hashlib.sha256(raw).hexdigest()
+            and r["requests"] == config["groups"][r["group"]]
+            and r["calls"] == r["loops"] * r["requests"]
+            and r["processed_bytes"] == r["bytes"] * r["loops"] >= config["minimum_bytes"]
+            and volumes[r["group"]] == {r["bytes"]}
+            and r["cpu_ns"] > 0,
+            "合批复查输入变化",
+        )
+
+
 def restore(rows):
     unique((r["repeat"] for r in rows), range(PLAN["e2"]["repeats"]), "差异恢复")
     for r in rows:
@@ -359,6 +395,24 @@ def published(rows, proofs):
         "抽检与撤回",
     )
     for r in proofs:
+        archive = r["archive"]
+        require(
+            archive["archive_nodes"] == r.get("depth", 1)
+            and min(
+                archive[k]
+                for k in (
+                    "descriptor_bytes",
+                    "payload_bytes",
+                    "zip_bytes",
+                    "zip_objects",
+                    "zip_resolve_ns",
+                    "zip_download_ns",
+                    "zip_check_ns",
+                )
+            )
+            > 0,
+            "缺少 ZIP 自包含证据成本",
+        )
         require(r["design"] == hashlib.sha256(spec).hexdigest(), "抽检方案不符")
         if "depth" in r:
             data = r["impact"]
@@ -388,11 +442,13 @@ def published(rows, proofs):
 
 NAMES = (
     "versions",
+    "widths",
     "competition",
     "l0",
     "id-order",
     "e1e",
     "real-read",
+    "checksum",
     "e2",
     "e3",
     "sensitivity",
@@ -422,7 +478,9 @@ def read(directory):
         safe(rows)
         dataset[name] = rows
     versions(dataset["versions"], dataset["competition"], dataset["l0"], dataset["id-order"])
+    check_widths(dataset["widths"])
     authorized(dataset["e1e"], dataset["real-read"])
+    check_cpu(dataset["checksum"], dataset["e1e"], dataset["real-read"])
     hashes(dataset["e3"], dataset["sensitivity"])
     restore(dataset["e2"])
     published(dataset["e4"], dataset["e4b"])

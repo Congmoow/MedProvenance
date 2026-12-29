@@ -71,6 +71,7 @@ pwsh -NoProfile -File infra/scripts/stage3-check.ps1 -OutputDirectory $work -Tar
 | 步骤 | 观察内容 | 失败判据 |
 |---|---|---|
 | 业务和证据 | 十步验收、RPC 超时、Worker 重启、祖先证据缺失、桌面导出 | 产生重复锚点，错误版本仍可通过，证据缺失被解释为内容损坏 |
+| [发布与历史独立检查](../experiments/stage3/evidence_controls.py) | 缺当前变更集时保持未签发，远祖变更集缺失时阻止登记。恢复后同键重试，独立检查 ZIP | 等待期间写入实验占位行、未取得的清单出现实测值或下载内容无法从根连到目标 |
 | 断开全部临时服务 | FULL 正常通过，影像改动后 FILE_MISMATCH，单独历史仍可重放，移除祖先清单为 INCOMPLETE | 离线核验依赖在线数据库、派生索引或网络 |
 | SDK | 固定实验子集、授权缓存、撤权和错误根 | 分支推进导致成员漂移，撤权后缓存仍可读 |
 | 门户 | Chromium 六个视图、四种角色、键盘、主题、三档字号、窄屏、OHIF 双版与 NiiVue | 切换版本后展示旧像素，跨角色继续持有取件能力 |
@@ -96,6 +97,7 @@ pwsh -NoProfile -File infra/scripts/stage3-check.ps1 -OutputDirectory $work -Tar
 $tools = Join-Path $work 'tools'
 pwsh -NoProfile -File infra/scripts/prepare-native-study.ps1 -Directory $tools -Workers 2
 $env:MVM_HASH_LIBRARY = (Resolve-Path (Join-Path $target 'release/mvm_hash_engine.dll')).Path
+$env:MVM_HASH_ENGINE = 'managed'
 $flags = @('-I','-B','-X','utf8')
 ```
 
@@ -114,7 +116,7 @@ function Invoke-MedProvenanceStudyRun {
     if ($LASTEXITCODE) { throw "$Name 未通过，请保留本轮日志和结果。" }
 }
 $compose = Join-Path $work 'compose-trial'
-foreach ($name in 'versions','e1d','competition','e3') {
+foreach ($name in 'versions','e1d','competition','widths','e3') {
     Invoke-MedProvenanceStudyRun $name @('--pilot')
 }
 foreach ($name in 'e1e','real_read') {
@@ -141,9 +143,13 @@ Invoke-MedProvenanceStudyRun e1d
 Invoke-MedProvenanceStudyRun e4 @() $compose
 Invoke-MedProvenanceStudyRun e4b @() $compose
 Invoke-MedProvenanceStudyRun competition
+Invoke-MedProvenanceStudyRun widths
+Invoke-MedProvenanceStudyRun checksum_cpu
 ```
 
-[完整计划](../experiments/stage3/plan.json)、[病例抽检参数](../experiments/stage3/e4b-plan.json)和[补充读取参数](../experiments/stage3/real-read-plan.json)在正式采数前固定各自的比较条件。若仅想检查准备工作，可在第 2 节的命令上加 `-Pilot`。此开关默认选择容器版业务环境和合成样本；再加 `-LocalSamples` 才会读取真实子集。
+[完整计划](../experiments/stage3/plan.json)、[病例抽检参数](../experiments/stage3/e4b-plan.json)和[补充读取参数](../experiments/stage3/real-read-plan.json)在各自采数前固定比较条件。此处 Python SDK 保留默认 hashlib 校验，联调 Worker 和缓存显式选择原生引擎。独立[合批计时](../experiments/stage3/checksum-plan.json)只量化 Python 客户端的内存复查开销。
+
+若仅想检查准备工作，可在第 2 节的命令上加 `-Pilot`。此开关默认选择容器版业务环境和合成样本。再加 `-LocalSamples` 才会读取真实子集。
 
 ### 5.3 复算已发表的结果
 

@@ -135,6 +135,7 @@ def operations(records):
 def summarize(data):
     result = {
         "versions": list(version_table(data["versions"])),
+        "widths": list(width_table(data["widths"])),
         "history": list(history(data["versions"])),
         "lookups": list(lookups(data["versions"])),
         "contention": list(contention(data["competition"])),
@@ -142,6 +143,7 @@ def summarize(data):
         "uuid": list(ids(data["id-order"])),
         "cache": list(cache(data["e1e"])),
         "real": list(local(data["real-read"])),
+        "checksum": list(checksum(data["checksum"])),
         "diff": list(diffs(data["e2"])),
         "classification": list(classification(data["e2"])),
         "hashes": list(hashes(data["e3"], data["sensitivity"])),
@@ -149,6 +151,7 @@ def summarize(data):
         "faults": list(faults(data["e4"])),
         "proofs": list(proofs(data["e4b"])),
         "withdrawal": list(withdrawal(data["e4b"])),
+        "bundles": [dict(run=r["run"], **r["archive"]) for r in data["e4b"]],
         "operations": list(operations(data)),
     }
     result["fits"] = list(trends(data))
@@ -166,6 +169,48 @@ def save(summary, target):
                 writer.writerow(
                     {k: format(v, ".9g") if isinstance(v, float) else v for k, v in row.items()}
                 )
+
+
+def width_table(rows):
+    for (key,), data in groups(rows, "condition"):
+        cfg = data[0]["config"]
+        yield dict(
+            condition=key,
+            repeats=len(data),
+            n=cfg["N"],
+            cases=data[0]["unique_files"],
+            path_padding=cfg["PathPadding"],
+            metadata_padding=cfg["MetadataPadding"],
+            file_size=cfg["FileBytes"],
+            file_check_ms=mid(q["file_check_ns"] for q in data) / 1e6,
+            file_cpu_ms=mid(q["file_cpu_ns"] for q in data) / 1e6,
+            commit_ms=mid(q["elapsed_ns"] for q in data) / 1e6,
+            client_cpu_ms=mid(q["client_cpu_ns"] for q in data) / 1e6,
+            setup_ms=mid(q["setup_ns"] for q in data) / 1e6,
+            **{
+                name: mid(q[name] for q in data)
+                for name in (
+                    "unique_bytes",
+                    "top_bytes",
+                    "shard_bytes",
+                    "changeset_bytes",
+                    "path_bytes",
+                    "metadata_text_bytes",
+                    "member_tuple_bytes",
+                    "heap_bytes",
+                    "index_bytes",
+                    "toast_bytes",
+                    "relations_bytes",
+                    "wal_bytes",
+                    "db_growth_bytes",
+                    "pg_read_bytes",
+                    "pg_write_bytes",
+                    "attempted_store_bytes",
+                    "persisted_store_bytes",
+                    "read_store_bytes",
+                )
+            },
+        )
 
 
 def cache(rows):
@@ -233,6 +278,22 @@ def local(rows):
                 file_bytes=mid(sum(x[3] for x in v["samples"]) for v in sets),
                 alerts=sum(x[5] for x in samples),
             )
+
+
+def checksum(rows):
+    for (group,), items in groups(rows, "group"):
+        first = items[0]
+        yield dict(
+            group=group,
+            repeats=len(items),
+            members=first["requests"],
+            passes=first["loops"],
+            calls=first["calls"],
+            verified_bytes=first["processed_bytes"],
+            cpu_us_per_item=mid(r["cpu_ns"] / r["calls"] for r in items) / 1e3,
+            cpu_ms_per_selected_set=mid(r["cpu_ns"] / r["loops"] for r in items) / 1e6,
+            elapsed_ms_per_selected_set=mid(r["elapsed_ns"] / r["loops"] for r in items) / 1e6,
+        )
 
 
 def diffs(rows):
