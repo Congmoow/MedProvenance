@@ -7,6 +7,7 @@
 | 问题 | 阅读顺序 | 可复算材料 |
 |---|---|---|
 | 文件复用能省多少存储，历史索引何时值得复用 | [E1、E1a、E1c 版本和病例分片](e1-versions.md) | [136 组版本记录](raw/versions.jsonl) · [快照](tables/versions.csv) · [历史](tables/history.csv) · [定位](tables/lookups.csv) |
+| 多个工作区为何在没有对象重叠时也要重试 | [E1b 分支与提交竞争](e1b-contention.md) | [188 组逐请求记录](raw/competition.jsonl) · [吞吐、锁和写入](tables/contention.csv) |
 | 树的局部更新是否等于整次提交加速 | [E1d 树与条目缓存](e1d-cache.md) | [扁平对照](raw/l0.jsonl) · [UUIDv7 到达顺序](raw/id-order.jsonl) · [耗时](tables/l0.csv) · [路径频数](tables/uuid.csv) · [加权耗时](tables/uuid-workload.csv) |
 | 只需一个子集时，何时能读到第一张切片 | [E1e 授权读取和解码](e1e-sparse.md) | [合成记录](raw/e1e.jsonl) · [真实选集统计](raw/real-read.jsonl) · [缓存路径](tables/cache.csv) · [导出与读取](tables/real.csv) |
 | 变更如何归类，标注失效如何处理 | [E2 分类与恢复](e2-restore.md) | [恢复记录](raw/e2.jsonl) · [逐轮结果](tables/diff.csv) · [误报与漏报](tables/classification.csv) |
