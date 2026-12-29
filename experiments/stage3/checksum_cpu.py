@@ -13,7 +13,7 @@ from pathlib import Path
 import orjson
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import existing, identity, record, require, sample_info, scratch, wall  # noqa: E402
+from common import existing, identity, record, require, sample_info, sample_output, wall  # noqa: E402
 from e1e import generate  # noqa: E402
 from real_read import PLAN as STUDIES  # noqa: E402
 from real_read import select
@@ -68,11 +68,7 @@ def measure(contents, minimum):
 
 
 def run(target, datasets=None):
-    if datasets is not None:
-        require(
-            datasets.is_absolute() and not target.is_relative_to(datasets.resolve(strict=True)),
-            "请显式指定原始样本的绝对路径，并使用独立的实验输出目录",
-        )
+    target = sample_output(target, datasets)
     path = target / "checksum.jsonl"
     current = existing(path)
     require(all(r["design"] == DESIGN for r in current), "补测方案发生变化")
@@ -96,4 +92,4 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--datasets", type=Path, help="仅从此处读取本地样本，不复制或移动原始目录")
     args = parser.parse_args()
-    run(scratch(args.output), args.datasets)
+    run(args.output, args.datasets)

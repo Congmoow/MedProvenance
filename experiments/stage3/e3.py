@@ -31,7 +31,7 @@ from common import (  # noqa: E402
     record,
     require,
     sample_info,
-    scratch,
+    sample_output,
     sources,
     wall,
 )
@@ -119,8 +119,8 @@ def summarize(raw, sample, algorithm):
     )
 
 
-def phase(target, collection, n, repeats, trial):
-    sample = sources(collection, n)
+def phase(target, collection, n, repeats, trial, datasets=None):
+    sample = sources(collection, n, datasets)
     info = sample_info(sample)
     label = f"{collection}/{info['objects']}"
     require(shutil.disk_usage(target).free > info["bytes"] + 2 * 1024**3, "临时目录空间不足")
@@ -203,21 +203,22 @@ def phase(target, collection, n, repeats, trial):
 def run():
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--datasets", type=Path, help="只读来源目录的绝对路径")
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--group", choices=["all", "1000", "10000", "100000", "ct"], default="all")
     args = parser.parse_args()
-    target = scratch(args.output)
+    target = sample_output(args.output, args.datasets)
     if args.pilot:
-        phase(target, "prostatex", 1000, 1, True)
+        phase(target, "prostatex", 1000, 1, True, args.datasets)
         return
     pilot = existing(target / "pilot-e3.jsonl")
     require(len({(r["algorithm"], r["engine"]) for r in pilot}) == 6, "请先完成 1K 预验")
     for n in PLAN["sizes"]:
         if args.group in ("all", str(n)):
-            phase(target, "prostatex", n, PLAN["repeats"], False)
+            phase(target, "prostatex", n, PLAN["repeats"], False, args.datasets)
     if args.group in ("all", "ct"):
-        phase(target, "lung-pet-ct-dx", 1000, PLAN["repeats"], False)
-        phase(target, "ct-org", None, PLAN["repeats"], False)
+        phase(target, "lung-pet-ct-dx", 1000, PLAN["repeats"], False, args.datasets)
+        phase(target, "ct-org", None, PLAN["repeats"], False, args.datasets)
 
 
 if __name__ == "__main__":

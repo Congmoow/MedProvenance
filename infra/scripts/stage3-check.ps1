@@ -8,6 +8,7 @@ param(
     [switch] $Defense,
     [switch] $Mirror,
     [switch] $LocalSamples,
+    [string] $Datasets,
     [switch] $NoBuild
 )
 
@@ -24,6 +25,14 @@ if ($dest -eq $repo -or $dest -eq [IO.Path]::GetPathRoot($dest) -or
 }
 $flags = @('-I','-B','-X','utf8')
 $study = 'experiments/stage3'
+$sampleOptions = @()
+if ($Datasets) {
+    if (-not ($Pilot -and $LocalSamples)) { throw '-Datasets 仅用于 -Pilot -LocalSamples。' }
+    if (-not [IO.Path]::IsPathFullyQualified($Datasets)) { throw '请使用只读来源的绝对路径。' }
+    $source = (Resolve-Path -LiteralPath $Datasets).Path
+    if (-not (Test-Path -LiteralPath $source -PathType Container)) { throw '本地来源应为目录。' }
+    $sampleOptions = @('--datasets', $source)
+}
 $original = @{}
 foreach ($key in 'TEMP','TMP','MVM_HASH_ENGINE','MVM_HASH_LIBRARY') {
     $original[$key] = [Environment]::GetEnvironmentVariable($key,'Process')
@@ -43,6 +52,10 @@ function Invoke-MedProvenanceStudy {
 
 Push-Location -LiteralPath $repo
 try {
+    if ($Pilot -and $LocalSamples) {
+        # 先检查实际路径，避免构建或试跑把文件写入原始样本目录。
+        Invoke-MedProvenanceStudy 'common' $sampleOptions
+    }
     [void](New-Item -ItemType Directory -Force -Path $dest)
     $env:TEMP = $env:TMP = $dest
     if (-not $NoBuild) {
@@ -72,8 +85,8 @@ try {
             Invoke-MedProvenanceStudy $job @('--pilot')
         }
         if ($LocalSamples) {
-            Invoke-MedProvenanceStudy 'e3' @('--pilot')
-            Invoke-MedProvenanceStudy 'real_read' @('--pilot')
+            Invoke-MedProvenanceStudy 'e3' (@('--pilot') + $sampleOptions)
+            Invoke-MedProvenanceStudy 'real_read' (@('--pilot') + $sampleOptions)
         }
     }
     if ($Defense) {

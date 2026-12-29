@@ -111,19 +111,23 @@ $flags = @('-I','-B','-X','utf8')
 
 从相同提交构建全部组件。为避免多个实验争抢磁盘，上一条命令成功退出后再执行下一条。记录文件按计划摘要、选集和已完成组续跑。如果要更换方案或服务配置，请新建测量目录，勿覆盖旧结果。
 
+系统盘空间紧张时，在容量足够的盘上独立检出源码，并将虚拟环境、编译缓存、临时目录和实验目录都放到该盘。把下面的 `./datasets` 换成原始样本所在的绝对路径。脚本会在建立实验目录前检查输入和输出，拒绝将两者嵌套。E3 为隔离每次读盘而创建的临时副本只写入本轮实验目录，原始样本留在原位置。
+
 ```powershell
 function Invoke-MedProvenanceStudyRun {
     param([string] $Name, [string[]] $Options = @(), [string] $Directory = $work)
     & $python @flags "experiments/stage3/$Name.py" --output $Directory @Options
     if ($LASTEXITCODE) { throw "$Name 未通过，请保留本轮日志和结果。" }
 }
+$source = (Resolve-Path -LiteralPath './datasets').Path
+$sourceArgs = @('--datasets', $source)
 $compose = Join-Path $work 'compose-trial'
-foreach ($name in 'versions','e1d','competition','widths','e3') {
+foreach ($name in 'versions','e1d','competition','widths') {
     Invoke-MedProvenanceStudyRun $name @('--pilot')
 }
-foreach ($name in 'e1e','real_read') {
-    Invoke-MedProvenanceStudyRun $name @('--pilot','--tools',$tools)
-}
+Invoke-MedProvenanceStudyRun e3 (@('--pilot') + $sourceArgs)
+Invoke-MedProvenanceStudyRun e1e @('--pilot','--tools',$tools)
+Invoke-MedProvenanceStudyRun real_read (@('--pilot','--tools',$tools) + $sourceArgs)
 foreach ($name in 'e4','e4b') {
     Invoke-MedProvenanceStudyRun $name @('--pilot') $compose
 }
@@ -132,11 +136,11 @@ foreach ($name in 'e4','e4b') {
 单独跑合成试验可按需要省略 `e3`、`real_read` 和下一段对应命令。使用 Docker 而非原生服务进行独立复现时，应保持试跑与正式组一致，并在 `e1e` 和 `real_read` 中同时省略 `--tools`。使用纯 Docker 复演业务服务时仍需 Windows 的 PostgreSQL 平台包来做 E1b。
 
 ```powershell
-Invoke-MedProvenanceStudyRun e3
-Invoke-MedProvenanceStudyRun real_read @('--group','sensitivity')
+Invoke-MedProvenanceStudyRun e3 $sourceArgs
+Invoke-MedProvenanceStudyRun real_read (@('--group','sensitivity') + $sourceArgs)
 Invoke-MedProvenanceStudyRun versions @('--group','1000')
 Invoke-MedProvenanceStudyRun e1e @('--tools',$tools)
-Invoke-MedProvenanceStudyRun real_read @('--tools',$tools)
+Invoke-MedProvenanceStudyRun real_read (@('--tools',$tools) + $sourceArgs)
 Invoke-MedProvenanceStudyRun id_order
 Invoke-MedProvenanceStudyRun e2 @() $compose
 Invoke-MedProvenanceStudyRun versions @('--group','10000')
@@ -146,14 +150,12 @@ Invoke-MedProvenanceStudyRun e4 @() $compose
 Invoke-MedProvenanceStudyRun e4b @() $compose
 Invoke-MedProvenanceStudyRun competition
 Invoke-MedProvenanceStudyRun widths
-Invoke-MedProvenanceStudyRun checksum_cpu
+Invoke-MedProvenanceStudyRun checksum_cpu $sourceArgs
 ```
 
 [完整计划](../experiments/stage3/plan.json)、[病例抽检参数](../experiments/stage3/e4b-plan.json)和[补充读取参数](../experiments/stage3/real-read-plan.json)在各自采数前固定比较条件。此处 Python SDK 保留默认 hashlib 校验，联调 Worker 和缓存显式选择原生引擎。独立[合批计时](../experiments/stage3/checksum-plan.json)只量化 Python 客户端的内存复查开销。
 
-若仅想检查准备工作，可在第 2 节的命令上加 `-Pilot`。此开关默认选择容器版业务环境和合成样本。再加 `-LocalSamples` 才会读取真实子集。
-
-系统盘空间紧张时，在容量足够的盘中独立检出源码、创建虚拟环境，并把临时目录、Cargo 目标和工作目录都指定到该盘。原始样本无需移动。若从独立检出执行最后的合批复查，可将最后一行替换为 `Invoke-MedProvenanceStudyRun checksum_cpu @('--datasets',$source)`，其中 `$source` 为已有授权 datasets 的绝对路径。`$work` 仍指向完成过真实取件的目录，程序会比对原来的整组选集摘要。原有清单和文件始终只读。
+若仅想检查准备工作，可在第 2 节的命令上加 `-Pilot`。此开关默认选择容器版业务环境和合成样本。再加 `-LocalSamples -Datasets $source` 才会读取指定位置的真实子集。额外试跑需使用独立目录，不可与其他配置混用。合批复查会比对该目录中真实取件的整组选集摘要。
 
 ### 5.3 复算已发表的结果
 

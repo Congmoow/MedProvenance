@@ -8,7 +8,41 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import real_read  # noqa: E402
+from common import sample_output, source_file, sources  # noqa: E402
 from large_review import choose_case  # noqa: E402
+
+
+def test_sample_output_is_separate_before_first_write(tmp_path):
+    folder = tmp_path / "samples"
+    folder.mkdir()
+    with pytest.raises(ValueError, match="绝对路径"):
+        sample_output(tmp_path / "out", Path("samples"))
+    for path in (folder / "run", folder, tmp_path):
+        with pytest.raises(ValueError, match="独立的实验输出"):
+            sample_output(path, folder)
+    assert not list(folder.iterdir())
+    assert sample_output(tmp_path / "work", folder) == tmp_path / "work"
+
+
+def test_both_readers_use_external_read_only_collection(tmp_path):
+    folder = tmp_path / "prostatex-subset"
+    folder.mkdir()
+    (folder / "file").write_bytes(b"ok")
+    manifest = folder / "SOURCE_MANIFEST.json"
+    group = {"name": "mr", "sources": {"prostatex": ["MR"]}, "objects": 1}
+    item = dict(modality="MR", patient_id=0, size_bytes=2, sha256="a" * 64, rel_path="file")
+    manifest.write_text(json.dumps(dict(files=[item])), encoding="utf8")
+    first = sources("prostatex", 1, tmp_path)[0]
+    second = real_read.select(group, False, tmp_path)[0]
+    assert first.path == second.path == folder / "file"
+    assert first.case == "0" and second.case == "prostatex-0"
+    assert first.sha == second.sha and first.size == second.size == 2
+    for invalid in ("../elsewhere", str(folder / "file")):
+        with pytest.raises(ValueError, match="越界"):
+            source_file(folder, invalid)
+    with pytest.raises(ValueError, match="不可用") as exc:
+        source_file(folder, "private.dcm")
+    assert "private" not in str(exc.value)
 
 
 def test_review_uses_first_complete_case_with_requested_tree_height(tmp_path):

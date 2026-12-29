@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import math
@@ -77,6 +78,38 @@ def scratch(folder: Path) -> Path:
     return path
 
 
+def sample_output(folder: Path, datasets: Path | None) -> Path:
+    """先确认输入与输出互不包含，再创建目录，避免在只读来源下留下文件。"""
+    source = datasets if datasets is not None else ROOT / "datasets"
+    require(source.is_absolute() and source.is_dir(), "请指定现有 datasets 的绝对路径")
+    base = source.resolve(strict=True)
+    target = folder.expanduser().resolve()
+    require(
+        not target.is_relative_to(base) and not base.is_relative_to(target),
+        "请在只读来源之外使用独立的实验输出目录",
+    )
+    return scratch(target)
+
+
+def source_manifest(base: Path, collection: str):
+    folder = (base / (collection + "-subset")).resolve(strict=True)
+    require(folder.parent == base, "来源目录越界")
+    path = (folder / "SOURCE_MANIFEST.json").resolve(strict=True)
+    require(path.parent == folder, "清单路径越界")
+    return folder, json.loads(path.read_text(encoding="utf-8-sig"))["files"]
+
+
+def source_file(folder: Path, relative: str) -> Path:
+    path = Path(relative)
+    require(not path.anchor and ".." not in path.parts, "来源路径越界")
+    try:
+        actual = (folder / path).resolve(strict=True)
+    except (OSError, RuntimeError, ValueError):
+        raise ValueError("本批来源文件不可用") from None
+    require(actual.is_relative_to(folder) and actual.is_file(), "文件实际路径越界或类型不符")
+    return actual
+
+
 def record(target: Path, row: dict) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("ab") as dest:
@@ -102,31 +135,25 @@ class Source:
     kind: str
 
 
-def sources(collection: str, n: int | None = None) -> list[Source]:
-    base = (ROOT / "datasets" / (collection + "-subset")).resolve()
-    data = json.loads((base / "SOURCE_MANIFEST.json").read_text(encoding="utf-8-sig"))
+def sources(collection: str, n: int | None = None, datasets: Path | None = None) -> list[Source]:
+    base = (datasets if datasets is not None else ROOT / "datasets").resolve(strict=True)
+    folder, files = source_manifest(base, collection)
     modalities = PLAN["e3"]["inputs"][collection]
     source = []
     seen = set()
-    for item in sorted(data["files"], key=lambda r: r["sha256"]):
+    for item in sorted(files, key=lambda r: r["sha256"]):
         if modalities and item["modality"] not in modalities:
             continue
         if item["sha256"] in seen:
             continue
         seen.add(item["sha256"])
-        path = base / item["rel_path"]
-        require(
-            not Path(item["rel_path"]).is_absolute()
-            and ".." not in path.parts
-            and path.is_relative_to(base),
-            "来源路径越界",
-        )
+        path = source_file(folder, item["rel_path"])
         source.append(
             Source(
                 path,
                 item["sha256"],
                 item["size_bytes"],
-                item.get("patient_id") or item["case_id"],
+                str(item["patient_id"] if item.get("patient_id") is not None else item["case_id"]),
                 item.get("modality") or "NIfTI",
             )
         )
@@ -144,3 +171,11 @@ def sample_info(source: list[Source]) -> dict:
         bytes=sum(s.size for s in source),
         selection_digest=hashlib.sha256(b"".join(bytes.fromhex(s.sha) for s in source)).hexdigest(),
     )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="在读取真实样本前检查输出目录和只读来源。")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--datasets", type=Path)
+    args = parser.parse_args()
+    sample_output(args.output, args.datasets)

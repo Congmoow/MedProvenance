@@ -13,7 +13,7 @@ from pathlib import Path
 import orjson
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import existing, identity, record, require, sample_info, scratch  # noqa: E402
+from common import existing, identity, record, require, sample_info, sample_output  # noqa: E402
 from e4b import proof  # noqa: E402
 from live_cache import CachePair  # noqa: E402
 from live_portal import WEB, browser_env, portal  # noqa: E402
@@ -129,11 +129,6 @@ def authorized_case(c, pin, refs, selected, pilot):
 
 
 def run(args):
-    require(
-        args.datasets.is_absolute()
-        and not args.output.is_relative_to(args.datasets.resolve(strict=True)),
-        "请分开只读来源与运行目录",
-    )
     group = next(x for x in PLAN["groups"] if x["name"] == "mr")
     source = select(group, args.pilot, args.datasets)
     expected = sample_info(source)
@@ -185,7 +180,7 @@ if __name__ == "__main__":
     parser.add_argument("--measurements", type=Path, required=True)
     parser.add_argument("--pilot", action="store_true")
     args = parser.parse_args()
-    args.output = scratch(args.output)
+    args.output = sample_output(args.output, args.datasets)
     try:
         run(args)
     except Exception as exc:

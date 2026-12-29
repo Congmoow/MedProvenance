@@ -30,7 +30,10 @@ from common import (  # noqa: E402
     record,
     require,
     sample_info,
+    sample_output,
     scratch,
+    source_file,
+    source_manifest,
     wall,
 )
 from e3 import phase  # noqa: E402
@@ -53,24 +56,12 @@ def select(group, pilot, datasets=None):
     chosen = {}
     base = (datasets if datasets is not None else ROOT / "datasets").resolve(strict=True)
     for collection, kinds in group["sources"].items():
-        name = (base / (collection + "-subset")).resolve(strict=True)
-        require(name.parent == base, "来源目录越界")
-        manifest_path = (name / "SOURCE_MANIFEST.json").resolve(strict=True)
-        require(manifest_path.parent == name, "清单路径越界")
-        manifest = orjson.loads(manifest_path.read_bytes().removeprefix(b"\xef\xbb\xbf"))
-        for row in manifest["files"]:
+        name, files = source_manifest(base, collection)
+        for row in files:
             kind = row.get("modality") or row.get("kind")
             if kind not in kinds:
                 continue
-            path = name / row["rel_path"]
-            require(
-                not Path(row["rel_path"]).is_absolute()
-                and ".." not in path.parts
-                and path.is_relative_to(name),
-                "来源路径越界",
-            )
-            path = path.resolve(strict=True)
-            require(path.is_relative_to(name), "文件实际路径超出本批来源")
+            path = source_file(name, row["rel_path"])
             key = row.get("patient_id")
             if key is None:
                 key = row["case_id"]
@@ -364,7 +355,7 @@ def group_run(args, group):
             ),
             "请先执行取件预验",
         )
-    selection = select(group, args.pilot)
+    selection = select(group, args.pilot, args.datasets)
     info = sample_info(selection)
     count = group["reads"]
     require(
@@ -401,11 +392,12 @@ def group_run(args, group):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--datasets", type=Path, help="只读来源目录的绝对路径")
     parser.add_argument("--tools", type=Path)
     parser.add_argument("--pilot", action="store_true")
     parser.add_argument("--group", choices=("all", "mr", "mixed", "sensitivity"), default="all")
     args = parser.parse_args()
-    args.output = scratch(args.output)
+    args.output = sample_output(args.output, args.datasets)
     require(__debug__, "验收必须启用断言")
     if args.group == "sensitivity":
         spec = PLAN["e3_sensitivity"]
@@ -415,6 +407,7 @@ if __name__ == "__main__":
             spec["size"],
             spec["repeats"],
             False,
+            args.datasets,
         )
     else:
         for group in PLAN["groups"]:
