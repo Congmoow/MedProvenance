@@ -1,0 +1,35 @@
+{
+  "revision": 1,
+  "source": "synthetic",
+  "protocol": "D-091",
+  "subjects": 111,
+  "unique_files": 111,
+  "permille": 10,
+  "edits": "move_every_100th_registration",
+  "repeats": 5,
+  "milestones": {
+    "1000": [1, 10, 100],
+    "10000": [1, 10, 100],
+    "100000": [1, 10]
+  },
+  "budget": {
+    "size": 100000,
+    "depth": 100,
+    "repeat": 0,
+    "min_free_gib": 40
+  },
+  "network": "QBFT",
+  "validators": 4,
+  "checkpoint_order": [
+    "publication",
+    "lazy_registration",
+    "ready_registration",
+    "anchored_replay",
+    "download_and_check"
+  ],
+  "per_operation_seconds": 2700,
+  "pilot": {
+    "size": 1000,
+    "depths": [1, 2]
+  }
+}
