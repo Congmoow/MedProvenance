@@ -346,9 +346,17 @@ def competing(data, directory):
         ax.set_xscale("log", base=2)
         ax.set_xticks([1, 2, 4, 8, 16], ["1", "2", "4", "8", "16"])
         ax.margins(0.07, 0.17)
-        ax.legend(loc="best", fontsize=8.5)
+        ax.legend(
+            loc="best",
+            fontsize=8.5,
+            frameon=True,
+            facecolor="white",
+            edgecolor="none",
+            framealpha=0.96,
+        )
     axes[1].yaxis.set_major_formatter(PercentFormatter(xmax=1))
-    axes[1].set_ylim(0, 1.07)
+    axes[1].set_ylim(-0.04, 1.07)
+    axes[1].set_yticks([i / 5 for i in range(6)])
     save(fig, directory / "competition.png")
 
 
