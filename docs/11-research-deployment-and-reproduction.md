@@ -73,7 +73,7 @@ pwsh -NoProfile -File infra/scripts/stage3-check.ps1 -OutputDirectory $work -Tar
 | 桌面与深度质检 | 1,001 份合成文件的批次边界，RGB 烧录文字隔离与 NIfTI 语义对照 | 误把半成品当输入、重复字节产生重复物理文件、隔离文件可进入发布 |
 | [大工作区审阅](../tests/MedProvenance.Integration.Tests/run_review.py) | 107 条净变更分三页，整组选择与单页选择分开，默认折叠不预取全部明细 | 切换筛选误用旧游标、作用于其他组、候选样本与冻结修订不符 |
 | 业务和证据 | 十步验收、RPC 超时、Worker 重启、祖先证据缺失、桌面导出 | 产生重复锚点，错误版本仍可通过，证据缺失被解释为内容损坏 |
-| [发布与历史独立检查](../experiments/stage3/evidence_controls.py) | 缺当前变更集时保持未签发，远祖变更集缺失时阻止登记。恢复后同键重试，独立检查 ZIP | 等待期间写入实验占位行、未取得的清单出现实测值或下载内容无法从根连到目标 |
+| [发布与历史独立检查](../experiments/stage3/evidence_controls.py) | 缺当前变更集时保持未签发，远祖变更集缺失时阻止登记。分别将合约代码与锚点的 RPC 结果置空，检查 503 与恢复后同键重试。独立检查 ZIP | 等待期间写入实验占位行、未取得的清单出现实测值、空响应导致 500 或下载内容无法从根连到目标 |
 | 断开全部临时服务 | FULL 正常通过，影像改动后 FILE_MISMATCH，单独历史仍可重放，移除祖先清单为 INCOMPLETE | 离线核验依赖在线数据库、派生索引或网络 |
 | SDK | 固定实验子集、授权缓存、撤权和错误根 | 分支推进导致成员漂移，撤权后缓存仍可读 |
 | 门户 | Chromium 六个视图、四种角色、键盘、主题、三档字号、窄屏、OHIF 双版与 NiiVue | 切换版本后展示旧像素，跨角色继续持有取件能力 |
@@ -167,7 +167,7 @@ Invoke-MedProvenanceStudyRun checksum_cpu $sourceArgs
 & $python @flags experiments/stage3/figures.py
 ```
 
-对全新采集目录执行 `records.py --source $work` 时，脚本检查是否覆盖全部组合、重复次数、摘要一致性、提交行数、预期失败、证据缺失和监控面板。只有准备单独归档时才传 `--copy-checked`，与已有归档内容不同时会拒绝覆盖。人工复核后才能纳入版本控制。完整日志、原始来源清单、医学文件、临时库、构建缓存和测试网络生成物始终留在仓库外。
+验证全新采集时，先完成第 3 节的 `-Defense`、第 5.2 节的正式测量和第 6 节的门户复演。对同一个工作目录执行 `& $python @flags experiments/stage3/records.py --source $work`。脚本检查组合与重复次数、摘要一致性、提交行数、预期失败、证据缺失、监控面板和门户审阅。门户记录独立保存，按整组选集摘要与 MR 取件记录核对，不计入 E1e 延迟。只有准备单独归档时才传 `--copy-checked`，与已有归档内容不同时会拒绝覆盖。人工复核后才能纳入版本控制。完整日志、原始来源清单、医学文件、临时库、构建缓存和测试网络生成物始终留在仓库外。
 
 ## 6. 只读来源的大规模审阅复演
 
@@ -176,7 +176,7 @@ Invoke-MedProvenanceStudyRun checksum_cpu $sourceArgs
 在已完成真实取件的条件下，指定 `$source` 为原始 datasets 绝对路径，`$work` 为先前的实验目录，`$tools` 为原生工具目录。确认 `apps/web` 的生产构建、Rust 库和全部服务项目均准备就绪。
 
 ```powershell
-$demo = Join-Path $work 'local-review'
+$demo = Join-Path $work 'standalone'
 $argsReview = @('--datasets',$source,'--tools',$tools,'--measurements',$work)
 Invoke-MedProvenanceStudyRun large_review ($argsReview + @('--pilot')) $demo
 Invoke-MedProvenanceStudyRun large_review $argsReview $demo

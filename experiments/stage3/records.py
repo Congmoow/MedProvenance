@@ -96,6 +96,13 @@ FIELDS.update(names("loops processed_bytes"))
 FIELDS.update(
     names("missing_current missing_ancestor blocked_input restored_input_count checks final")
 )
+REVIEW_FIELDS = names("""
+utc plan_sha256 revision trust_basis release_requests objects unique_files cases bytes
+selection_digest folded_requests page_requests full_stage_reads checked_files file_bytes leakage
+lower_bytes upper_bytes changed_rejected shard_bytes upload_ns stage_ns commit_ns
+pending_at_import auto_clean needs_review
+""")
+FIELDS.update(REVIEW_FIELDS)
 DIGESTS = names("""
 plan_sha256 design selection_digest root digest subset_digest output_digest payload_digest
 index_digest query_digest
@@ -118,6 +125,8 @@ ACCESS_DENIED AVAILABLE EVIDENCE_REPLAY FULL short denied offline rpc_timeout ch
     | OPERATIONS
 )
 FORMATS = {
+    "trust_basis": r"LOCAL_SNAPSHOT",
+    "leakage": r"SUBJECT_SPLIT_LEAKAGE",
     "utc": r"\d{4}-\d{2}-\d{2}T\d\d:\d\d:\d\d\.\d{3}\+00:00",
     "revision": r"[a-f0-9]{40}",
     "dotnet": r"\d+\.\d+\.\d+",
@@ -316,6 +325,31 @@ def authorized(cache, real):
             )
 
 
+def review(rows, real):
+    """门户复演独立归档，只与同一组选集比对，不进入读延迟拟合。"""
+    require(len(rows) == 1 and rows[0].keys() == REVIEW_FIELDS, "门户复演缺项或包含多余字段")
+    row = rows[0]
+    mr = next(r for r in real if r["group"] == "mr")
+    fixed = ("selection_digest", "objects", "unique_files", "cases", "bytes")
+    require(
+        all(row[key] == mr[key] for key in fixed)
+        and row["objects"] == row["pending_at_import"] == row["needs_review"] == 100000
+        and row["auto_clean"] == row["release_requests"] == 0
+        and row["trust_basis"] == "LOCAL_SNAPSHOT",
+        "门户复演选集、质检或信任依据不符",
+    )
+    require(
+        row["folded_requests"] == row["full_stage_reads"] == 0
+        and row["page_requests"] == [50, 50]
+        and row["leakage"] == "SUBJECT_SPLIT_LEAKAGE"
+        and 513 <= row["checked_files"] <= 1024
+        and 0 < row["file_bytes"] < row["bytes"]
+        and (row["lower_bytes"], row["upper_bytes"], row["changed_rejected"]) == (320, 224, 3)
+        and all(row[k] > 0 for k in ("shard_bytes", "upload_ns", "stage_ns", "commit_ns")),
+        "审阅分页、病例隔离或单病例抽检不符",
+    )
+
+
 def check_cpu(rows, cache, real):
     raw = (HERE / "checksum-plan.json").read_bytes()
     config = orjson.loads(raw)
@@ -476,6 +510,7 @@ NAMES = (
     "id-order",
     "e1e",
     "real-read",
+    "large-review",
     "checksum",
     "e2",
     "e3",
@@ -495,6 +530,8 @@ def read(directory):
         if directory != DEST:
             if name == "sensitivity":
                 path = directory / "sensitivity/e3.jsonl"
+            elif name == "large-review":
+                path = directory / "standalone" / path.name
             elif (
                 name in ("e4", "e4b", "e2", "evidence-controls")
                 and (directory / "compose-trial" / path.name).is_file()
@@ -510,6 +547,7 @@ def read(directory):
     versions(dataset["versions"], dataset["competition"], dataset["l0"], dataset["id-order"])
     check_widths(dataset["widths"])
     authorized(dataset["e1e"], dataset["real-read"])
+    review(dataset["large-review"], dataset["real-read"])
     check_cpu(dataset["checksum"], dataset["e1e"], dataset["real-read"])
     hashes(dataset["e3"], dataset["sensitivity"])
     restore(dataset["e2"])

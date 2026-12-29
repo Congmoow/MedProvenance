@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from records import evidence_controls, safe, unique  # noqa: E402
+from records import evidence_controls, review, safe, unique  # noqa: E402
 
 
 def test_fields_only_accept_planned_values():
@@ -34,6 +34,55 @@ def test_no_replacement_with_duplicate_run():
     for labels in ([1, 2], [1, 2, 2], [1, 2, 3, 2], [1, 2, 4]):
         with pytest.raises(ValueError):
             unique(labels, range(1, 4), "缺失或重复")
+
+
+def test_large_review_is_local_and_bound_to_the_same_selection():
+    sample = dict(
+        objects=100000, unique_files=100000, cases=111, bytes=123000, selection_digest="2" * 64
+    )
+    real = [dict(group="mr", **sample)]
+    row = dict(
+        **sample,
+        utc="2026-12-29T00:00:00.000+00:00",
+        revision="a" * 40,
+        plan_sha256="b" * 64,
+        trust_basis="LOCAL_SNAPSHOT",
+        release_requests=0,
+        folded_requests=0,
+        page_requests=[50, 50],
+        full_stage_reads=0,
+        checked_files=513,
+        file_bytes=321,
+        leakage="SUBJECT_SPLIT_LEAKAGE",
+        lower_bytes=320,
+        upper_bytes=224,
+        changed_rejected=3,
+        shard_bytes=256000,
+        upload_ns=300,
+        stage_ns=100,
+        commit_ns=50,
+        pending_at_import=100000,
+        auto_clean=0,
+        needs_review=100000,
+    )
+    safe(row)
+    review([row], real)
+    for invalid in (
+        dict(selection_digest="3" * 64),
+        dict(auto_clean=1),
+        dict(release_requests=1),
+        dict(checked_files=512),
+        dict(full_stage_reads=1),
+        dict(page_requests=[50, 50, 50]),
+        dict(upper_bytes=0),
+        dict(changed_rejected=2),
+        dict(archive_bytes=1234),
+    ):
+        with pytest.raises(ValueError):
+            review([{**row, **invalid}], real)
+    for field in ("trust_basis", "leakage"):
+        with pytest.raises(ValueError):
+            safe({field: "PASS"})
 
 
 def test_chain_timeout_is_not_missing_source_evidence():
