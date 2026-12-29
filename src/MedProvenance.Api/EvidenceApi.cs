@@ -51,7 +51,8 @@ internal sealed class Downloads(IDataProtectionProvider provider, PlatformSessio
     public async Task<IResult> OpenAsync(string token, int? frame, double? center, double? width)
     {
         DownloadTicket item;
-        try { item = CanonicalJson.Decode<DownloadTicket>(Protector.Unprotect(token)); }
+        DateTimeOffset expiration;
+        try { item = CanonicalJson.Decode<DownloadTicket>(Protector.Unprotect(token, out expiration)); }
         catch (Exception e) when (e is CryptographicException or FormatException or JsonException) { throw Errors.Hidden(); }
         var detail = await history.ReadAsync(item.Dataset, item.Commit);
         var temp = PrivateSpool.Create();
@@ -103,7 +104,7 @@ internal sealed class Downloads(IDataProtectionProvider provider, PlatformSessio
             if (item.Kind == "OHIF")
             {
                 await temp.DisposeAsync();
-                var expiration = DateTimeOffset.UtcNow.AddMinutes(10);
+                // 读取序列目录不能续期。每张切片沿用当前用户的原始查看器授权截止时间。
                 return Results.Ok(await Viewer.DicomJsonAsync(item, db, store, (id, digest) =>
                     Issue(item.Dataset, item.Commit, digest, "CONTENT", expiration, id)));
             }

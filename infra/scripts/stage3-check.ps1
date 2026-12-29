@@ -90,7 +90,7 @@ try {
         }
     }
     if ($Defense) {
-        foreach ($job in 'desktop','qc') {
+        foreach ($job in 'desktop','qc','viewer') {
             Invoke-MedProvenanceStudyCheck $Python ($flags + @("tests/MedProvenance.Integration.Tests/run_$job.py"))
         }
         Invoke-MedProvenanceStudyCheck $Python ($flags + @('tests/MedProvenance.Integration.Tests/run_review.py',

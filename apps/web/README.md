@@ -40,7 +40,7 @@
 | `MVM_OHIF_URL` | 可信的 OHIF 静态服务根地址。开发 Compose 使用 `viewer` 配置，默认端口 18082。 |
 | `MVM_WEB_DEV_USER` | 只供回环地址上的 dev/test 模拟签发方使用，例如 `steward-1`。 |
 
-门户在服务端完成 OIDC 授权码与 PKCE 交换。访问令牌使用 HttpOnly Cookie，写请求检查来源。远程连接要求 HTTPS。应用后端签发限定用户、版本、对象与有效期的下载短链，每次取件再次检查访问权。不要对业务路径及带令牌的地址启用公共缓存、外部分析或完整 URL 日志。OHIF 容器只返回静态资源，不接收门户令牌。 查看器短链默认有效 600 秒，API 的 `Viewer__LinkLifetimeSeconds` 可在 1 到 600 秒内缩短该时限。
+门户在服务端完成 OIDC 授权码与 PKCE 交换。访问令牌使用 HttpOnly Cookie，写请求检查来源。远程连接要求 HTTPS。应用后端签发限定用户、版本、对象与有效期的下载短链，每次取件再次检查访问权。不要对业务路径及带令牌的地址启用公共缓存、外部分析或完整 URL 日志。OHIF 容器只返回静态资源，不接收门户令牌。查看器短链默认有效 600 秒，API 的 `Viewer__LinkLifetimeSeconds` 可在 1 到 600 秒内缩短该时限。OHIF 索引签发的切片链接与索引同时到期。重新解析固定版本可获取新链接，撤销数据集权限会同时阻止已有链接取件。
 
 影像浏览仅用于研究。部署参考 [OHIF 容器部署说明](https://docs.ohif.org/deployment/docker/)和 [DICOM JSON 数据源](https://docs.ohif.org/configuration/datasources/dicom-json/)。开发栈按摘要固定 OHIF 3.12.0，采用其 [DICOM JSON 加载修复](https://ohif.org/release-notes/3p12/)。NIfTI 体绘制使用 [NiiVue](https://niivue.com/docs/api/niivue/classes/Niivue/)，浏览器需支持 WebGL 2。
 

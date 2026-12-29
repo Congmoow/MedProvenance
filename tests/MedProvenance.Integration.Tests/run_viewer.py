@@ -68,10 +68,16 @@ def verify(stack):
     uid = reviewer.send("/users/me")["id"]
     reviewer.send(path, status=404)
     c.send(p + "/members", {"user_id": uid, "role": "REVIEWER"})
-    link = reviewer.send(path)["content_url"]
+    granted = reviewer.send(path)
+    link = granted["content_url"]
     assert download(reviewer, link) == source
+    selection = json.loads(download(reviewer, granted["dicom_json_url"]))
+    slice_url = selection["studies"][0]["series"][0]["instances"][0]["url"]
+    assert download(reviewer, slice_url) == source
+    c.send(slice_url.removeprefix("/api/v1"), status=404)
     reviewer.send(original["content_url"].removeprefix("/api/v1"), status=404)
     c.send(p + "/members/" + uid, method="DELETE")
+    reviewer.send(slice_url.removeprefix("/api/v1"), status=404)
     try:
         download(reviewer, link)
         raise AssertionError("撤权后短链仍有效")
@@ -87,12 +93,19 @@ def verify(stack):
     stack.start_api()
     short = c.send(path)
     assert download(c, short["content_url"]) == source
+    selection = json.loads(download(c, short["dicom_json_url"]))
+    expiring = selection["studies"][0]["series"][0]["instances"][0]["url"]
+    assert download(c, expiring) == source
     until = datetime.fromisoformat(short["expires_at"]).timestamp()
     time.sleep(max(0, until - time.time() + 0.2))
     for key in ("content_url", "thumbnail_url", "dicom_json_url"):
         c.send(short[key].removeprefix("/api/v1"), status=404)
-    assert download(c, c.send(path)["content_url"]) == source
-    print("B3 PASS Orthanc 和 DICOMweb、同 SOP 双版、NIfTI、过期、跨用户、撤权与投影恢复")
+    c.send(expiring.removeprefix("/api/v1"), status=404)
+    refreshed = c.send(path)
+    assert download(c, refreshed["content_url"]) == source
+    selection = json.loads(download(c, refreshed["dicom_json_url"]))
+    assert download(c, selection["studies"][0]["series"][0]["instances"][0]["url"]) == source
+    print("B3 PASS Orthanc 和 DICOMweb、同 SOP 双版、NIfTI、切片链接到期、跨用户、撤权与投影恢复")
 
 
 if __name__ == "__main__":
