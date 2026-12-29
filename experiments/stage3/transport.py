@@ -11,7 +11,7 @@ from common import require
 
 
 class LocalTransport:
-    def __init__(self, base, factory=http.client.HTTPConnection):
+    def __init__(self, base, factory=http.client.HTTPConnection, *, timeout=900):
         target = urlsplit(base)
         require(
             target.scheme == "http"
@@ -24,6 +24,7 @@ class LocalTransport:
         self.base = base
         self.port = target.port
         self.factory = factory
+        self.timeout = timeout
         self.local = threading.local()
         self.lock = threading.Lock()
         self.opened = []
@@ -37,7 +38,7 @@ class LocalTransport:
     def _connect(self):
         connection = getattr(self.local, "channel", None)
         if connection is None:
-            connection = self.factory("127.0.0.1", self.port, timeout=900)
+            connection = self.factory("127.0.0.1", self.port, timeout=self.timeout)
             self.local.channel = connection
             with self.lock:
                 self.opened.append(connection)

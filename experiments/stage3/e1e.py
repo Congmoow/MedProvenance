@@ -69,7 +69,7 @@ def generate(folder):
     )
 
 
-def seed(stack, n):
+def seed(stack, n, *, capture=None):
     folder = stack.temp / f"objects-{n}"
     generate(folder)
     c = Client(stack)
@@ -107,6 +107,8 @@ def seed(stack, n):
             c, w + "/changes:batch", dict(expected_workspace_lock_version=version, items=changes)
         )
         require(parsed["recorded_count"] == len(states), "写入量错误")
+        if capture is not None:
+            capture(w, count, states)
         version = parsed["workspace_lock_version"]
         count += len(states)
 

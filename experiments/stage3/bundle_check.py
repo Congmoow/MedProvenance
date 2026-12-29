@@ -79,12 +79,12 @@ def inspect_zip(data, expected, commit, objects):
     )
 
 
-def archive(c, path, commit, expected):
+def archive(c, path, commit, expected, *, timeout=600):
     def request(relative):
         req = urllib.request.Request(
             c.stack.origin + relative, headers={"Authorization": "Bearer " + c.token}
         )
-        with urllib.request.urlopen(req, timeout=600) as response:
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             require(
                 response.geturl() == req.full_url and response.status == 200, "授权下载状态错误"
             )

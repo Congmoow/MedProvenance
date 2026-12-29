@@ -152,7 +152,7 @@ def verify(c, path, commit, scope, expected="PASS", *, timeout=90):
     return row, ns
 
 
-def first_input(c, commit, state):
+def first_input(c, commit, state, *, timeout=180):
     exp = experiment(c, "登记等待计量")
     data = dict(**registration(commit, [state]), require_chain_anchor=True)
     key = str(uuid.uuid4())
@@ -160,7 +160,7 @@ def first_input(c, commit, state):
     job = c.send(exp + "/inputs", data, key=key, status=202)
     accepted = wall()
     require(not c.send(exp)["inputs"], "证据未就绪时提前登记")
-    result = outcome(c, "/evidence-jobs/" + job["id"], timeout=180)
+    result = outcome(c, "/evidence-jobs/" + job["id"], timeout=timeout)
     require(result["status"] == "COMPLETED", "证据构建失败")
     ready = wall()
     saved = c.send(exp + "/inputs", data, key=key, status=201)
