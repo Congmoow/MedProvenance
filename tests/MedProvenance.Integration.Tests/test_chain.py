@@ -181,10 +181,23 @@ class Chain:
         wallet.write_text(
             json.dumps(Account.encrypt(publisher.key, password, kdf="pbkdf2")), encoding="utf8"
         )
+        # 本轮产物和增量缓存跟随临时实验目录，不写入来源检出或复用其他轮次的部署字节。
+        output = self.stack.temp / "contracts-out"
         subprocess.run(
-            ["forge", "build", "--offline", "--quiet"], cwd=ROOT / "packages/contracts", check=True
+            [
+                "forge",
+                "build",
+                "--offline",
+                "--quiet",
+                "--out",
+                str(output),
+                "--cache-path",
+                str(self.stack.temp / "contracts-cache"),
+            ],
+            cwd=ROOT / "packages/contracts",
+            check=True,
         )
-        product = ROOT / "packages/contracts/out/AnchorRegistry.sol/AnchorRegistry.json"
+        product = output / "AnchorRegistry.sol/AnchorRegistry.json"
         code = bytes.fromhex(
             json.loads(product.read_text(encoding="utf8"))["bytecode"]["object"][2:]
         )
