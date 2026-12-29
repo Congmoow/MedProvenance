@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tables import contention, fit, mid, save  # noqa: E402
+from tables import classification, contention, fit, mid, save  # noqa: E402
 
 
 def test_log_slope_and_complete_points():
@@ -18,6 +18,23 @@ def test_log_slope_and_complete_points():
     with pytest.raises(ValueError):
         fit([(1000, 2), (10000, 3), (10000, 4)])
     assert mid([1, 2, 8, 100]) == 2
+
+
+def test_confusion_counts_include_missing_predictions():
+    rows = [
+        dict(expected="MOVED", actual="MOVED"),
+        dict(expected="MOVED", actual="MODIFIED"),
+        dict(expected="MODIFIED", actual="MODIFIED"),
+        dict(expected="DELETED", actual="ADDED"),
+    ]
+    results = {r["label"]: r for r in classification([dict(labels=rows)])}
+    assert results["DELETED"]["precision"] is None
+    assert results["ADDED"]["recall"] is None
+    assert results["MODIFIED"]["false_positive"] == 1
+    assert results["MOVED"]["false_negative"] == 1
+    assert results["MOVED"]["precision"] == 1
+    assert results["MOVED"]["recall"] == 0.5
+    assert results["MOVED"]["f1"] == pytest.approx(2 / 3)
 
 
 def test_csv_columns_and_newlines(tmp_path):

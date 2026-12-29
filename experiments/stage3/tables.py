@@ -213,6 +213,7 @@ def summarize(data):
         "cache": list(cache(data["e1e"])),
         "real": list(local(data["real-read"])),
         "diff": list(diffs(data["e2"])),
+        "classification": list(classification(data["e2"])),
         "hashes": list(hashes(data["e3"], data["sensitivity"])),
         "workflow": list(workflow(data["e4"])),
         "faults": list(faults(data["e4"])),
@@ -321,6 +322,26 @@ def diffs(rows):
                 v["expected"] != v["actual"] and "UNCHANGED" not in [v["expected"], v["actual"]]
                 for v in data
             ),
+        )
+
+
+def classification(rows):
+    labels = [entry for row in rows for entry in row["labels"]]
+    classes = {entry["expected"] for entry in labels} | {entry["actual"] for entry in labels}
+    for name in sorted(classes):
+        predicted = sum(entry["actual"] == name for entry in labels)
+        actual = sum(entry["expected"] == name for entry in labels)
+        tp = sum(entry["expected"] == entry["actual"] == name for entry in labels)
+        yield dict(
+            label=name,
+            expected=actual,
+            predicted=predicted,
+            true_positive=tp,
+            false_positive=predicted - tp,
+            false_negative=actual - tp,
+            precision=tp / predicted if predicted else None,
+            recall=tp / actual if actual else None,
+            f1=2 * tp / (actual + predicted),
         )
 
 
