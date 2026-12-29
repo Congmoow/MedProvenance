@@ -237,12 +237,6 @@ def save(summary, target):
                 )
 
 
-if __name__ == "__main__":
-    results = summarize(read(DEST))
-    save(results, OUT)
-    print("汇总表格", len(results))
-
-
 def cache(rows):
     for bundle in rows:
         for (source,), records in groups(bundle["rows"], "source"):
@@ -510,6 +504,13 @@ def contention(rows):
         cas = counter("cas_calls")
         durations = [v["elapsed_ns"] for v in jobs]
         win = [v["elapsed_ns"] for v in jobs if v["result_code"] == "COMMITTED"]
+        lost = [v["elapsed_ns"] for v in jobs if v["result_code"] != "COMMITTED"]
+        extra_attempts = len(attempts) - len(jobs)
+        missed_lanes = 0
+        for trial in data:
+            used = {r["lane"] for r in trial["rows"]}
+            committed = {r["lane"] for r in trial["rows"] if r["result_code"] == "COMMITTED"}
+            missed_lanes += len(used - committed)
         yield dict(
             n=n,
             workers=w,
@@ -522,7 +523,13 @@ def contention(rows):
             exhausted=counters["EXHAUSTED"],
             ref_moved=counters["SYNC_MOVED"],
             object_conflict=counters["OBJECT_CONFLICT"],
+            object_conflict_rate=counters["OBJECT_CONFLICT"] / len(jobs),
+            exhaustion_rate=counters["EXHAUSTED"] / len(jobs),
+            active_refs_without_success=missed_lanes,
             attempts=len(attempts),
+            retry_rate=extra_attempts / len(attempts),
+            mean_retries=extra_attempts / len(jobs),
+            attempts_per_success=len(attempts) / accepted if accepted else None,
             cas=cas,
             stopped_before_cas=sum(q["stale_during_preparation"] for q in jobs),
             stale_at_cas=counter("stale_at_cas"),
@@ -533,6 +540,9 @@ def contention(rows):
             p95_ms=rank(durations, 95) / 1e6,
             successful_p50_ms=mid(win) / 1e6 if win else None,
             successful_p95_ms=rank(win, 95) / 1e6 if win else None,
+            unsuccessful_p50_ms=mid(lost) / 1e6 if lost else None,
+            unsuccessful_p95_ms=rank(lost, 95) / 1e6 if lost else None,
+            max_ms=max(durations) / 1e6,
             mean_wal_mib=counter("wal_bytes") / len(data) / MIB,
             wal_per_success=counter("wal_bytes") / accepted if accepted else None,
             mean_db_growth_mib=counter("db_growth_bytes") / len(data) / MIB,
@@ -545,6 +555,8 @@ def contention(rows):
             sampled_lock_s=counter("sampled_lock_ns") / 1e9,
             lock_polls=counter("lock_polls"),
             cas_attempt_ms=sum(x["cas_ns"] for x in attempts) / 1e6,
+            prepare_ms=sum(x["prepare_ns"] for x in attempts) / 1e6,
+            finalize_ms=sum(x["final_ns"] for x in attempts) / 1e6,
             copy_ms=sum(x["copy_ns"] for x in attempts) / 1e6,
             committed_member_rows=counter("committed_member_rows"),
             attempts_materialized=counter("attempts_materialized"),
@@ -608,3 +620,9 @@ def ids(rows):
             p50_ms=mid(latencies) / 1e6,
             p95_ms=rank(latencies, 95) / 1e6,
         )
+
+
+if __name__ == "__main__":
+    results = summarize(read(DEST))
+    save(results, OUT)
+    print("汇总表格", len(results))

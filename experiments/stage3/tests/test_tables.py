@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tables import fit, mid, save  # noqa: E402
+from tables import contention, fit, mid, save  # noqa: E402
 
 
 def test_log_slope_and_complete_points():
@@ -26,3 +26,63 @@ def test_csv_columns_and_newlines(tmp_path):
     assert (tmp_path / "m.csv").read_bytes() == b"n,slope,r2\n1000,0.3,\n"
     with pytest.raises(ValueError):
         save({"m": [item, {"slope": 0.3}]}, tmp_path)
+
+
+def test_continuous_contention_counts_retries_and_terminal_requests():
+    from collections import defaultdict
+
+    cfg = dict(N=10000, W=2, Overlap=0, Refs=1, Sync=False)
+
+    def job(latency, result, attempts):
+        return dict(
+            elapsed_ns=latency * 10**6,
+            result_code=result,
+            lane=0,
+            stale_during_preparation=0,
+            attempts=[defaultdict(int) for _ in range(attempts)],
+        )
+
+    run = dict.fromkeys(
+        [
+            "setup_ns",
+            "wal_bytes",
+            "db_growth_bytes",
+            "client_cpu_ns",
+            "pg_cpu_seconds",
+            "pg_read_bytes",
+            "pg_write_bytes",
+            "pg_rss_sum_peak",
+            "peak_bytes",
+            "sampled_lock_ns",
+            "lock_polls",
+            "committed_member_rows",
+            "attempts_materialized",
+            "persisted_store_bytes",
+            "attempted_store_bytes",
+        ],
+        0,
+    )
+    run.update(
+        config=cfg,
+        elapsed_ns=2 * 10**9,
+        cas_calls=3,
+        stale_at_cas=2,
+        rows=[job(5, "COMMITTED", 1), job(20, "OBJECT_CONFLICT", 2)],
+    )
+    (result,) = contention([run])
+    assert result["successful_p95_ms"] == 5 and result["unsuccessful_p95_ms"] == 20
+    assert result["successes_per_s"] == 0.5 and result["retry_rate"] == pytest.approx(1 / 3)
+    assert result["mean_retries"] == 0.5 and result["cas_failure"] == pytest.approx(2 / 3)
+    assert result["active_refs_without_success"] == 0
+
+
+def test_command_reaches_all_aggregates_before_rejecting_empty_input(tmp_path, monkeypatch):
+    import runpy
+
+    import records
+
+    monkeypatch.setattr(records, "DEST", tmp_path / "raw")
+    monkeypatch.setattr(records, "read", lambda _: {key: [] for key in records.NAMES})
+    with pytest.raises(ValueError, match="版本|versions"):
+        runpy.run_path(str(Path(__file__).resolve().parents[1] / "tables.py"), run_name="__main__")
+    assert not list(tmp_path.rglob("*.csv"))
