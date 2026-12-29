@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import statistics
 import sys
 from pathlib import Path
 
@@ -247,6 +248,54 @@ def versioning(data, directory):
     save(fig, directory / "versioning.png")
 
 
+def incremental(data, batches, directory):
+    fig, (left, right) = pair(
+        "E1d    /    Merkle v1",
+        "哈希调用减少后，复制与序列化仍有成本",
+        "每批固定改动 3 项。左图为五轮中位数，右图按步骤取五轮平均值。"
+        "父缓存已建立，另计初始化、持久化与读回，未计数据库提交。",
+    )
+    modes = [("原位替换", "replace"), ("尾部追加", "append"), ("中间增删", "insert")]
+    totals = sorted((r for r in data["l0"] if r["amount"] == 3), key=lambda r: r["n"])
+    require(len(totals) == 9, "缺少固定改动量对照")
+    left.set_title("本次 SHA-256 调用次数（对数轴）", loc="left", pad=13)
+    logarithmic(left)
+    trio(left, [(name, [r["calls"] for r in totals if r["mode"] == key]) for name, key in modes])
+    right.set_title("100K 已有缓存时的分项耗时（毫秒）", loc="left", pad=13)
+    chosen = [r for r in batches if r["n"] == 100000 and r["amount"] == 3]
+    previous = [0.0] * len(modes)
+    for color, (title, keys) in zip(
+        HUES,
+        [
+            ("复制", ("copy_cost",)),
+            ("更新树", ("update",)),
+            ("条目与清单", ("entry_update", "cached_manifest")),
+        ],
+        strict=True,
+    ):
+        values = [
+            statistics.mean(
+                sum(r[key]["wall_ns"] for key in keys) / 1e6 for r in chosen if r["mode"] == mode
+            )
+            for _, mode in modes
+        ]
+        right.bar(range(3), values, bottom=previous, width=0.58, color=color, label=title)
+        previous = [x + y for x, y in zip(previous, values, strict=True)]
+    for i, total in enumerate(previous):
+        right.annotate(
+            f"{total:.1f}",
+            (i, total),
+            xytext=(0, 5),
+            textcoords="offset points",
+            ha="center",
+            fontsize=9,
+        )
+    right.set_xticks(range(3), [name for name, _ in modes])
+    right.set_ylim(0, max(previous) * 1.28)
+    right.legend(loc="upper left", ncols=3, columnspacing=1, handletextpad=0.5)
+    save(fig, directory / "incremental.png")
+
+
 def competing(data, directory):
     fig, axes = pair(
         "E1b    /    10K",
@@ -381,6 +430,7 @@ def render(records, output):
     data = summarize(records)
     hashing(records["e3"], records["sensitivity"], output)
     versioning(data, output)
+    incremental(data, records["l0"], output)
     competing(data, output)
     sparse(data, output)
     proofs(data, output)
