@@ -193,7 +193,7 @@ repo/
 
 ## 8. 答辩演示验收场景
 
-以下场景保留目标成品的演示脚本。执行步骤见[复演手册](./11-research-deployment-and-reproduction.md)，通过与受限项以实测记录为准。[抽检实测](./reviews/stage3/e4b-proof-and-withdrawal.md)中的 544 B 只计算两层兄弟哈希，完整证明还要携带成员与分片信息。真实数据的折叠计数必须使用现场质控状态。
+以下场景保留目标成品的演示脚本。执行步骤见[复演手册](./11-research-deployment-and-reproduction.md)，通过与受限项见[演示记录](./reviews/stage3/defense.md)。[抽检实测](./reviews/stage3/e4b-proof-and-withdrawal.md)中的 544 B 只计算两层兄弟哈希，完整证明还要携带成员与分片信息。真实数据的折叠计数必须使用现场质控状态。
 
 1. 桌面端拖入大批量 DICOM/NIfTI，展示 Rust 流式扫描、数据集作用域秒传预检、本地 2D 切片快检（窗宽窗位/标注叠加）、病例/Study/Series/Instance 索引与工作区暂存；同时展示 Python `mvm-imaging-qc` 异步检出含烧录文字像素的反例。
 2. 桌面端展示结构化 Diff，一键唤起 Web 端打开同一固定 Commit 的审阅页，通过 OHIF 进行 2D/MPR/3D 研究级浏览与双 Commit 并排影像对比。
