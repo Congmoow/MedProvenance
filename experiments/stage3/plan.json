@@ -1,0 +1,178 @@
+{
+  "revision": 1,
+  "seed": 20261229,
+  "protocol": {
+    "manifest": "4.0",
+    "merkle": "2.0",
+    "case_shard": "1.0",
+    "hash": "SHA-256",
+    "flat_baseline": "3.0"
+  },
+  "sizes": [
+    1000,
+    10000,
+    100000
+  ],
+  "rates_per_mille": [
+    1,
+    10,
+    100
+  ],
+  "repeats": 5,
+  "depths": {
+    "1000": [
+      1,
+      10,
+      100
+    ],
+    "10000": [
+      1,
+      10,
+      100
+    ],
+    "100000": [
+      1,
+      10
+    ]
+  },
+  "stress": {
+    "size": 100000,
+    "depth": 100,
+    "rate_per_mille": 10,
+    "repeats": 1
+  },
+  "changes": [
+    "replace",
+    "move",
+    "metadata",
+    "move_and_modify",
+    "delete",
+    "add"
+  ],
+  "e1b": {
+    "main_size": 10000,
+    "main_jobs": 100,
+    "main_workers": [
+      1,
+      2,
+      4,
+      8,
+      16
+    ],
+    "boundary_size": 100000,
+    "boundary_jobs": 20,
+    "boundary_workers": [
+      1,
+      4,
+      16
+    ],
+    "boundary_repeats": 1,
+    "rate_per_mille": 10,
+    "overlap_percent": [
+      0,
+      10
+    ],
+    "parallel_refs": [
+      1,
+      4
+    ],
+    "synchronized_rounds": 5,
+    "extra_attempts": 5,
+    "backoff_ms": 50,
+    "max_backoff_ms": 1000,
+    "jitter_ms": 50
+  },
+  "e1c": {
+    "query_per_mille": [
+      1,
+      10,
+      100
+    ],
+    "locality": [
+      "random",
+      "case"
+    ],
+    "verification_regression_limit": 0.2,
+    "write_saving_target": 0.5,
+    "lookup_saving_target": 0.5,
+    "metadata_fraction_threshold": 0.3,
+    "request_ms_threshold": 500
+  },
+  "e1d": {
+    "fixed_count": 3,
+    "modes": [
+      "replace",
+      "append",
+      "insert"
+    ]
+  },
+  "e1e": {
+    "reads": 100,
+    "states": [
+      "ORIGIN",
+      "LAN",
+      "LOCAL"
+    ]
+  },
+  "e2": {
+    "repeats": 5,
+    "cases": [
+      "added",
+      "deleted",
+      "moved",
+      "modified",
+      "moved_and_modified",
+      "metadata",
+      "stale_annotation",
+      "missing_target",
+      "restore"
+    ]
+  },
+  "e3": {
+    "workers": 4,
+    "block_size": 65536,
+    "inputs": {
+      "prostatex": [
+        "MR",
+        "SEG",
+        "SR"
+      ],
+      "lung-pet-ct-dx": [
+        "CT"
+      ],
+      "ct-org": []
+    },
+    "engines": [
+      "PYTHON_HASHLIB",
+      "CSHARP_PIPELINES",
+      "RUST_C_ABI_RAYON"
+    ],
+    "algorithms": [
+      "SHA-256",
+      "BLAKE3"
+    ],
+    "order": [
+      "independent_copy",
+      "immediate_reread"
+    ],
+    "sample_times": 100
+  },
+  "e4": {
+    "validators": 4,
+    "stop_count": 1,
+    "repetitions": 5,
+    "faults": [
+      "worker_restart",
+      "node_stop",
+      "missing_evidence",
+      "file_changed",
+      "manifest_changed",
+      "root_changed",
+      "commitment_changed",
+      "reconcile_failed",
+      "withdrawal"
+    ]
+  },
+  "quantile": "nearest-rank",
+  "p95_min_requests": 100
+}
