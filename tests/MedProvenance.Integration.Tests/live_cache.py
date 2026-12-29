@@ -7,21 +7,33 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from contextlib import ExitStack, contextmanager
 
 from live_stack import ROOT, available_port
 
 
 class CachePair:
-    def __init__(self, stack, mode="native"):
+    def __init__(self, stack, mode="native", *, lifecycle=None, root=None):
         self.stack = stack
+        self.lifecycle = lifecycle or stack
         self.secret = secrets.token_urlsafe(48)
         self.mode = mode
-        self.lab = stack.temp / "lab"
-        self.local = stack.temp / "edge"
+        self.lab = (root or stack.temp) / "lab"
+        self.local = (root or stack.temp) / "edge"
         self.lab.mkdir()
         self.local.mkdir()
         self.lab_url = self._start("lab", self.lab)
         self.url = self._start("edge", self.local)
+
+    @classmethod
+    @contextmanager
+    def trial(cls, stack, name):
+        if not name.replace("-", "").isalnum():
+            raise ValueError("实验缓存目录名无效")
+        root = stack.temp / name
+        root.mkdir()
+        with ExitStack() as handlers:
+            yield cls(stack, lifecycle=handlers, root=root)
 
     def _start(self, role, folder):
         host = f"http://127.0.0.1:{available_port()}"
@@ -58,6 +70,8 @@ class CachePair:
             MVM_CACHE_LAN_TOKEN=self.secret,
             Logging__LogLevel__Default="Warning",
         )
+        if "MVM_OTEL_DIRECTORY" in self.stack.appenv:
+            config["MVM_OTEL_DIRECTORY"] = self.stack.appenv["MVM_OTEL_DIRECTORY"]
         if role == "edge":
             config.update(MVM_CACHE_LAN_URL=self.lab_url, MVM_API_URL=self.stack.api + "/")
         app = subprocess.Popen(
@@ -65,8 +79,8 @@ class CachePair:
             cwd=ROOT / "src/MedProvenance.CacheDaemon",
             env=config,
         )
-        self.stack.callback(app.wait, 15)
-        self.stack.callback(app.terminate)
+        self.lifecycle.callback(app.wait, 15)
+        self.lifecycle.callback(app.terminate)
         end = time.monotonic() + 15
         while True:
             assert app.poll() is None, "缓存进程退出"
