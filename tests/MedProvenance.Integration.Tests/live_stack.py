@@ -161,6 +161,9 @@ class Stack(ExitStack):
         )
         self.db.execute((ROOT / "docs/contracts/greenfield-baseline.sql").read_text("utf-8"))
         self.db.execute("SET search_path=mvm,pg_catalog")
+        self.start_identity()
+
+    def start_identity(self):
         config = OidcMockConfig(
             env="test", port=urllib.parse.urlparse(self.issuer).port, issuer=self.issuer
         )
