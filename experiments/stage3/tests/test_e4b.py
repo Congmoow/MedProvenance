@@ -46,3 +46,27 @@ def test_different_block_or_validator_set_cannot_converge():
         split, agree = scenario
         with pytest.raises(TimeoutError):
             chain.converge(4, 7, timeout=0.05)
+
+
+def test_unexpected_incomplete_is_kept_outside_successful_trials(tmp_path):
+    from types import SimpleNamespace
+
+    from common import existing
+    from e4 import VerificationFailure, attempt_log
+
+    row = dict(
+        status="INCOMPLETE",
+        verification_scope="FULL",
+        evidence_availability="UNREACHABLE",
+        changeset_replay_status="PASS",
+        evidence_issues=[
+            dict(component="CHAIN", reason="UNREACHABLE", message="sensitive", commit_id="private")
+        ],
+    )
+    args = SimpleNamespace(output=tmp_path, pilot=False)
+    with pytest.raises(VerificationFailure), attempt_log(args, "e4-4"):
+        raise VerificationFailure(row, "PASS", 42)
+    (saved,) = existing(tmp_path / "failures.jsonl")
+    assert saved["issues"] == [["CHAIN", "UNREACHABLE"]] and saved["observed"] == "INCOMPLETE"
+    assert "sensitive" not in str(saved) and "private" not in str(saved)
+    assert not (tmp_path / "e4.jsonl").exists()

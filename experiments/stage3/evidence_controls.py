@@ -94,6 +94,19 @@ def control(h):
             if expected == "INCOMPLETE" and scope == "EVIDENCE_REPLAY":
                 require(answer["manifest_digest_actual"] is None, "未取得证据却填入了清单实测值")
             tests.append([scope, fault, answer["status"], answer["evidence_availability"]])
+    h.apply("rpc_timeout_on", {})
+    try:
+        no_chain, _ = verify(c, path, current, "FULL", "INCOMPLETE")
+        require(
+            h.hit.is_set()
+            and no_chain["evidence_availability"] == "UNREACHABLE"
+            and no_chain["changeset_replay_status"] == "PASS"
+            and any(x["component"] == "CHAIN" for x in no_chain["evidence_issues"]),
+            "RPC 暂不可达应与原文缺失分开",
+        )
+        tests.append(["FULL", "rpc_timeout", no_chain["status"], no_chain["evidence_availability"]])
+    finally:
+        h.apply("rpc_timeout_off", {})
     final, _ = verify(c, path, current, "FULL")
     require(
         final["evidence_bundle_digest_actual"] == sha

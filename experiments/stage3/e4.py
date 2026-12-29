@@ -87,6 +87,43 @@ def confirmed(c, chain, commit, receipt):
     return anchor, commitment, round(pending.total_seconds() * 1e9)
 
 
+class VerificationFailure(ValueError):
+    """只保存已通过响应契约校验的枚举，不记录对象身份、摘要或错误正文。"""
+
+    def __init__(self, row, expected, elapsed):
+        self.summary = dict(
+            expected=expected,
+            observed=row["status"],
+            scope=row["verification_scope"],
+            availability=row["evidence_availability"],
+            replay=row["changeset_replay_status"],
+            issues=[[issue["component"], issue["reason"]] for issue in row["evidence_issues"]],
+            elapsed_ns=elapsed,
+        )
+        super().__init__(
+            f"核验结果为 {row['status']}，预期 {expected}，可用性 {self.summary['availability']}"
+        )
+
+
+@contextmanager
+def attempt_log(args, label):
+    try:
+        yield
+    except Exception as exc:
+        details = exc.summary if isinstance(exc, VerificationFailure) else {}
+        record(
+            args.output / "failures.jsonl",
+            dict(
+                trial=label,
+                revision=identity(),
+                pilot=args.pilot,
+                error=type(exc).__name__,
+                **details,
+            ),
+        )
+        raise
+
+
 def verify(c, path, commit, scope, expected="PASS", *, timeout=90):
     start = wall()
     job = c.send(
@@ -100,7 +137,8 @@ def verify(c, path, commit, scope, expected="PASS", *, timeout=90):
     )
     row = outcome(c, "/verification/" + job["verification_id"], timeout=timeout)
     ns = wall() - start
-    require(row["status"] == expected, f"核验结果为 {row['status']}，预期 {expected}")
+    if row["status"] != expected:
+        raise VerificationFailure(row, expected, ns)
     if expected == "PASS":
         require(
             row["changeset_replay_status"] == "PASS"
@@ -441,7 +479,7 @@ def run(args):
         if r in done:
             continue
         print("启动四验证者", r + 1, flush=True)
-        with isolated(args.output, args.tools) as (stack, trace):
+        with attempt_log(args, f"e4-{r}"), isolated(args.output, args.tools) as (stack, trace):
             harness = laboratory(stack, args)
             observation = trial(harness)
             metrics = measurements(trace)

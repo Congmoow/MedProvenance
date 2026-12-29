@@ -16,7 +16,7 @@ from bundle_check import archive  # noqa: E402
 from common import PLAN, existing, identity, record, require, wall  # noqa: E402
 from defense import options  # noqa: E402
 from e1e import get_raw, seed  # noqa: E402
-from e4 import confirmed, first_input, release, verify, withdraw  # noqa: E402
+from e4 import attempt_log, confirmed, first_input, release, verify, withdraw  # noqa: E402
 from live_cache import CachePair  # noqa: E402
 from qbft import ResearchChain  # noqa: E402
 from run_a4 import edit, revision  # noqa: E402
@@ -242,7 +242,7 @@ def run(args):
         if name in done:
             continue
         print("E4b 启动", name, flush=True)
-        with isolated(args.output, args.tools) as (stack, trace):
+        with attempt_log(args, "e4b-" + name), isolated(args.output, args.tools) as (stack, trace):
             chain = ResearchChain(stack, args.besu, args.java_home)
             chain.start()
             chain.start_signer()
