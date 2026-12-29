@@ -35,6 +35,8 @@
     <PackageVersion Include="Avalonia.Fonts.Inter" Version="11.3.24" />
     <PackageVersion Include="Avalonia.Headless.XUnit" Version="11.3.24" />
     <PackageVersion Include="System.IO.Hashing" Version="11.0.0" />
+    <!-- 仅由实验项目引用，用于独立 BLAKE3 对照。 -->
+    <PackageVersion Include="Blake3" Version="3.1.0" />
     <PackageVersion Include="Semi.Avalonia" Version="11.3.22" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 

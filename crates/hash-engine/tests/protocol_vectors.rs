@@ -18,6 +18,43 @@ fn fixtures_dir() -> PathBuf {
 }
 
 #[test]
+fn benchmark_c_abi_preserves_order_and_keeps_algorithms_separate() {
+    let dir = TempDirGuard::new("single-benchmark");
+    let first = dir.path().join("first");
+    let second = dir.path().join("second");
+    fs::write(&first, b"abc").unwrap();
+    fs::write(&second, b"").unwrap();
+    let names = format!("{}\0{}", first.display(), second.display());
+    let mut rows = std::mem::MaybeUninit::<[ffi::MvmFileMeasurement; 2]>::uninit();
+    let measure = |tag: u8, workers: usize, dst: *mut ffi::MvmFileMeasurement| unsafe {
+        ffi::mvm_benchmark_hash_files_single(names.as_ptr(), names.len(), 2, tag, workers, dst)
+    };
+    assert_eq!(
+        measure(2, 1, rows.as_mut_ptr().cast()),
+        ffi::MVM_STATUS_INVALID_MERKLE_INPUT
+    );
+    assert_eq!(
+        measure(0, 0, rows.as_mut_ptr().cast()),
+        ffi::MVM_STATUS_INVALID_MERKLE_INPUT
+    );
+    for tag in [0, 1] {
+        assert_eq!(
+            measure(tag, 2, rows.as_mut_ptr().cast()),
+            ffi::MVM_STATUS_OK
+        );
+        let result = unsafe { rows.assume_init_ref() };
+        assert_eq!((result[0].size, result[1].size), (3, 0));
+        let expected = if tag == 0 {
+            use sha2::Digest;
+            <[u8; 32]>::from(sha2::Sha256::digest(b"abc"))
+        } else {
+            *blake3::hash(b"abc").as_bytes()
+        };
+        assert_eq!(result[0].digest, expected);
+    }
+}
+
+#[test]
 fn ffi_cancellation_does_not_return_a_partial_digest() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static CALLS: AtomicUsize = AtomicUsize::new(0);

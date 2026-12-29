@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>MedProvenance.Measure</AssemblyName>
+    <RootNamespace>MedProvenance.Measure</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../../src/MedProvenance.Protocol/MedProvenance.Protocol.csproj" />
+    <ProjectReference Include="../../../src/MedProvenance.HashInterop/MedProvenance.HashInterop.csproj" />
+    <PackageReference Include="Blake3" />
+    <PackageReference Include="Npgsql" />
+  </ItemGroup>
+</Project>

@@ -55,6 +55,77 @@ pub unsafe extern "C" fn mvm_sha256_bytes(input: *const u8, len: usize, output: 
     })
 }
 
+/// E3 的定长测量结构，不向日志返回源路径。
+#[repr(C)]
+pub struct MvmFileMeasurement {
+    pub size: u64,
+    pub io_ns: u64,
+    pub hash_ns: u64,
+    pub elapsed_ns: u64,
+    pub digest: [u8; 32],
+}
+
+/// 每次只测一种算法。0 代表 SHA-256，1 代表仅供研究的 BLAKE3。
+/// 路径按 UTF-8 编码并以单个 NUL 分隔，无末尾分隔符。
+///
+/// # Safety
+/// 输入在本次调用期间须保持有效。output 指向可写入 count 条记录的连续缓冲区。
+#[no_mangle]
+pub unsafe extern "C" fn mvm_benchmark_hash_files_single(
+    input: *const u8,
+    len: usize,
+    count: usize,
+    algorithm: u8,
+    workers: usize,
+    output: *mut MvmFileMeasurement,
+) -> i32 {
+    guarded(|| {
+        if output.is_null() || input.is_null() {
+            return MVM_STATUS_NULL_POINTER;
+        }
+        let algorithm = match algorithm {
+            0 => "SHA-256",
+            1 => "BLAKE3",
+            _ => return MVM_STATUS_INVALID_MERKLE_INPUT,
+        };
+        let paths = match unsafe { read_utf8_slice(input, len) } {
+            Ok(s) => s.split('\0').collect::<Vec<_>>(),
+            Err(status) => return status,
+        };
+        if count != paths.len() || paths.iter().any(|path| path.is_empty()) || workers == 0 {
+            return MVM_STATUS_INVALID_MERKLE_INPUT;
+        }
+        let rows =
+            match crate::hashing::benchmark_hash_files_single(&paths, algorithm, Some(workers)) {
+                Ok(rows) => rows,
+                Err(error) => return error_to_status(&error),
+            };
+        for (i, row) in rows.iter().enumerate() {
+            let Some(text) = &row.digest else {
+                return MVM_STATUS_IO_ERROR;
+            };
+            let mut digest = [0_u8; 32];
+            for (n, slot) in digest.iter_mut().enumerate() {
+                let Ok(b) = u8::from_str_radix(&text[2 * n..2 * n + 2], 16) else {
+                    return MVM_STATUS_INTERNAL_PANIC;
+                };
+                *slot = b;
+            }
+            let measured = MvmFileMeasurement {
+                size: row.size_bytes,
+                io_ns: (row.io_time_ms * 1e6).round() as u64,
+                hash_ns: (row.hash_time_ms * 1e6).round() as u64,
+                elapsed_ns: (row.total_time_ms * 1e6).round() as u64,
+                digest,
+            };
+            unsafe {
+                output.add(i).write(measured);
+            }
+        }
+        MVM_STATUS_OK
+    })
+}
+
 /// 缓存取件使用分块更新，避免重新按路径打开已验证的文件。
 pub struct MvmSha256State(sha2::Sha256);
 
