@@ -49,8 +49,7 @@ def get_raw(c, path):
         return response.read()
 
 
-def seed(stack, n):
-    folder = stack.temp / f"objects-{n}"
+def generate(folder):
     subprocess.run(
         [
             *PY,
@@ -68,6 +67,11 @@ def seed(stack, n):
         check=True,
         stdout=subprocess.DEVNULL,
     )
+
+
+def seed(stack, n):
+    folder = stack.temp / f"objects-{n}"
+    generate(folder)
     c = Client(stack)
     p, first = c.new_dataset()
     w = "/workspaces/" + c.send(p + "/workspaces", {}, status=201)["id"]
