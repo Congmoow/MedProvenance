@@ -1,0 +1,7 @@
+label,expected,predicted,true_positive,false_positive,false_negative,precision,recall,f1
+ADDED,5,5,5,0,0,1,1,1
+DELETED,5,5,5,0,0,1,1,1
+MODIFIED,25,25,25,0,0,1,1,1
+MOVED,5,5,5,0,0,1,1,1
+MOVED_AND_MODIFIED,5,5,5,0,0,1,1,1
+UNCHANGED,5,5,5,0,0,1,1,1

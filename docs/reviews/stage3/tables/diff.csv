@@ -1,0 +1,11 @@
+scenario,expected,n,correct,false_positive,false_negative,wrong_class
+added,ADDED,5,5,0,0,0
+dicom_header,MODIFIED,5,5,0,0,0
+mask,MODIFIED,5,5,0,0,0
+metadata,MODIFIED,5,5,0,0,0
+moved,MOVED,5,5,0,0,0
+moved_modified,MOVED_AND_MODIFIED,5,5,0,0,0
+removed,DELETED,5,5,0,0,0
+replaced,MODIFIED,5,5,0,0,0
+same,UNCHANGED,5,5,0,0,0
+volume,MODIFIED,5,5,0,0,0
