@@ -24,7 +24,8 @@ public sealed partial class Workspaces
             FROM file_objects f LEFT JOIN image_instances i ON i.file_object_id=f.id
             LEFT JOIN LATERAL (
                 SELECT after_json AS result FROM audit_events
-                WHERE action='QC_COMPLETED' AND resource_id=f.id AND after_json->>'dataset_id'=@scope
+                WHERE resource_type='FILE_OBJECT' AND resource_id=f.id AND action='QC_COMPLETED'
+                    AND after_json->>'dataset_id'=@scope AND after_json->>'sha256'=f.sha256
                 ORDER BY created_at DESC,id DESC LIMIT 1
             ) q ON true WHERE f.id=ANY(@fileIds)
             """, new { fileIds, scope = ws.DatasetId.ToString("D") });

@@ -84,6 +84,49 @@ def seed(stack, count=107):
     return c, p, w, changes
 
 
+def verify_qc_scope(stack, c, other_dataset):
+    """在本轮隔离库中验证资源类型、数据集、原文和最新结果。"""
+    p, subject = c.new_dataset()
+    raw = (stack.temp / "images/image-000000.dcm").read_bytes()
+    uploaded = c.upload(p, raw, subject, relative_path="check/frame.dcm")
+    w = "/workspaces/" + c.send(p + "/workspaces", {}, status=201)["id"]
+    c.send(w + "/changes", revision(0, **edit(uploaded["state"])), status=201)
+    c.send(w + "/staging", revision(1, stage_all=True))
+    actor = c.send("/users/me")["id"]
+    dataset = p.split("/")[-1]
+    digest = uploaded["sha256"]
+
+    def append_event(kind="FILE_OBJECT", scope=dataset, sha=digest, outcome="PASS"):
+        # 仅向联调器刚创建的临时库追加测试记录，不改动已写入的审计行。
+        data = dict(dataset_id=scope, sha256=sha, outcome=outcome, findings=[])
+        stack.db.execute(
+            """INSERT INTO audit_events
+               (id,actor_user_id,action,resource_type,resource_id,request_id,after_json,created_at)
+               VALUES (%s,%s,'QC_COMPLETED',%s,%s,%s,%s::jsonb,clock_timestamp())""",
+            (uuid.uuid4(), actor, kind, uploaded["file_object_id"], uuid.uuid4(), json.dumps(data)),
+        )
+
+    def check(count):
+        triage = fetch(c, w, "/staging/preview")["preview"]["semantic_triage"]
+        assert triage["auto_clean_count"] == count
+        assert triage["review_required_count"] == 1 - count
+
+    check(0)
+    append_event(scope=other_dataset)
+    check(0)
+    append_event(kind="COMMIT")
+    check(0)
+    append_event(sha="0" * 64)
+    check(0)
+    append_event()
+    check(1)
+    append_event(outcome="QUARANTINED")
+    check(0)
+    append_event(sha="f" * 64)
+    check(0)
+    print("审阅质检已限定资源类型、数据集及文件摘要，按最新匹配结果汇总")
+
+
 def verify(stack, output=None):
     c, p, w, changes = seed(stack)
     c.send(p, {"name": "影像审阅 · 合成检查集"}, method="PATCH")
@@ -177,6 +220,7 @@ def verify(stack, output=None):
             timeout=150,
         )
         assert len(c.send(w + "/staging")["items"]) == 107
+    verify_qc_scope(stack, c, p.split("/")[-1])
     print("暂存审阅通过，107 条跨三页、组合筛选、冻结修订、旧响应和最小回执均符合契约")
 
 
