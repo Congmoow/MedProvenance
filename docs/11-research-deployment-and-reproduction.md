@@ -166,3 +166,20 @@ Invoke-MedProvenanceStudyRun checksum_cpu
 ```
 
 对全新采集目录执行 `records.py --source $work` 时，脚本检查是否覆盖全部组合、重复次数、摘要一致性、提交行数、预期失败、证据缺失和监控面板。只有准备单独归档时才传 `--copy-checked`，与已有归档内容不同时会拒绝覆盖。人工复核后才能纳入版本控制。完整日志、原始来源清单、医学文件、临时库、构建缓存和测试网络生成物始终留在仓库外。
+
+## 6. 只读来源的大规模审阅复演
+
+[浏览器检查](../experiments/stage3/large_review.mjs)仅在本机打开门户。它禁止下载和外部页面请求，不生成真实影像截图、DOM 快照或追踪文件。[驱动程序](../experiments/stage3/large_review.py)先核对原测量的整组选集摘要，再通过隔离 API 登记对象。临时库和对象存储位于实验目录，结束时随本轮服务释放。源数据始终留在原位置。复演不发起发布。
+
+在已完成真实取件的条件下，指定 `$source` 为原始 datasets 绝对路径，`$work` 为先前的实验目录，`$tools` 为原生工具目录。确认 `apps/web` 的生产构建、Rust 库和全部服务项目均准备就绪。
+
+```powershell
+$demo = Join-Path $work 'local-review'
+$argsReview = @('--datasets',$source,'--tools',$tools,'--measurements',$work)
+Invoke-MedProvenanceStudyRun large_review ($argsReview + @('--pilot')) $demo
+Invoke-MedProvenanceStudyRun large_review $argsReview $demo
+```
+
+试跑使用 1K 真实 MR，正式复演使用同样的 100K MR。折叠时必须不取变更页或整个暂存索引。展开与翻页只请求各自的 50 条审阅数据。页面汇总必须与候选快照一致，不能把尚未完成深度检查的影像计为自动通过。
+
+单病例检查按固定输入顺序选择首个含 513 至 1,024 个成员的完整病例，以固定下层树高。将两份同病例影像交给两组划分，要求返回 409 SUBJECT_SPLIT_LEAKAGE。随后只读取所选病例，核对全部成员的实际字节、独立 SHA-256 和部分证明。这里使用本地快照作为信任依据。四验证者链的独立事件与错误证明核对另用合成数据执行，避免用未完成质控的原始影像作发布演示。

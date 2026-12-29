@@ -8,6 +8,20 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import real_read  # noqa: E402
+from large_review import choose_case  # noqa: E402
+
+
+def test_review_uses_first_complete_case_with_requested_tree_height(tmp_path):
+    from common import Source
+
+    def members(code, count):
+        return [Source(tmp_path, "a" * 64, 1, code, "MR")] * count
+
+    rows = members("a", 512) + members("b", 1025) + members("c", 513) + members("d", 900)
+    assert len(choose_case(rows, True)) == 512
+    assert len(choose_case(rows, False)) == 513
+    with pytest.raises(ValueError):
+        choose_case(members("a", 512), False)
 
 
 def test_source_selection_uses_unique_images_and_accepts_numeric_cases(tmp_path, monkeypatch):

@@ -98,7 +98,7 @@ def decode(raw, kind):
     return wall()
 
 
-def ingest(stack, group, source):
+def ingest(stack, group, source, *, review=None):
     transport = LocalTransport(stack.api)
     stack.callback(transport.close)
     c = Client(stack, transport=transport)
@@ -174,6 +174,9 @@ def ingest(stack, group, source):
     require(preview["valid"] and preview["result_entry_count"] == len(source), "预览结果不符")
     triage = preview["semantic_triage"]
     elapsed = wall() - t
+    if review is not None:
+        review(stack, p, w, preview)
+        c.token = stack.login("steward-1")["access_token"]
     stack.start_worker()
     t = wall()
     job = post(
