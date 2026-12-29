@@ -77,6 +77,11 @@ try {
         }
     }
     if ($Defense) {
+        foreach ($job in 'desktop','qc') {
+            Invoke-MedProvenanceStudyCheck $Python ($flags + @("tests/MedProvenance.Integration.Tests/run_$job.py"))
+        }
+        Invoke-MedProvenanceStudyCheck $Python ($flags + @('tests/MedProvenance.Integration.Tests/run_review.py',
+            '--output',(Join-Path $dest 'portal')))
         Invoke-MedProvenanceStudy 'defense'
         Invoke-MedProvenanceStudy 'evidence_controls'
         Invoke-MedProvenanceStudyCheck $Python ($flags + @('tests/MedProvenance.Integration.Tests/run_sdk.py'))

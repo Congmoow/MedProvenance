@@ -8,6 +8,16 @@ dotnet build src/MedProvenance.Api -c Release
 .venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a1.py
 ```
 
+## Stage 3 大工作区与证据复演
+
+按[研究环境部署与复演](../../docs/11-research-deployment-and-reproduction.md)完成依赖准备和 Release 构建。运行 [run_review.py](./run_review.py) 可以在专用的临时数据库中创建 107 条合成变更，对照旧客户端和新门户的返回值。只有指定 `--output` 才需要先构建门户并安装 Chromium，此时会同时执行[浏览器验收](../../apps/web/tests/staging.mjs)。
+
+```powershell
+.venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_review.py --output "$env:TEMP/mvm-staging-review"
+```
+
+默认折叠时不请求工作区明细或整个暂存索引。样本列表只投影候选快照中的对象身份、病例和路径。逐项选择横跨多页，切换条件后清空选择。跨页整组写入只发出一次带工作区锁版本的请求。旧客户端以同一幂等键重取完整索引时不得再次推进修订。
+
 ## Stage 2 原生校验与缓存
 
 完成前面的依赖安装，准备 Rust 工具链。在项目根目录执行下列命令。可以传入 `-TargetDir` 指定外部构建目录，脚本只在当前进程临时选择动态库，结束时恢复原有设置。

@@ -70,6 +70,8 @@ pwsh -NoProfile -File infra/scripts/stage3-check.ps1 -OutputDirectory $work -Tar
 
 | 步骤 | 观察内容 | 失败判据 |
 |---|---|---|
+| 桌面与深度质检 | 1,001 份合成文件的批次边界，RGB 烧录文字隔离与 NIfTI 语义对照 | 误把半成品当输入、重复字节产生重复物理文件、隔离文件可进入发布 |
+| [大工作区审阅](../tests/MedProvenance.Integration.Tests/run_review.py) | 107 条净变更分三页，整组选择与单页选择分开，默认折叠不预取全部明细 | 切换筛选误用旧游标、作用于其他组、候选样本与冻结修订不符 |
 | 业务和证据 | 十步验收、RPC 超时、Worker 重启、祖先证据缺失、桌面导出 | 产生重复锚点，错误版本仍可通过，证据缺失被解释为内容损坏 |
 | [发布与历史独立检查](../experiments/stage3/evidence_controls.py) | 缺当前变更集时保持未签发，远祖变更集缺失时阻止登记。恢复后同键重试，独立检查 ZIP | 等待期间写入实验占位行、未取得的清单出现实测值或下载内容无法从根连到目标 |
 | 断开全部临时服务 | FULL 正常通过，影像改动后 FILE_MISMATCH，单独历史仍可重放，移除祖先清单为 INCOMPLETE | 离线核验依赖在线数据库、派生索引或网络 |
