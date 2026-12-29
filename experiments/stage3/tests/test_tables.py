@@ -6,17 +6,24 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tables import classification, contention, fit, mid, save  # noqa: E402
+from models import fit  # noqa: E402
+from tables import classification, contention, mid, save  # noqa: E402
 
 
-def test_log_slope_and_complete_points():
-    result = fit([(1000, 2), (10000, 20), (100000, 200)])
-    assert result["slope"] == pytest.approx(1.0)
+def test_linear_slope_raw_units_and_complete_points():
+    sizes = (1000, 10000, 100000)
+    result = fit([(n, n, [n / 500 + v for v in range(5)]) for n in sizes])
+    assert result["slope"] == pytest.approx(0.002)
+    assert result["intercept"] == pytest.approx(2.0)
+    assert result["observations"] == 15 and result["points"] == 3
+    assert result["max_1000"] == 6 and result["min_1000"] == 2
     assert result["r2"] == pytest.approx(1.0)
     assert result["residual_100000"] == pytest.approx(0.0)
-    assert fit([(1000, 2), (10000, 2), (100000, 2)])["r2"] is None
+    assert fit([(n, n, [2] * 5) for n in sizes])["r2"] is None
     with pytest.raises(ValueError):
-        fit([(1000, 2), (10000, 3), (10000, 4)])
+        fit([(n, n, [4] * 5) for n in (1000, 10000, 10000)])
+    with pytest.raises(ValueError):
+        fit([(n, n, [4] * 4) for n in sizes])
     assert mid([1, 2, 8, 100]) == 2
 
 

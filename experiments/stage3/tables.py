@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import math
 import statistics
 import sys
 from collections import Counter, defaultdict
@@ -11,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import PLAN, rank, require  # noqa: E402
+from models import trends  # noqa: E402
 from records import DEST, read  # noqa: E402
 
 OUT = DEST.parent / "tables"
@@ -26,27 +26,6 @@ def groups(rows, *keys):
 
 def mid(items):
     return rank(list(items), 50)
-
-
-def fit(points):
-    """三个规模的对数斜率与逐点残差。不从这些点推导渐近上界。"""
-    pairs = sorted(points)
-    require(
-        len(pairs) == 3 and [x for x, y in pairs] == PLAN["sizes"] and min(y for _, y in pairs) > 0,
-        "规模拟合需要三个正数规模点",
-    )
-    xs = [math.log2(x) for x, _ in pairs]
-    ys = [math.log2(y) for _, y in pairs]
-    linear = statistics.linear_regression(xs, ys)
-    errors = [y - linear.intercept - linear.slope * x for x, y in zip(xs, ys, strict=True)]
-    total = sum((v - statistics.mean(ys)) ** 2 for v in ys)
-    return dict(
-        slope=linear.slope,
-        intercept=linear.intercept,
-        r2=1 - sum(x * x for x in errors) / total if total else None,
-        **{f"residual_{x}": r for (x, _), r in zip(pairs, errors, strict=True)},
-        **{f"value_{x}": v for x, v in pairs},
-    )
 
 
 def hashes(rows, extra):
@@ -137,55 +116,6 @@ def version_table(rows):
         )
 
 
-def trends(summary):
-    stable = [x for x in summary["versions"] if not x["growth"] and x["depth"] in (1, 10)]
-    for (depth, rate), items in groups(stable, "depth", "permille"):
-        for metric in (
-            "snapshots_ms",
-            "replay_ms",
-            "file_check_ms",
-            "peak_mib",
-            "copy_bytes",
-            "unique_bytes",
-            "flat_bytes",
-            "shard_bytes",
-            "delta_bytes",
-        ):
-            yield dict(
-                study="versions",
-                variant="stable",
-                depth=depth,
-                permille=rate,
-                metric=metric,
-                **fit((r["n"], r[metric]) for r in items),
-            )
-    for (source,), items in groups(summary["cache"], "source"):
-        for metric in ("first_ms", "median_ms", "p95_ms"):
-            yield dict(
-                study="cache",
-                variant=source,
-                depth=0,
-                permille=0,
-                metric=metric,
-                **fit((r["n"], r[metric]) for r in items),
-            )
-    stable = [
-        x
-        for x in summary["hashes"]
-        if x["batch"] == "planned" and x["sample"].startswith("prostatex/")
-    ]
-    for (algorithm, engine, phase), items in groups(stable, "algorithm", "engine", "phase"):
-        for metric in ("wall_ms", "cpu_ms"):
-            yield dict(
-                study="hashes",
-                variant="/".join((algorithm, engine, phase)),
-                depth=0,
-                permille=0,
-                metric=metric,
-                **fit((r["files"], r[metric]) for r in items),
-            )
-
-
 def operations(records):
     for name in ("e1e", "e4", "e4b"):
         totals = defaultdict(Counter)
@@ -221,7 +151,7 @@ def summarize(data):
         "withdrawal": list(withdrawal(data["e4b"])),
         "operations": list(operations(data)),
     }
-    result["fits"] = list(trends(result))
+    result["fits"] = list(trends(data))
     return result
 
 
@@ -439,6 +369,11 @@ def history(rows):
                     mode=mode,
                     repeats=len(selected),
                     p50_ms=mid(v["wall_ns"] for v in selected) / 1e6,
+                    p95_ms=rank([v["wall_ns"] for v in selected], 95) / 1e6,
+                    max_working_set_mib=max(v["working_set"] for v in selected) / MIB,
+                    full_over_route=mid(
+                        r["baseline"]["wall_ns"] / r[name]["wall_ns"] for r in records
+                    ),
                     cpu_ms=mid(v["cpu_ns"] for v in selected) / 1e6,
                     input_bytes=mid(v["read_bytes"] for v in selected),
                     output_bytes=mid(v["write_bytes"] for v in selected),
