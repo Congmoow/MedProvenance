@@ -81,7 +81,7 @@ try {
     Invoke-MedProvenanceStudyCheck docker @('compose','-f','infra/docker/docker-compose.dev.yml',
         '-f','infra/docker/docker-compose.research.yml','--profile','monitoring','config','--quiet')
     if ($Pilot) {
-        foreach ($job in 'versions','e1d','competition','widths','e1e','e4','e4b') {
+        foreach ($job in 'versions','e1d','competition','widths','e1e','e4','e4b','online') {
             Invoke-MedProvenanceStudy $job @('--pilot')
         }
         if ($LocalSamples) {

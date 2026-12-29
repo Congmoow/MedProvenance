@@ -103,6 +103,12 @@ lower_bytes upper_bytes changed_rejected shard_bytes upload_ns stage_ns commit_n
 pending_at_import auto_clean needs_review
 """)
 FIELDS.update(REVIEW_FIELDS)
+FIELDS.update(
+    names("""
+    stages publication lazy_registration ready_registration anchored_replay download_and_check
+    prefix_rebuilt commit_samples_ns api_cpu_ns worker_cpu_ns api_peak_bytes worker_peak_bytes
+    """)
+)
 DIGESTS = names("""
 plan_sha256 design selection_digest root digest subset_digest output_digest payload_digest
 index_digest query_digest
@@ -478,6 +484,64 @@ def published(rows, proofs):
                     )
 
 
+def online(rows, pilot=False):
+    raw = (HERE / "online-plan.json").read_bytes()
+    cfg = orjson.loads(raw)
+    limit = cfg["budget"]
+    if pilot:
+        expected = [(cfg["pilot"]["size"], 0, depth) for depth in cfg["pilot"]["depths"]]
+    else:
+        expected = [
+            (int(size), idx, depth)
+            for size, depths in cfg["milestones"].items()
+            for idx in range(cfg["repeats"])
+            for depth in depths
+        ]
+        expected.append((limit["size"], limit["repeat"], limit["depth"]))
+    unique(((r["n"], r["repeat"], r["depth"]) for r in rows), expected, "在线取证")
+    require(len({r["unique_bytes"] for r in rows}) == 1, "物理文件总字节变化")
+    for row in rows:
+        h = row["depth"]
+        first = row["first"]
+        bundle = row["archive"]
+        phases = row["stages"]
+        samples = row["commit_samples_ns"]
+        require(
+            row["design"] == hashlib.sha256(raw).hexdigest()
+            and row["unique_files"] == cfg["unique_files"]
+            and row["cases"] == cfg["subjects"]
+            and row["change_count"] == h * row["n"] * cfg["permille"] // 1000
+            and len(samples) == h
+            and min(samples) > 0
+            and sum(samples) == row["history_ns"]
+            and row["events"] == 1,
+            "在线取证历史条件不符",
+        )
+        require(
+            list(phases) == cfg["checkpoint_order"]
+            and min(v["elapsed_ns"] for v in phases.values()) > 0
+            and row["publish"]["polls"][-1][0] == "CONFIRMED"
+            and 0 < first["accepted_ns"] < first["ready_ns"] < first["total_ns"]
+            and first["ready_ns"] + first["retry_ns"] == first["total_ns"]
+            and bundle["archive_nodes"] == h + 1
+            and bundle["zip_objects"] >= (h + 1) * 2 + cfg["subjects"]
+            and min(bundle.values()) > 0
+            and row["replay_ns"] > 0,
+            "在线取证阶段顺序、首次登记或包覆盖不完整",
+        )
+        for stage, op in (
+            ("publication", "Worker.ReleaseCheck"),
+            ("lazy_registration", "Worker.EvidenceReplay"),
+            ("lazy_registration", "Api.EvidenceReplay"),
+            ("ready_registration", "Api.EvidenceReplay"),
+            ("anchored_replay", "Worker.EvidenceReplay"),
+        ):
+            require(
+                phases[stage]["observations"].get(op, {}).get("calls", 0) >= 1,
+                "在线取证缺少阶段观测 " + stage + "/" + op,
+            )
+
+
 def evidence_controls(rows):
     expected = {
         ("EVIDENCE_REPLAY", "denied"): ("INCOMPLETE", "ACCESS_DENIED"),
@@ -517,6 +581,7 @@ NAMES = (
     "sensitivity",
     "e4",
     "e4b",
+    "online",
     "evidence-controls",
     "monitor",
 )
@@ -533,7 +598,7 @@ def read(directory):
             elif name == "large-review":
                 path = directory / "standalone" / path.name
             elif (
-                name in ("e4", "e4b", "e2", "evidence-controls")
+                name in ("e4", "e4b", "e2", "evidence-controls", "online")
                 and (directory / "compose-trial" / path.name).is_file()
             ):
                 path = directory / "compose-trial" / path.name
@@ -552,6 +617,7 @@ def read(directory):
     hashes(dataset["e3"], dataset["sensitivity"])
     restore(dataset["e2"])
     published(dataset["e4"], dataset["e4b"])
+    online(dataset["online"])
     evidence_controls(dataset["evidence-controls"])
     for entry in dataset["monitor"]:
         require(

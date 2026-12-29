@@ -153,6 +153,8 @@ def summarize(data):
         "proofs": list(proofs(data["e4b"])),
         "withdrawal": list(withdrawal(data["e4b"])),
         "bundles": [dict(run=r["run"], **r["archive"]) for r in data["e4b"]],
+        "online": list(online(data["online"])),
+        "online-stages": list(online_stages(data["online"])),
         "operations": list(operations(data)),
     }
     result["fits"] = list(trends(data))
@@ -413,6 +415,73 @@ def withdrawal(rows):
             origin_ms=mid(x["reads"][0][2] for x in data) / 1e6,
             local_ms=mid(x["reads"][1][2] for x in data) / 1e6,
         )
+
+
+def online(rows):
+    for (n, h), data in groups(rows, "n", "depth"):
+        # 状态轮询只能给出 PENDING 结束时刻的上下界，不能把首次观测当成事务时钟。
+        lower = []
+        upper = []
+        for row in data:
+            polls = row["publish"]["polls"]
+            lower.append(polls[0][1] if polls[0][0] == "PENDING" else 0)
+            upper.append(next(elapsed for state, elapsed in polls if state != "PENDING"))
+        yield dict(
+            n=n,
+            depth=h,
+            repeats=len(data),
+            prefix_rebuilt=sum(r["prefix_rebuilt"] for r in data),
+            changes=data[0]["change_count"],
+            physical_bytes=data[0]["unique_bytes"],
+            history_s=mid(r["history_ns"] for r in data) / 1e9,
+            publish_ms=mid(r["publish"]["duration_ns"] for r in data) / 1e6,
+            pending_last_ms=mid(lower) / 1e6,
+            first_other_ms=mid(upper) / 1e6,
+            submitted_ms=mid(r["publish"]["submitted_ns"] for r in data) / 1e6,
+            first_ready_ms=mid(r["first"]["ready_ns"] for r in data) / 1e6,
+            first_retry_ms=mid(r["first"]["retry_ns"] for r in data) / 1e6,
+            first_total_ms=mid(r["first"]["total_ns"] for r in data) / 1e6,
+            warm_ms=mid(r["stages"]["ready_registration"]["elapsed_ns"] for r in data) / 1e6,
+            replay_ms=mid(r["replay_ns"] for r in data) / 1e6,
+            zip_resolve_ms=mid(r["archive"]["zip_resolve_ns"] for r in data) / 1e6,
+            zip_download_ms=mid(r["archive"]["zip_download_ns"] for r in data) / 1e6,
+            zip_check_ms=mid(r["archive"]["zip_check_ns"] for r in data) / 1e6,
+            descriptor_bytes=mid(r["archive"]["descriptor_bytes"] for r in data),
+            payload_bytes=mid(r["archive"]["payload_bytes"] for r in data),
+            zip_bytes=mid(r["archive"]["zip_bytes"] for r in data),
+            zip_objects=mid(r["archive"]["zip_objects"] for r in data),
+            api_peak_mib=max(r["api_peak_bytes"] for r in data) / MIB,
+            worker_peak_mib=max(r["worker_peak_bytes"] for r in data) / MIB,
+        )
+
+
+def online_stages(rows):
+    for r in rows:
+        for name, stage in r["stages"].items():
+            counters = stage["observations"]
+            item = dict(
+                n=r["n"],
+                depth=r["depth"],
+                repeat=r["repeat"],
+                phase=name,
+                elapsed_ms=stage["elapsed_ns"] / 1e6,
+                worker_cpu_ms=stage["worker_cpu_ns"] / 1e6,
+                api_cpu_ms=stage["api_cpu_ns"] / 1e6,
+                retries=stage["transport_retries"],
+            )
+            for key in (
+                "Worker.ReleaseCheck",
+                "Worker.ContentRead",
+                "Worker.Digest",
+                "Worker.ChainRpc",
+                "Worker.EvidenceReplay",
+                "Api.EvidenceReplay",
+                "Api.ContentRead",
+                "Signer.Signing",
+            ):
+                item[key + "_calls"] = counters.get(key, {}).get("calls", 0)
+                item[key + "_ms"] = counters.get(key, {}).get("elapsed_ns", 0) / 1e6
+            yield item
 
 
 def history(rows):

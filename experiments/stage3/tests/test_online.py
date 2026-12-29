@@ -7,7 +7,10 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from online import Edits, histories  # noqa: E402
+from online import DESIGN, PARAMS, Edits, histories  # noqa: E402
+from records import online, safe  # noqa: E402
+from tables import online as summary  # noqa: E402
+from tables import online_stages  # noqa: E402
 
 
 def test_online_profiles_keep_a_single_deep_boundary():
@@ -31,3 +34,77 @@ def test_selection_independent_of_registration_batches():
         assert chosen.chosen == data[::100]
         with pytest.raises(ValueError, match="工作区"):
             chosen.capture("b", 0, data[:1])
+
+
+def test_online_rows_need_complete_ancestry_and_separate_replays():
+    rows = []
+    for depth in (1, 2):
+        stages = {
+            name: dict(
+                elapsed_ns=100,
+                api_cpu_ns=50,
+                worker_cpu_ns=50,
+                transport_retries=0,
+                observations={},
+            )
+            for name in PARAMS["checkpoint_order"]
+        }
+        for name, op in (
+            ("publication", "Worker.ReleaseCheck"),
+            ("lazy_registration", "Worker.EvidenceReplay"),
+            ("lazy_registration", "Api.EvidenceReplay"),
+            ("ready_registration", "Api.EvidenceReplay"),
+            ("anchored_replay", "Worker.EvidenceReplay"),
+        ):
+            stages[name]["observations"][op] = dict(elapsed_ns=20, calls=1)
+        rows.append(
+            dict(
+                n=1000,
+                depth=depth,
+                repeat=0,
+                design=DESIGN,
+                unique_bytes=2000,
+                unique_files=111,
+                cases=111,
+                change_count=10 * depth,
+                events=1,
+                commit_samples_ns=[10] * depth,
+                history_ns=10 * depth,
+                prefix_rebuilt=False,
+                publish=dict(
+                    duration_ns=20,
+                    submitted_ns=10,
+                    polls=[["PENDING", 2], ["RUNNING", 8], ["CONFIRMED", 20]],
+                ),
+                first=dict(accepted_ns=10, ready_ns=15, retry_ns=10, total_ns=25),
+                archive=dict(
+                    archive_nodes=depth + 1,
+                    zip_objects=121,
+                    zip_bytes=60,
+                    descriptor_bytes=10,
+                    payload_bytes=70,
+                    zip_resolve_ns=5,
+                    zip_download_ns=15,
+                    zip_check_ns=2,
+                ),
+                stages=stages,
+                replay_ns=5,
+                api_peak_bytes=2**21,
+                worker_peak_bytes=2**22,
+            )
+        )
+    safe(rows)
+    online(rows, pilot=True)
+    assert len(list(online_stages(rows))) == 10
+    first = next(summary(rows))
+    assert first["pending_last_ms"] == 2e-6 and first["first_other_ms"] == 8e-6
+    assert first["worker_peak_mib"] == 4
+    with pytest.raises(ValueError, match="在线取证"):
+        online(rows)
+    rows[1]["archive"]["archive_nodes"] = 2
+    with pytest.raises(ValueError, match="包覆盖"):
+        online(rows, pilot=True)
+    rows[1]["archive"]["archive_nodes"] = 3
+    rows[0]["stages"]["ready_registration"]["observations"].clear()
+    with pytest.raises(ValueError, match="阶段观测"):
+        online(rows, pilot=True)

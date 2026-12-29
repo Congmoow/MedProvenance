@@ -121,6 +121,29 @@ def trends(data):
                     n,
                     rank(query["warm_ns"], 50) / 1e6,
                 )
+    for row in data["online"]:
+        if row["depth"] not in (1, 10):
+            continue
+        n = row["n"]
+        cond = "H" + str(row["depth"]) + "-per_mille10"
+        for name, ns in (
+            ("publish", row["publish"]["duration_ns"]),
+            ("first", row["first"]["total_ns"]),
+            ("ready_registration", row["stages"]["ready_registration"]["elapsed_ns"]),
+            ("replay", row["replay_ns"]),
+            ("zip_download", row["archive"]["zip_download_ns"]),
+            ("zip_check", row["archive"]["zip_check_ns"]),
+        ):
+            add("E4-online", cond, "members", name + "_ms", n, n, ns / 1e6)
+        add(
+            "E4-online",
+            cond,
+            "payload_bytes",
+            "replay_ms",
+            n,
+            row["archive"]["payload_bytes"],
+            row["replay_ns"] / 1e6,
+        )
     for row in data["l0"]:
         n = row["n"]
         mode = row["mode"]
