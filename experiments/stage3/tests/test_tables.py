@@ -7,7 +7,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from models import fit  # noqa: E402
-from tables import classification, contention, mid, save  # noqa: E402
+from tables import classification, contention, mid, order_cost, save  # noqa: E402
 
 
 def test_linear_slope_raw_units_and_complete_points():
@@ -42,6 +42,14 @@ def test_confusion_counts_include_missing_predictions():
     assert results["MOVED"]["precision"] == 1
     assert results["MOVED"]["recall"] == 0.5
     assert results["MOVED"]["f1"] == pytest.approx(2 / 3)
+
+
+def test_weighted_batch_cost_uses_measured_occurrences():
+    workload = [dict(paths=["APPEND", "COLD", "APPEND"], latency_ns=[1000000, 10000000, 4000000])]
+    cost = {r["mode"]: r for r in order_cost(workload)}
+    assert cost["ALL"]["batches"] == 3 and cost["ALL"]["mean_ms"] == 5
+    assert cost["APPEND"]["fraction"] == pytest.approx(2 / 3)
+    assert cost["APPEND"]["weighted_ms"] + cost["COLD"]["weighted_ms"] == pytest.approx(5)
 
 
 def test_csv_columns_and_newlines(tmp_path):

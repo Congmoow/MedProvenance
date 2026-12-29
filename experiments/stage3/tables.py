@@ -141,6 +141,7 @@ def summarize(data):
         "contention": list(contention(data["competition"])),
         "l0": list(l0(data["l0"])),
         "uuid": list(ids(data["id-order"])),
+        "uuid-workload": list(order_cost(data["id-order"])),
         "cache": list(cache(data["e1e"])),
         "real": list(local(data["real-read"])),
         "checksum": list(checksum(data["checksum"])),
@@ -593,6 +594,14 @@ def l0(rows):
             actual=data[0]["actual_mode"],
             before=data[0]["n0"],
             after=data[0]["nt"],
+            change_fraction=amount / data[0]["n0"],
+            upserts=data[0]["upserts"],
+            deletions=data[0]["deletions"],
+            manifest_bytes=mid(r["manifest_bytes"] for r in data),
+            serializations=mid(r["entry_serializations"] for r in data),
+            leaf_calls=mid(r["leaf_calls"] for r in data),
+            internal_calls=mid(r["internal_calls"] for r in data),
+            empty_calls=mid(r["empty_calls"] for r in data),
             reuse=mid(r["node_reuse"] for r in data),
             calls=mid(r["leaf_calls"] + r["internal_calls"] + r["empty_calls"] for r in data),
             baseline_calls=mid(r["baseline"]["sha256_calls"] for r in data),
@@ -608,7 +617,8 @@ def l0(rows):
             / 1e6,
             peak_mib=mid(x["peak_bytes"] for x in data) / MIB,
             **{
-                key + "_ms": mid(r[key]["wall_ns"] for r in data) / 1e6
+                key + suffix: mid(r[key][field] for r in data) / 1e6
+                for field, suffix in (("wall_ns", "_ms"), ("cpu_ns", "_cpu_ms"))
                 for key in (
                     "initial",
                     "copy_cost",
@@ -635,8 +645,33 @@ def ids(rows):
             batches=sum(r["observations"] for r in data),
             eligible=sum(r["eligible"] for r in data),
             appended=sum(r["append"] for r in data),
+            full_rebuild=sum(r["paths"].count("FULL_REBUILD") for r in data),
+            mixed=sum(r["paths"].count("MIXED") for r in data),
+            cold=sum(r["paths"].count("COLD") for r in data),
             p50_ms=mid(latencies) / 1e6,
             p95_ms=rank(latencies, 95) / 1e6,
+        )
+
+
+def order_cost(rows):
+    # 固定七类到达顺序，每个真实测得的批次只计一次。这里不拟合生产环境的到达分布。
+    by_path = defaultdict(list)
+    for r in rows:
+        for path, ns in zip(r["paths"], r["latency_ns"], strict=True):
+            by_path[path].append(ns)
+    all_samples = [v for samples in by_path.values() for v in samples]
+    if not all_samples:
+        return
+    for path, values in [*sorted(by_path.items()), ("ALL", all_samples)]:
+        yield dict(
+            mode=path,
+            batches=len(values),
+            fraction=len(values) / len(all_samples),
+            total_ms=sum(values) / 1e6,
+            mean_ms=statistics.mean(values) / 1e6,
+            p50_ms=mid(values) / 1e6,
+            p95_ms=rank(values, 95) / 1e6,
+            weighted_ms=sum(values) / len(all_samples) / 1e6,
         )
 
 
