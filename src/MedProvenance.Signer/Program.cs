@@ -1,11 +1,13 @@
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using MedProvenance.Chain;
+using MedProvenance.Diagnostics;
 using MedProvenance.Protocol;
 using MedProvenance.Signer;
 using Microsoft.AspNetCore.Server.Kestrel.Https;
 
 var builder = WebApplication.CreateBuilder(args);
+using var diagnostics = PlatformTrace.Enable(PlatformService.Signer);
 Dapper.DefaultTypeMap.MatchNamesWithUnderscores = true;
 var settings = builder.Configuration.GetSection("Signer").Get<SigningOptions>() ?? new();
 var configured = settings.Port > 0;
@@ -36,7 +38,7 @@ if (configured)
         {
             var command = await http.Request.ReadFromJsonAsync<SignerCommand>(CanonicalJson.Options, ct);
             if (command == null) return Results.BadRequest();
-            return Results.Json(await service.CallAsync(operation, command, ct), CanonicalJson.Options);
+            return Results.Json(await PlatformTrace.Track(Operation.Signing, () => service.CallAsync(operation, command, ct)), CanonicalJson.Options);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

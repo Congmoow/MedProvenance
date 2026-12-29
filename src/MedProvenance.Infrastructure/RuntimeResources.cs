@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Security.Cryptography;
 using Dapper;
 using MedProvenance.Application.Abstractions;
+using MedProvenance.Diagnostics;
 using MedProvenance.Domain;
 using MedProvenance.Infrastructure.Options;
 using MedProvenance.Protocol;
@@ -88,7 +89,10 @@ public sealed class ObjectStorage : IObjectStoragePort, IDisposable
         return true;
     }
 
-    public async Task<StoredBlob> PutAsync(Stream input, string sha256, string mediaType, CancellationToken ct)
+    public Task<StoredBlob> PutAsync(Stream input, string sha256, string mediaType, CancellationToken ct) =>
+        PlatformTrace.Track(Operation.ContentWrite, () => PutContentAsync(input, sha256, mediaType, ct));
+
+    private async Task<StoredBlob> PutContentAsync(Stream input, string sha256, string mediaType, CancellationToken ct)
     {
         ProtocolValidation.Hash(sha256);
         var key = $"sha256/{sha256[..2]}/{sha256}";
@@ -119,7 +123,10 @@ public sealed class ObjectStorage : IObjectStoragePort, IDisposable
         return new(Bucket, key, actual.VersionId, sha256, length, actual.ETag);
     }
 
-    public async Task CopyAsync(StoredBlob blob, Stream output, CancellationToken ct)
+    public Task CopyAsync(StoredBlob blob, Stream output, CancellationToken ct) =>
+        PlatformTrace.Track(Operation.ContentRead, () => CopyContentAsync(blob, output, ct));
+
+    private async Task CopyContentAsync(StoredBlob blob, Stream output, CancellationToken ct)
     {
         if (blob.Bucket != Bucket || string.IsNullOrWhiteSpace(blob.VersionId))
             throw new InvalidDataException("存储定位不符合部署配置。");

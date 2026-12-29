@@ -1,5 +1,6 @@
 using MedProvenance.Application;
 using MedProvenance.Infrastructure;
+using MedProvenance.Diagnostics;
 using Temporalio.Activities;
 using Temporalio.Common;
 using Temporalio.Workflows;
@@ -27,6 +28,7 @@ public sealed class EvidenceActivities(IServiceScopeFactory scopes, ILogger<Evid
     public async Task VerifyAsync(EvidenceTask task)
     {
         var context = ActivityExecutionContext.Current;
+        PlatformTrace.Delay(context.Info.CurrentAttemptScheduledTime, context.Info.StartedTime);
         await using var scope = scopes.CreateAsyncScope();
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
         var tick = CommitActivities.HeartbeatAsync(context, timer.Token);

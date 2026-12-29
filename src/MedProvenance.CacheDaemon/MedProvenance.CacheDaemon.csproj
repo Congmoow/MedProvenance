@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\MedProvenance.Protocol\MedProvenance.Protocol.csproj" />
+    <ProjectReference Include="..\MedProvenance.Diagnostics\MedProvenance.Diagnostics.csproj" />
     <ProjectReference Include="..\MedProvenance.HashInterop\MedProvenance.HashInterop.csproj" />
   </ItemGroup>
 </Project>

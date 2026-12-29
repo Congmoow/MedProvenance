@@ -4,6 +4,7 @@ using Amazon.S3;
 using MedProvenance.Application;
 using MedProvenance.Application.Abstractions;
 using MedProvenance.Domain;
+using MedProvenance.Diagnostics;
 using MedProvenance.Protocol;
 
 namespace MedProvenance.Infrastructure;
@@ -132,8 +133,8 @@ public sealed class EvidenceService(PlatformSession db, ContentStore store, Hist
             descriptor = await JsonSerializer.DeserializeAsync<BundleDescriptor>(stream, CanonicalJson.Options, db.Cancellation)
                 ?? throw new InvalidDataException("无效证据包。");
         }
-        var replay = await Evidence.ReplayAsync(descriptor, commit.DatasetId, commit.Id, commit.ManifestDigest,
-            OpenAsync, db.Cancellation);
+        var replay = await PlatformTrace.Track(Operation.EvidenceReplay, () => Evidence.ReplayAsync(descriptor, commit.DatasetId, commit.Id, commit.ManifestDigest,
+            OpenAsync, db.Cancellation));
         if (replay.Snapshot.Root != commit.MerkleRoot)
             throw new EvidenceException("MERKLE_MISMATCH", new(commit.Id, "MANIFEST", commit.ManifestDigest, "MISMATCH", "版本根不符。"));
         return new(descriptor, file, replay);

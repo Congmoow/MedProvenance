@@ -1,10 +1,12 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using MedProvenance.CacheDaemon;
+using MedProvenance.Diagnostics;
 using MedProvenance.HashInterop;
 using MedProvenance.Protocol;
 
 var builder = WebApplication.CreateBuilder(args);
+using var diagnostics = PlatformTrace.Enable(PlatformService.Cache);
 var settings = new Settings(builder.Configuration);
 builder.WebHost.UseUrls(settings.Listen.AbsoluteUri);
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
@@ -80,7 +82,7 @@ else
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
         deadline.CancelAfter(TimeSpan.FromMinutes(10));
-        var result = await service.ReadAsync(item, Bearer(ctx.Request), deadline.Token);
+        var result = await PlatformTrace.Track(Operation.CacheRead, () => service.ReadAsync(item, Bearer(ctx.Request), deadline.Token));
         ctx.Response.Headers["X-MVM-Cache"] = result.Source;
         ctx.Response.Headers["X-MVM-Alerts"] = result.Alerts.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return Results.Stream(result.Bytes, "application/octet-stream");

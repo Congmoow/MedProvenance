@@ -1,11 +1,13 @@
 using System.Text.Json;
 using MedProvenance.Api;
+using MedProvenance.Diagnostics;
 using MedProvenance.Domain;
 using MedProvenance.Infrastructure;
 using MedProvenance.Infrastructure.Options;
 using MedProvenance.Protocol;
 
 var builder = WebApplication.CreateBuilder(args);
+using var diagnostics = PlatformTrace.Enable(PlatformService.Api);
 
 builder.Services.Configure<DatabaseOptions>(builder.Configuration.GetSection(DatabaseOptions.SectionName));
 builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));
@@ -15,6 +17,13 @@ builder.Services.AddMedProvenanceInfrastructure();
 builder.AddPlatformApi();
 
 var app = builder.Build();
+app.Use(async (ctx, next) =>
+{
+    using var span = PlatformTrace.Start(Operation.Request);
+    try { await next(ctx); }
+    catch { span?.SetStatus(System.Diagnostics.ActivityStatusCode.Error); throw; }
+    if (ctx.Response.StatusCode >= 400) span?.SetStatus(System.Diagnostics.ActivityStatusCode.Error);
+});
 app.Use(HttpContract.HandleAsync);
 app.UseAuthentication();
 app.UseAuthorization();

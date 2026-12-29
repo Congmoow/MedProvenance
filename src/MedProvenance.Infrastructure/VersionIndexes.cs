@@ -25,7 +25,7 @@ public sealed record IndexRow(Guid Id, Guid DatasetId, Guid CommitId, string Ind
 
 public sealed class VersionIndexes(PlatformSession db, History history, ContentStore store)
 {
-    private const string Builder = "mvm-index/1.0.0";
+    private const string Builder = HistoryPayload.Builder;
     private static readonly string[] Kinds = ["OBJECT_HISTORY", "CASE_HISTORY", "MERKLE_TREE", "STATS", "DIFF"];
     private const string Columns = """
         SELECT id,dataset_id,commit_id,index_type,source_manifest_digest,source_changeset_digest,
@@ -133,31 +133,9 @@ public sealed class VersionIndexes(PlatformSession db, History history, ContentS
         if (historical || row.IndexType == "DIFF")
         {
             var all = await history.ChangesAsync(detail.ChangesetId, Guid.Empty, int.MaxValue);
-            var events = all.OrderBy(item => item.ObjectId).SelectMany(item =>
-            {
-                var cases = new[] { item.BeforeState?.CaseId, item.AfterState?.CaseId }.OfType<string>().Distinct()
-                    .Order(StringComparer.Ordinal);
-                return cases.Select(c => new
-                {
-                    case_id = c,
-                    item.ObjectId,
-                    item.ChangeType,
-                    before_path = item.BeforeState?.RelativePath,
-                    after_path = item.AfterState?.RelativePath
-                });
-            }).ToArray();
-            value = row.IndexType switch
-            {
-                "DIFF" => new { row.CommitId, detail.ParentCommitId, items = all },
-                "CASE_HISTORY" => new
-                {
-                    row.CommitId,
-                    parent_index_digest = parent,
-                    events = events.OrderBy(e => e.case_id, StringComparer.Ordinal)
-                    .ThenBy(e => e.ObjectId).ToArray()
-                },
-                _ => new { row.CommitId, parent_index_digest = parent, events = events.DistinctBy(e => e.ObjectId).ToArray() }
-            };
+            value = historical
+                ? HistoryPayload.Build(row.CommitId, row.IndexType, parent, all)
+                : new { row.CommitId, detail.ParentCommitId, items = all };
         }
         else if (row.IndexType == "MERKLE_TREE")
         {

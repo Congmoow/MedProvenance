@@ -62,6 +62,7 @@ crates/hash-engine/target/
 infra/docker/besu/generated/
 infra/docker/besu/keys/
 infra/docker/besu/trust-root.json
+infra/docker/monitoring/events/
 
 # Contract validation scratch / embedded postgres runtime
 docs/contracts/.native-validation/*

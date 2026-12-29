@@ -1,4 +1,5 @@
 using MedProvenance.Infrastructure;
+using MedProvenance.Diagnostics;
 using Temporalio.Activities;
 using Temporalio.Common;
 using Temporalio.Workflows;
@@ -28,6 +29,7 @@ public sealed class CommitActivities(IServiceScopeFactory scopes, ILogger<Commit
     public async Task<bool> ApplyAsync(Guid request, bool finalize)
     {
         var activity = ActivityExecutionContext.Current;
+        PlatformTrace.Delay(activity.Info.CurrentAttemptScheduledTime, activity.Info.StartedTime);
         await using var scope = scopes.CreateAsyncScope();
         using var heartbeat = CancellationTokenSource.CreateLinkedTokenSource(activity.CancellationToken);
         var beats = HeartbeatAsync(activity, heartbeat.Token);

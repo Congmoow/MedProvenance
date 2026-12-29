@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\MedProvenance.Protocol\MedProvenance.Protocol.csproj" />
+    <ProjectReference Include="..\MedProvenance.Diagnostics\MedProvenance.Diagnostics.csproj" />
     <PackageReference Include="Nethereum.Util" />
   </ItemGroup>
 </Project>

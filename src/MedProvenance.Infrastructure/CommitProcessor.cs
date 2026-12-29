@@ -2,6 +2,7 @@ using System.Globalization;
 using MedProvenance.Application;
 using MedProvenance.Application.Abstractions;
 using MedProvenance.Domain;
+using MedProvenance.Diagnostics;
 using MedProvenance.HashInterop;
 using MedProvenance.Protocol;
 using Npgsql;
@@ -22,8 +23,8 @@ public sealed class CommitProcessor(PlatformSession db, ContentStore store, Work
         try
         {
             await db.BindJobOwnerAsync(job.RequestedByUserId);
-            if (finalize) await FinishAsync(job);
-            else if (job.Status != "READY") await PrepareAsync(job);
+            if (finalize) await PlatformTrace.Track(Operation.VersionFinalize, () => FinishAsync(job));
+            else if (job.Status != "READY") await PlatformTrace.Track(Operation.VersionPrepare, () => PrepareAsync(job));
             return true;
         }
         catch (MedProvenanceException ex) when (ex.HttpStatusCode is >= 400 and < 500)
@@ -252,17 +253,24 @@ public sealed class CommitProcessor(PlatformSession db, ContentStore store, Work
             });
             var writer = new SnapshotWriter((NpgsqlConnection)db.TransactionConnection, db.Cancellation);
             await writer.WriteChangesAsync(changesetId, changes.Items, fileIds);
-            await writer.WriteMembersAsync(commit, manifestId, data.States, entries, fileIds);
+            await PlatformTrace.Track(Operation.MemberCopy, () => writer.WriteMembersAsync(commit, manifestId, data.States, entries, fileIds));
             await RebaseAsync(ws, data.States, job);
 
             // 成员表写入完成后才对目标 Ref 做 CAS。未命中时整个版本和剩余编辑一起回滚。
-            var advanced = await db.ExecuteAsync("""
+            using (var compare = PlatformTrace.Start(Operation.RefCompare))
+            {
+                var advanced = await db.ExecuteAsync("""
                 UPDATE dataset_refs SET target_commit_id=@commit,lock_version=lock_version+1,
                     updated_by=@requestedByUserId,updated_at=now()
                 WHERE dataset_id=@datasetId AND id=@targetRefId AND state='ACTIVE'
                   AND target_commit_id IS NOT DISTINCT FROM @expectedRefTarget AND lock_version=@expectedRefLockVersion
                 """, new { commit, job.RequestedByUserId, job.DatasetId, job.TargetRefId, job.ExpectedRefTarget, job.ExpectedRefLockVersion });
-            if (advanced != 1) throw Errors.Conflict(ErrorCodes.RefMoved);
+                if (advanced != 1)
+                {
+                    compare?.SetStatus(System.Diagnostics.ActivityStatusCode.Error);
+                    throw Errors.Conflict(ErrorCodes.RefMoved);
+                }
+            }
             await db.ExecuteAsync("""
                 UPDATE commit_requests SET status='COMMITTED',commit_id=@commit,updated_at=now() WHERE id=@id
                 """, new { commit, job.Id });

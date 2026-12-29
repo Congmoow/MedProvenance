@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using MedProvenance.Application.Abstractions;
+using MedProvenance.Diagnostics;
 using MedProvenance.Domain;
 using MedProvenance.Protocol;
 
@@ -63,7 +64,7 @@ public sealed class ContentStore(PlatformSession db, IObjectStoragePort objects)
     public static async Task<string> DigestAsync(Stream stream, CancellationToken ct)
     {
         stream.Position = 0;
-        var sha = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct));
+        var sha = Convert.ToHexStringLower(await PlatformTrace.Track(Operation.Digest, () => SHA256.HashDataAsync(stream, ct).AsTask()));
         stream.Position = 0;
         return sha;
     }

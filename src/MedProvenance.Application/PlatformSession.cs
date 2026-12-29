@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Dapper;
 using MedProvenance.Application.Abstractions;
+using MedProvenance.Diagnostics;
 using MedProvenance.Domain;
 using MedProvenance.Protocol;
 
@@ -77,16 +78,16 @@ public sealed class PlatformSession(ISqlConnectionFactory factory) : IAsyncDispo
         new(sql, args, transaction: _transaction, cancellationToken: Cancellation);
 
     public Task<T?> OneAsync<T>(string sql, object? args = null) =>
-        Db.QuerySingleOrDefaultAsync<T>(Command(sql, args));
+        PlatformTrace.Track(Operation.SqlRead, () => Db.QuerySingleOrDefaultAsync<T>(Command(sql, args)));
 
     public Task<T> RequiredAsync<T>(string sql, object? args = null) =>
-        Db.QuerySingleAsync<T>(Command(sql, args));
+        PlatformTrace.Track(Operation.SqlRead, () => Db.QuerySingleAsync<T>(Command(sql, args)));
 
     public async Task<List<T>> ManyAsync<T>(string sql, object? args = null) =>
-        (await Db.QueryAsync<T>(Command(sql, args))).AsList();
+        (await PlatformTrace.Track(Operation.SqlRead, () => Db.QueryAsync<T>(Command(sql, args)))).AsList();
 
     public Task<int> ExecuteAsync(string sql, object? args = null) =>
-        Db.ExecuteAsync(Command(sql, args));
+        PlatformTrace.Track(Operation.SqlWrite, () => Db.ExecuteAsync(Command(sql, args)));
 
     public async Task<Access> RequireDatasetAsync(Guid dataset, bool edit = false, bool owner = false)
     {
@@ -118,7 +119,10 @@ public sealed class PlatformSession(ISqlConnectionFactory factory) : IAsyncDispo
             details = details is null ? null : ContractJson.Encode(details)
         });
 
-    public async Task<T> TransactionAsync<T>(Func<Task<T>> operation)
+    public Task<T> TransactionAsync<T>(Func<Task<T>> operation) =>
+        PlatformTrace.Track(Operation.SqlTransaction, () => RunTransactionAsync(operation));
+
+    private async Task<T> RunTransactionAsync<T>(Func<Task<T>> operation)
     {
         if (_transaction is not null) throw new InvalidOperationException("事务不可嵌套。");
         await using var tx = await Db.BeginTransactionAsync(Cancellation);

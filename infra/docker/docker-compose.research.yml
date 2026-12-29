@@ -158,6 +158,18 @@ services:
       mvm-qbft-net:
         ipv4_address: 172.28.0.14
 
+  mvm-metrics:
+    image: python:3.12-alpine
+    profiles: [monitoring]
+    read_only: true
+    cap_drop: [ALL]
+    command: ["python", "-B", "-I", "/opt/metrics.py", "--container", "--directory", "/observations"]
+    volumes:
+      - ../../experiments/stage3/metrics.py:/opt/metrics.py:ro
+      - ${MVM_OTEL_DIRECTORY:-./monitoring/events}:/observations:ro
+    networks:
+      - mvm-dev-net
+
   prometheus:
     image: prom/prometheus:v3.2.0
     profiles:
@@ -190,6 +202,8 @@ services:
       - "127.0.0.1:3001:3000"
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./monitoring/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/dashboards:/var/lib/mvm-dashboards:ro
     networks:
       - mvm-qbft-net
       - mvm-dev-net

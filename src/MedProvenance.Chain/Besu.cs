@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using MedProvenance.Protocol;
+using MedProvenance.Diagnostics;
 using Nethereum.Util;
 
 namespace MedProvenance.Chain;
@@ -34,7 +35,10 @@ public sealed class Besu(Deployment deployment) : IDisposable
     public Deployment Deployment { get; } = deployment;
     private TrustRoot Root => Deployment.Root;
 
-    public async Task<JsonElement> RpcAsync(string method, CancellationToken ct, params object[] args)
+    public Task<JsonElement> RpcAsync(string method, CancellationToken ct, params object[] args) =>
+        PlatformTrace.Track(Operation.ChainRpc, () => SendRpcAsync(method, ct, args));
+
+    private async Task<JsonElement> SendRpcAsync(string method, CancellationToken ct, object[] args)
     {
         using var result = await _http.PostAsJsonAsync(Deployment.Rpc, new { jsonrpc = "2.0", id = 1, method, @params = args }, ct);
         result.EnsureSuccessStatusCode();

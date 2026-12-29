@@ -1,4 +1,5 @@
 using MedProvenance.Infrastructure;
+using MedProvenance.Diagnostics;
 using Temporalio.Activities;
 using Temporalio.Common;
 using Temporalio.Workflows;
@@ -33,13 +34,15 @@ public sealed class ReleaseActivities(IServiceScopeFactory scopes, ILogger<Relea
     public async Task<bool> ReleaseAsync(ReleaseWorkflowInput input, int step)
     {
         var context = ActivityExecutionContext.Current;
+        PlatformTrace.Delay(context.Info.CurrentAttemptScheduledTime, context.Info.StartedTime);
         await using var scope = scopes.CreateAsyncScope();
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
         var tick = CommitActivities.HeartbeatAsync(context, timer.Token);
         try
         {
-            return await scope.ServiceProvider.GetRequiredService<ReleaseProcessor>()
-                .ExecuteAsync(input.ReleaseRequestId, input.DatasetCommitId, step, context.CancellationToken);
+            var phase = step switch { 0 => Operation.ReleaseCheck, 1 => Operation.ReleaseSend, _ => Operation.ReleaseConfirm };
+            return await PlatformTrace.Track(phase, () => scope.ServiceProvider.GetRequiredService<ReleaseProcessor>()
+                .ExecuteAsync(input.ReleaseRequestId, input.DatasetCommitId, step, context.CancellationToken));
         }
         catch (Exception e) when (!context.CancellationToken.IsCancellationRequested)
         {

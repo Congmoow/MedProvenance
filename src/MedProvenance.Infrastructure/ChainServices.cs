@@ -2,6 +2,7 @@ using System.Net.Security;
 using System.Net.Http.Json;
 using System.Security.Cryptography.X509Certificates;
 using MedProvenance.Chain;
+using MedProvenance.Diagnostics;
 using MedProvenance.Domain;
 using MedProvenance.Protocol;
 using Microsoft.Extensions.Options;
@@ -52,7 +53,10 @@ public sealed class InstitutionalSigner(IOptions<SignerEndpoint> config) : IDisp
         return new HttpClient(handler) { BaseAddress = uri, Timeout = TimeSpan.FromSeconds(20) };
     });
 
-    private async Task<T> CallAsync<T>(string method, SignerCommand input, CancellationToken ct)
+    private Task<T> CallAsync<T>(string method, SignerCommand input, CancellationToken ct) =>
+        PlatformTrace.Track(Operation.SignerRequest, () => SendAsync<T>(method, input, ct));
+
+    private async Task<T> SendAsync<T>(string method, SignerCommand input, CancellationToken ct)
     {
         using var result = await _http.Value.PostAsJsonAsync("internal/signer/" + method, input, CanonicalJson.Options, ct);
         result.EnsureSuccessStatusCode();
