@@ -32,10 +32,10 @@ export class ServiceError extends Error {
   }
 }
 
-export async function api<T>(path: string, options: { body?: unknown; method?:string; key?:string; signal?:AbortSignal } = {}): Promise<T> {
+export async function api<T>(path: string, options: { body?: unknown; method?:string; key?:string; signal?:AbortSignal; accept?:string } = {}): Promise<T> {
   const url = path.startsWith("/api/v1/") ? path : "/api/v1"+path;
   const method = options.method ?? (options.body===undefined?"GET":"POST");
-  const headers = new Headers({Accept:"application/json"});
+  const headers = new Headers({Accept:options.accept??"application/json"});
   if (method!=="GET") {
     headers.set("Idempotency-Key",options.key ?? crypto.randomUUID());
     if (options.body!==undefined) headers.set("Content-Type","application/json");
@@ -49,6 +49,8 @@ export async function api<T>(path: string, options: { body?: unknown; method?:st
     if (response.status===401) window.dispatchEvent(new Event("mvm-expired"));
     throw new ServiceError(response.status,e?.code ?? "HTTP_ERROR",e?.message || "请求未完成。",e?.request_id);
   }
+  if(options.accept&&response.headers.get("content-type")?.split(";")[0].trim()!==options.accept)
+    throw new Error("服务未返回所需的审阅格式，请检查服务版本并刷新工作区。");
   return response.json();
 }
 

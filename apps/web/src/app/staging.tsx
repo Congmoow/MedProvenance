@@ -1,150 +1,378 @@
 "use client";
-import { useEffect,useRef,useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, pages, short, waitFor,type Dataset, type Models } from "@/lib/portal";
-import { Button, Copy, Heading, Icon, Modal, Pairs,Status, Tag } from "./components";
+import type { operations } from "@/lib/api-schema";
+import { api, pages, short, waitFor, type Dataset, type Models } from "@/lib/portal";
+import { Button, Copy, Heading, Icon, Modal, Pairs, Status, Tag } from "./components";
 
-export function Staging({dataset,show,start,refresh,onCommit}:{dataset:Dataset;show:(message:string)=>void;
-  start?:string;refresh:()=>void;onCommit:(id:string,ref:string)=>void}) {
-  const cache=useQueryClient();
-  const [workspace,set]=useState(start??"");
-  const [lookup,find]=useState("");
-  const [actor,byActor]=useState("全部");
-  const [layer,byLayer]=useState("全部");
-  const [checked,check]=useState<string[]>([]);
-  const [expanded,expand]=useState(false);
-  const [posting,dialog]=useState(false);
-  const [message,describe]=useState("");
-  const pending=useRef<{digest:string;message:string;key:string}|null>(null);
-  const active=useRef<AbortController|null>(null);
-  useEffect(()=>()=>active.current?.abort(),[]);
-  const records=useQuery({queryKey:["workspaces",dataset.id],
-    queryFn:({signal})=>pages<Models["Workspace"]>("/datasets/"+dataset.id+"/workspaces",signal)});
-  const selected=workspace||records.data?.[0]?.id;
-  const path="/workspaces/"+selected;
-  const review=useQuery({queryKey:["preview",dataset.id,selected],enabled:!!selected,
-    queryFn:async({signal})=>{
-      const w=await api<Models["Workspace"]>(path,{signal});
-      if(w.dataset_id!==dataset.id)throw new Error("工作区不属于当前数据集。");
-      const [changes,stage,preview]=await Promise.all([
-        pages<Models["WorkspaceChange"]>(path+"/changes",signal),
-        api<Models["StagingIndex"]>(path+"/staging",{signal}),
-        api<Models["StagingPreview"]>(path+"/staging/preview",{signal}),
-      ]);
-      if(w.lock_version!==stage.workspace_lock_version || preview.workspace_lock_version!==w.lock_version ||
-          preview.staging_digest!==stage.staging_digest)throw new Error("工作区已变化，请刷新后复核。");
-      return {w,changes,stage,preview};
-    }});
-  const data=review.data;
-  const matched=(data?.changes||[]).filter(item=>(layer==="全部"||item.source_layer===layer)&&(actor==="全部"||actor===item.actor_kind));
-  const ids=matched.filter(item=>checked.includes(item.object_id)).map(item=>item.object_id);
-  const summary=data?.preview.semantic_triage;
-  const current=new Map((data?.stage.items||[]).map(item=>[item.object_id,item]));
-  const selectedFromServer=records.data?.some(x=>x.id===selected);
-  const canSubmit=selectedFromServer&&data?.w.status==="OPEN"&&dataset.status==="ACTIVE";
-  const canWrite=canSubmit&&!data?.w.restored_from_commit_id;
-  const commit=useMutation({mutationFn:async()=>{
-    if(!data||!data.preview.valid||!canSubmit)throw new Error("工作区暂时不能提交。");
-    const digest=data.stage.staging_digest;
-    if(!pending.current||pending.current.digest!==digest||pending.current.message!==message)
-      pending.current={digest,message,key:crypto.randomUUID()};
-    const controller=new AbortController();
-    active.current=controller;
-    const job=await api<Models["CommitRequest"]>(path+"/commit",{key:pending.current.key,signal:controller.signal,
-      body:{expected_workspace_lock_version:data.w.lock_version,message}});
-    const saved=await waitFor<Models["CommitRequest"]>(job.poll_url,["PENDING","PREPARING","READY"],controller.signal);
-    if(saved.status!=="COMMITTED"||!saved.commit_id){
-      pending.current=null;
-      throw new Error("提交未完成 · "+(saved.error_code??saved.status));
-    }
-    return {id:saved.commit_id,ref:saved.target_ref_id};
-  },onSuccess:async({id,ref})=>{
-    show("新快照已生成。");
-    await cache.invalidateQueries({queryKey:["refs"]});
-    refresh();onCommit(id,ref);
-  }});
-  const update=useMutation({
-    mutationFn:async(action:"stage"|"undo"|"layer"|"close")=>{
-      if (!data)throw new Error("未选中工作区。");
-      let lock=data.w.lock_version;
-      if(action==="close")return api(path+"/close",{body:{expected_workspace_lock_version:lock}});
-      if(action==="layer")return api(path+"/staging",{body:{expected_workspace_lock_version:lock,source_layers:[layer]}});
-      for(let i=0;i<ids.length;i+=1000){
-        const staged=await api<Models["StagingIndex"]>(path+(action==="stage"?"/staging":"/staging:unstage-batch"),{
-          body:{expected_workspace_lock_version:lock,object_ids:ids.slice(i,i+1000)}});
-        lock=staged.workspace_lock_version;
-      }
-    },onSuccess:()=>{check([]);show("工作区已更新。");void cache.invalidateQueries({queryKey:["preview",dataset.id]});
-      void records.refetch();}});
-  function switchTo(id:string){set(id);check([]);byActor("全部");byLayer("全部");}
+const reviewType = "application/vnd.medprovenance.workspace-review+json";
+const receiptType = "application/vnd.medprovenance.staging-receipt+json";
+const pageSize = 50;
+type Page = operations["listWorkspaceChanges"]["responses"][200]["content"][typeof reviewType];
+type Receipt = operations["stageChanges"]["responses"][200]["content"][typeof receiptType];
+type Actor = Page["items"][number]["actor_kind"];
+type Bucket = Models["AnomalyBucket"];
+type ReviewPreview = operations["previewStaging"]["responses"][200]["content"][typeof reviewType];
+type Inspection = ReviewPreview & { w: Models["Workspace"] };
+type Props = {
+  dataset: Dataset;
+  show: (message: string) => void;
+  start?: string;
+  refresh: () => void;
+  onCommit: (id: string, ref: string) => void;
+};
+const issues: Record<Bucket["category"], string> = {
+  QUARANTINED_FILE: "质检已隔离文件",
+  PHI_RISK: "影像中存在身份信息风险",
+  SPATIAL_GEOMETRY_DRIFT: "影像与标注的空间信息需要复核",
+  CROSS_CASE_DUPLICATE_PIXEL: "不同病例引用了相同文件内容",
+  SUBJECT_SPLIT_LEAKAGE: "训练、验证或测试划分存在重叠",
+  ANNOTATION_TARGET_STALE: "标注目标已变更或缺失",
+};
+
+export function Staging(props: Props) {
+  const { dataset, start } = props;
+  const [workspace, setWorkspace] = useState(start ?? "");
+  const [lookup, find] = useState("");
+  const [opening, open] = useState(false);
+  const records = useQuery({
+    queryKey: ["workspaces", dataset.id],
+    queryFn: ({ signal }) => pages<Models["Workspace"]>("/datasets/" + dataset.id + "/workspaces", signal),
+  });
+  const selected = workspace || records.data?.[0]?.id;
+  const review = useQuery({
+    queryKey: ["preview", dataset.id, selected],
+    enabled: !!selected,
+    queryFn: async ({ signal }): Promise<Inspection> => {
+      const path = "/workspaces/" + selected;
+      const w = await api<Models["Workspace"]>(path, { signal });
+      if (w.dataset_id !== dataset.id) throw new Error("工作区不属于当前数据集。");
+      const { preview, samples } = await api<ReviewPreview>(path + "/staging/preview", { signal, accept: reviewType });
+      if (preview.workspace_id !== w.id || preview.workspace_lock_version !== w.lock_version)
+        throw new Error("工作区已变化，请刷新后复核。");
+      return { w, preview, samples };
+    },
+  });
+  const data = review.data;
+  const own = records.data?.some(x => x.id === selected) ?? false;
+  const reload = () => { void records.refetch(); if (selected) void review.refetch(); };
   return <>
-    <Heading title="暂存审阅" description={dataset.name+" · 工作区变更"}>
-      <select aria-label="选择工作区" value={selected||""} onChange={e=>switchTo(e.target.value)}>
-        {!records.data?.length&&<option value="">无可编辑工作区</option>}
-        {records.data?.map(w=><option value={w.id} key={w.id}>{short(w.id)} · 修订 {w.lock_version}</option>)}
+    <Heading title="暂存审阅" description={dataset.name + " · 工作区变更"}>
+      <select aria-label="选择工作区" value={selected ?? ""} onChange={e => setWorkspace(e.target.value)}>
+        {!records.data?.length && !selected && <option value="">无可编辑工作区</option>}
+        {!own && selected && <option value={selected}>{short(selected)} · 共享工作区</option>}
+        {records.data?.map(w => <option value={w.id} key={w.id}>
+          {short(w.id)} · 修订 {w.lock_version}
+        </option>)}
       </select>
-      <Button icon="refresh" onClick={()=>{void records.refetch();if(selected)void review.refetch();}}>刷新</Button>
+      <Button icon="folder" onClick={() => open(true)}>打开工作区</Button>
+      <Button icon="refresh" onClick={reload} disabled={review.isFetching}>刷新</Button>
     </Heading>
-    <form className="panel controls" onSubmit={e=>{e.preventDefault();switchTo(lookup.trim());}}>
-      <input placeholder="输入需要审阅的工作区 ID" aria-label="工作区 ID" value={lookup} onChange={e=>find(e.target.value)}/>
-      <Button type="submit" disabled={!/^[0-9a-f-]{36}$/.test(lookup)}>打开工作区</Button>
-    </form>
-    {records.error||review.error?<Status error={records.error||review.error}/>:!selected?
-      <Status>{records.isLoading?"正在读取工作区…":"暂无工作区。可从桌面工作台登记影像，或输入他人共享的工作区 ID。"}</Status>:
-      !data?<Status>正在核对工作区修订和暂存摘要…</Status>:<>
-        <section className="panel allocation"><div className="allocation-line">
-          <span>全部变更 <b>{data.changes.length.toLocaleString()}</b></span>
-          <span>暂存 <b>{data.preview.selected_object_count}</b></span>
-          <span>预计成员 <b>{data.preview.result_entry_count.toLocaleString()}</b></span>
-          <span>工作区 <Copy value={data.w.id}/></span>
-        </div><p>筛选只影响下方列表。暂存中的内容固定在选择时的修订。</p></section>
-        {data.preview.conflicts.map((issue,i)=><div className="notice red" key={i}><Icon name="alert-circle"/><div>
-          <strong>{issue.code}</strong><p>{issue.message}</p></div></div>)}
-        {summary?.anomaly_buckets.map(bucket=><div className={"panel anomaly issue "+(bucket.severity==="BLOCKING"?"red":"amber")} key={bucket.category+bucket.severity}>
-          <Icon name="shield-exclamation"/><strong>{bucket.category}</strong> · {bucket.count} 项
-          <span>{bucket.severity==="BLOCKING"?"阻断":"需复核"}</span></div>)}
-        <section className="panel filters">
-          <div><b>来源</b><div className="segments">{["全部","HUMAN","QC_WORKER","AI_AGENT"].map(a=>
-            <Button key={a} aria-pressed={actor===a} onClick={()=>{byActor(a);check([]);}}>{a}</Button>)}</div></div>
-          <div><b>逻辑层</b><select aria-label="逻辑层" value={layer} onChange={e=>{byLayer(e.target.value);check([]);}}>
-            {["全部",...new Set(data.changes.map(c=>c.source_layer??"default"))].map(l=><option key={l}>{l}</option>)}
-          </select>{canWrite&&layer!=="全部"&&actor==="全部"&&<Button onClick={()=>update.mutate("layer")}>暂存整层</Button>}</div>
-        </section>
-        <section className="panel">
-          <Heading small title={"变更明细 · "+matched.length.toLocaleString()}
-            description={summary?summary.subject_count+" 例 · 自动通过 "+summary.auto_clean_count+" 份，待复核 "+summary.review_required_count+" 份":undefined}>
-            <Button icon={expanded?"chevron-up":"chevron-down"} aria-expanded={expanded} onClick={()=>expand(!expanded)}>
-              {expanded?"折叠":"展开明细"}</Button>
-            {canWrite&&<Button onClick={()=>check(ids.length===matched.length?[]:matched.map(x=>x.object_id))}>
-              {ids.length&&ids.length===matched.length?"取消选择":"选择本组"}</Button>}
-          </Heading>
-          {expanded&&<div className="table-scroll bounded"><table><thead><tr><th>对象</th><th>变化</th><th>来源层</th><th>状态</th></tr></thead>
-            <tbody>{matched.map(item=>{
-              const file=item.after_state||item.before_state;
-              const staged=current.get(item.object_id);
-              return <tr key={item.id}><td><label className="row"><input type="checkbox" disabled={!canWrite}
-                checked={checked.includes(item.object_id)} onChange={e=>check(e.target.checked?[...checked,item.object_id]:checked.filter(id=>id!==item.object_id))}/>
-                {file?.relative_path}</label></td><td><Tag tone={item.change_type==="DELETED"?"red":"teal"}>{item.change_type}</Tag></td>
-                <td>{item.source_layer}<small> · {item.actor_kind}</small></td>
-                <td>{!staged?"未暂存":staged.source_change_revision===item.change_revision?"已暂存":"暂存后已修改"}</td></tr>;
-            })}</tbody></table></div>}
-        </section>
-        <div className="panel controls"><Tag tone={data.preview.valid?"green":"red"}>{data.preview.valid?"预览通过":"暂不可提交"}</Tag>
-          <Copy value={data.stage.staging_digest}/>
-          {canWrite?<div className="actions"><Button disabled={!ids.length||update.isPending} onClick={()=>update.mutate("undo")}>取消暂存</Button>
-            <Button icon="check" disabled={!ids.length||update.isPending} onClick={()=>update.mutate("stage")}>暂存所选 ({ids.length})</Button></div>:!canSubmit&&<Tag>只读审阅</Tag>}
-          {canSubmit&&<Button className="primary" icon="git-commit" disabled={!data.preview.valid||update.isPending||commit.isPending}
-            onClick={()=>{commit.reset();dialog(true);}}>提交暂存内容</Button>}</div>
-        {posting&&<Modal title="复核新版本" close={()=>{if(!commit.isPending)dialog(false);}} actions={<>
-          <Button disabled={commit.isPending} onClick={()=>dialog(false)}>返回</Button>
-          <Button className="primary" disabled={commit.isPending||!message.trim()} onClick={()=>commit.mutate()}>
-            {commit.isPending?"提交中…":"确认提交"}</Button></>}>
-          <Pairs rows={[["目标分支 ID",<Copy key="ref" value={data.w.target_ref_id}/>],["冻结修订",data.w.lock_version],
-            ["已选对象",data.preview.selected_object_count],["删除对象",data.preview.deleted],["新版本成员",data.preview.result_entry_count]]}/>
-          <label className="field">提交说明<textarea value={message} readOnly={commit.isPending} onChange={e=>describe(e.target.value)}/></label>
-          {commit.error&&<Status error={commit.error} again={refresh}/>}
-        </Modal>}
-        {update.error&&<Status error={update.error} again={()=>void review.refetch()}/>}
-      </>}
+    {opening && <Modal title="打开共享工作区" close={() => open(false)} actions={<>
+      <Button onClick={() => open(false)}>取消</Button>
+      <Button className="primary" type="submit" form="open-workspace"
+        disabled={!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(lookup.trim())}>打开</Button>
+    </>}>
+      <form id="open-workspace" onSubmit={e => {
+        e.preventDefault();
+        setWorkspace(lookup.trim().toLowerCase());
+        open(false);
+        find("");
+      }}>
+        <label className="field">工作区 ID<input required pattern="[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}"
+          placeholder="输入当前数据集的工作区 ID" value={lookup} onChange={e => find(e.target.value.trim())}/></label>
+      </form>
+    </Modal>}
+    {records.error || review.error ? <Status error={records.error || review.error} again={reload}/> : !selected ?
+      <Status>{records.isLoading ? "正在读取工作区…" : "暂无工作区。可从桌面工作台登记影像，或打开他人共享的工作区。"}</Status> :
+      !data ? <Status>正在核对工作区修订和暂存摘要…</Status> :
+      <Review key={[data.w.id, data.w.lock_version, data.preview.staging_digest].join("/")}
+        {...props} {...data} own={own} reload={reload}/>}
+  </>;
+}
+
+function Issue({ bucket, samples, locate }: {
+  bucket: Bucket; samples: ReviewPreview["samples"]; locate: (id: string) => void;
+}) {
+  const [expanded, expand] = useState(true);
+  const [more, showMore] = useState(false);
+  const blocked = bucket.severity === "BLOCKING";
+  const tone = blocked ? "red" : "amber";
+  const ids = bucket.sample_object_ids;
+  return <article className="panel anomaly">
+    <button type="button" className="anomaly-head" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+      <span className={"anomaly-icon " + tone}><Icon name={blocked ? "shield-exclamation" : "alert-triangle"}/></span>
+      <span className="anomaly-name">{issues[bucket.category]}<Tag tone={tone}>{bucket.severity}</Tag></span>
+      <code>{bucket.category}</code><Icon name={expanded ? "chevron-down" : "chevron-right"}/>
+    </button>
+    {expanded && <div className="reasons">
+      <p>共 <b>{bucket.count.toLocaleString()}</b> 个对象
+        {bucket.count > ids.length && "，列出其中 " + ids.length + " 个样本"}</p>
+      {ids.slice(0, more ? ids.length : 3).map(id => {
+        const file = samples.find(row => row.object_id === id);
+        return <div key={id} className="review-sample">
+          <span><b title={file?.case_id}>{file ? short(file.case_id, 9, 5) : short(id)}</b>
+            {file && " · " + file.relative_path}</span>
+          <Button className="small" icon="file-search" title={id}
+            aria-label={"定位对象 " + (file?.relative_path ?? id)} onClick={() => locate(id)}>定位</Button>
+        </div>;
+      })}
+      {ids.length > 3 && <Button className="small quiet review-more" aria-expanded={more}
+        onClick={() => showMore(!more)}>{more ? "收起样本" : "展开其余 " + (ids.length - 3) + " 个样本"}</Button>}
+    </div>}
+  </article>;
+}
+
+type Filter = { actor?: Actor; layer?: string; object?: string };
+function Review({ dataset, w, preview, samples, own, show, refresh, onCommit, reload }:
+  Props & Inspection & { own: boolean; reload: () => void }) {
+  const cache = useQueryClient();
+  const [filter, setFilter] = useState<Filter>({});
+  const [expanded, expand] = useState(false);
+  const [cursors, setCursors] = useState<string[]>([]);
+  const [checked, check] = useState<Set<string>>(new Set());
+  const [whole, selectGroup] = useState(false);
+  const [posting, dialog] = useState(false);
+  const [message, describe] = useState("");
+  const detail = useRef<HTMLButtonElement>(null);
+  const pending = useRef<{digest: string; message: string; key: string} | null>(null);
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+  const path = "/workspaces/" + w.id;
+  const { actor, layer, object } = filter;
+  const cursor = cursors.at(-1);
+  const canSubmit = own && w.status === "OPEN" && dataset.status === "ACTIVE";
+  const canWrite = canSubmit && !w.restored_from_commit_id;
+  const summary = preview.semantic_triage;
+  const total = summary?.by_layer.reduce((n, item) => n + item.change_count, 0);
+  const layers = summary?.by_layer.map(row => row.source_layer) ?? [];
+  const anomalies = summary?.anomaly_buckets ?? [];
+  const blocked = anomalies.filter(b => b.severity === "BLOCKING").length;
+  const page = useQuery({
+    queryKey: ["review-page", dataset.id, w.id, w.lock_version, filter, cursor ?? null],
+    enabled: expanded,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const query = new URLSearchParams({
+        limit: String(pageSize), expected_workspace_lock_version: String(w.lock_version),
+      });
+      if (cursor) query.set("cursor", cursor);
+      if (actor) query.set("actor_kind", actor);
+      if (layer) query.set("source_layer", layer);
+      if (object) query.set("object_id", object);
+      const value = await api<Page>(path + "/changes?" + query, { signal, accept: reviewType });
+      if (value.workspace_id !== w.id || value.workspace_lock_version !== w.lock_version)
+        throw new Error("当前页的工作区修订已经变化，请刷新后复核。");
+      return value;
+    },
+  });
+  const matched = page.data?.total_count ?? (!actor && !layer && !object ? total : undefined);
+  const rows = page.data?.items ?? [];
+  const selected = whole ? (matched ?? 0) : checked.size;
+  const allSelected = selected > 0 && selected === matched;
+  function clearSelection() { selectGroup(false); check(new Set()); }
+  function choose(next: Filter) {
+    clearSelection(); setCursors([]); setFilter(next);
+  }
+  function locate(id: string) {
+    choose({ object: id });
+    expand(true);
+    detail.current?.focus();
+    detail.current?.scrollIntoView({ block: "center" });
+  }
+  function toggle(id: string) {
+    const next = whole ? new Set(rows.map(row => row.object_id)) : new Set(checked);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    selectGroup(false);
+    check(next);
+  }
+  function toggleGroup() {
+    if (allSelected) return clearSelection();
+    if (object) { check(new Set([object])); return; }
+    check(new Set());
+    selectGroup(true);
+  }
+
+  const commit = useMutation({
+    mutationFn: async () => {
+      if (!preview.valid || !canSubmit) throw new Error("工作区暂时不能提交。");
+      const digest = preview.staging_digest;
+      if (!pending.current || pending.current.digest !== digest || pending.current.message !== message)
+        pending.current = { digest, message, key: crypto.randomUUID() };
+      const controller = new AbortController();
+      active.current = controller;
+      const job = await api<Models["CommitRequest"]>(path + "/commit", {
+        key: pending.current.key, signal: controller.signal,
+        body: { expected_workspace_lock_version: w.lock_version, message },
+      });
+      const saved = await waitFor<Models["CommitRequest"]>(job.poll_url, ["PENDING","PREPARING","READY"], controller.signal);
+      if (saved.status !== "COMMITTED" || !saved.commit_id) {
+        pending.current = null;
+        throw new Error("提交未完成 · " + (saved.error_code ?? saved.status));
+      }
+      return { id: saved.commit_id, ref: saved.target_ref_id };
+    },
+    onSuccess: async ({ id, ref }) => {
+      show("新快照已生成。");
+      await cache.invalidateQueries({ queryKey: ["refs"] });
+      refresh(); onCommit(id, ref);
+    },
+  });
+
+  const update = useMutation({
+    mutationFn: async (action: "stage" | "undo" | "layer") => {
+      if (!canWrite || (action !== "layer" && !selected)) throw new Error("请先选择可更新的对象。");
+      const route = path + (action === "undo" ? "/staging:unstage-batch" : "/staging");
+      const group = actor || layer ? { actor_kind: actor, source_layer: layer } : { all_changes: true };
+      const selectedIds = [...checked];
+      const batches = action === "layer" || whole
+        ? [{ change_filter: group }]
+        : Array.from({ length: Math.ceil(checked.size / 1000) }, (_, i) => ({
+            object_ids: selectedIds.slice(i * 1000, i * 1000 + 1000),
+          }));
+      let version = w.lock_version;
+      for (const batch of batches) {
+        const result = await api<Receipt>(route, { accept: receiptType,
+          body: { expected_workspace_lock_version: version, ...batch } });
+        if (result.workspace_id !== w.id || result.workspace_lock_version !== version + 1)
+          throw new Error("工作区已发生其他修改，请刷新核对实际暂存内容。");
+        version = result.workspace_lock_version;
+      }
+    },
+    onSuccess: () => { clearSelection(); show("工作区已更新。"); reload(); },
+  });
+  const disabled = update.isPending || commit.isPending || !!page.error;
+  const toggleOpen = () => expand(!expanded);
+
+  return <>
+    <section className="panel allocation">
+      <div className="allocation-line">
+        <strong>工作区汇总</strong>
+        <span>全部变更 <b>{total?.toLocaleString() ?? "—"}</b></span>
+        <span>暂存 <b>{preview.selected_object_count.toLocaleString()}</b></span>
+        <span>预计成员 <b>{preview.result_entry_count.toLocaleString()}</b></span>
+        <span>工作区 <Copy value={w.id}/></span>
+      </div>
+      <p>{summary && <>候选快照共 {summary.subject_count.toLocaleString()} 例，自动通过 {summary.auto_clean_count.toLocaleString()} 份，
+        待复核 {summary.review_required_count.toLocaleString()} 份。</>}筛选只影响下方明细和选择范围。</p>
+    </section>
+    <section className="panel filters review-filters">
+      <div><b>变更来源</b>
+        <div className="segments" role="group" aria-label="变更来源">
+          {([undefined, "HUMAN", "QC_WORKER", "AI_AGENT"] as const).map(value =>
+            <Button key={value ?? "all"} aria-pressed={actor === value}
+              onClick={() => choose({ actor: value, layer })}>{value ?? "全部"}</Button>)}
+        </div>
+      </div>
+      <div><b>逻辑层</b>
+        {layers.length <= 4 && layers.every(value => value.length <= 18) ?
+          <div className="segments" role="group" aria-label="逻辑层">
+            <Button aria-pressed={!layer} onClick={() => choose({ actor })}>全部层</Button>
+            {layers.map(value => <Button key={value} aria-pressed={layer === value}
+              onClick={() => choose({ actor, layer: value })}>{value}</Button>)}
+          </div> :
+          <select aria-label="逻辑层" value={layer ?? ""} onChange={e => choose({ actor, layer: e.target.value || undefined })}>
+            <option value="">全部层</option>
+            {layers.map(value => <option key={value}>{value}</option>)}
+          </select>}
+        {canWrite && !!layer && !actor &&
+          <Button disabled={disabled} onClick={() => update.mutate("layer")}>暂存整层</Button>}
+      </div>
+    </section>
+    {preview.conflicts.map((issue, i) => <div className="notice red" key={i}><Icon name="alert-circle"/>
+      <div><strong>{issue.code}</strong><p>{issue.message}</p></div></div>)}
+    {!!anomalies.length && <>
+      <Heading small title="异常分组">
+        {!!blocked && <Tag tone="red">{blocked} 项阻断</Tag>}
+        {anomalies.length > blocked && <Tag tone="amber">{anomalies.length - blocked} 项警告</Tag>}
+      </Heading>
+      <div className="issue-stack">{anomalies.map(bucket =>
+        <Issue key={bucket.category + bucket.severity} bucket={bucket} samples={samples} locate={locate}/>)}</div>
+    </>}
+
+    {object && <div className="notice teal">
+      <Icon name="file-search"/><span>正在定位异常对象 <Copy value={object}/></span>
+      <Button onClick={() => choose({})}>返回全部变更</Button>
+    </div>}
+    <section className={"panel review-changes" + (summary?.review_required_count === 0 && !blocked ? " clean" : "")}>
+      <div className="clean-top">
+        <button type="button" ref={detail} aria-label={expanded ? "折叠明细" : "展开明细"}
+          aria-expanded={expanded} aria-controls="review-table" onClick={toggleOpen}>
+          <Icon name={expanded ? "chevron-down" : "chevron-right"}/>
+          {summary?.review_required_count === 0 && !blocked && <Icon name="circle-check-filled"/>}
+          <strong>{object ? "对象定位" : "变更明细"}</strong>
+          <span>{matched !== undefined ? matched.toLocaleString() + " 份" : "按筛选条件查看"}</span>
+          <small>{expanded ? "折叠明细" : "展开明细"}</small>
+        </button>
+        {canWrite && <div className="actions">
+          {expanded && (page.data?.total_count ?? 0) > pageSize && !whole &&
+            <Button disabled={disabled} onClick={() => check(new Set([...checked, ...rows.map(row => row.object_id)]))}>
+              选择本页</Button>}
+          <Button icon="checks" aria-pressed={allSelected} disabled={disabled || matched === 0}
+            onClick={() => {
+              if (matched === undefined) { expand(true); return; }
+              toggleGroup();
+            }}>{allSelected ? "取消选择" : matched === undefined ? "查看本组" : "选择本组"}</Button>
+        </div>}
+      </div>
+      <div id="review-table" hidden={!expanded} className="stage-rows">
+        {expanded && (page.error ? <Status error={page.error} again={() => { reload(); void page.refetch(); }}/> :
+          !page.data ? <Status>正在读取当前页…</Status> :
+          !rows.length ? <Status>{object ? "该对象不在当前净变更中，可能来自基础版本。" : "当前筛选没有变更。"}</Status> : <>
+          {whole && page.data.total_count > pageSize && <p className="review-hint">
+            已选中符合条件的全部 {selected.toLocaleString()} 份变更。如需逐项勾选，请先取消整组选择。
+          </p>}
+          <div key={cursor ?? "first"} className="table-scroll bounded" tabIndex={0} role="region" aria-label="变更明细表">
+            <table><thead><tr><th>病例与对象</th><th>变化</th><th>来源层</th><th>状态</th></tr></thead>
+              <tbody>{rows.map(item => <tr key={item.id}>
+                <td><label className="row"><input type="checkbox"
+                  disabled={!canWrite || disabled || (whole && page.data.total_count > pageSize)}
+                  checked={whole || checked.has(item.object_id)} onChange={() => toggle(item.object_id)}/>
+                  <span><small>{item.case_id}</small>{item.relative_path}</span>
+                </label></td>
+                <td><Tag tone={item.change_type === "DELETED" ? "red" : "teal"}>{item.change_type}</Tag></td>
+                <td><span>{item.source_layer}</span><small>{item.actor_kind}</small></td>
+                <td>{item.staged_change_revision === null ? "未暂存" :
+                  item.staged_change_revision === item.change_revision ? "已暂存" : "暂存后已修改"}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          {page.data.total_count > pageSize && <div className="page-row">
+            <span aria-live="polite">第 {cursors.length + 1} 页，共 {Math.ceil(page.data.total_count / pageSize)} 页</span>
+            <Button disabled={!cursors.length} icon="chevron-left" onClick={() => setCursors(cursors.slice(0, -1))}>上一页</Button>
+            <Button disabled={!page.data.next_cursor} onClick={() => {
+              const next = page.data?.next_cursor;
+              if (next) setCursors([...cursors, next]);
+            }}>下一页<Icon name="chevron-right"/></Button>
+          </div>}
+        </>)}
+      </div>
+    </section>
+    <div className="panel controls">
+      <Tag tone={preview.valid ? "green" : "red"}>{preview.valid ? "预览通过" : "暂不可提交"}</Tag>
+      <Copy value={preview.staging_digest}/>
+      {canWrite ? <div className="actions">
+        {selected > 0 && !allSelected && <Button onClick={clearSelection}>清空选择</Button>}
+        <Button disabled={!selected || disabled} onClick={() => update.mutate("undo")}>取消暂存</Button>
+        <Button icon="check" disabled={!selected || disabled}
+          onClick={() => update.mutate("stage")}>暂存所选 ({selected})</Button>
+      </div> : !canSubmit && <Tag>只读审阅</Tag>}
+      {canSubmit && <Button className="primary" icon="git-commit" disabled={!preview.valid || disabled}
+        onClick={() => { commit.reset(); dialog(true); }}>提交暂存内容</Button>}
+    </div>
+    <p className="review-hint"><Icon name="shield-check" size={16}/>
+      提交只包含已暂存的修订。通过预览不代表影像已完成深度质检。</p>
+    {posting && <Modal title="复核新版本" close={() => { if (!commit.isPending) dialog(false); }} actions={<>
+      <Button disabled={commit.isPending} onClick={() => dialog(false)}>返回</Button>
+      <Button className="primary" disabled={commit.isPending || !message.trim()} onClick={() => commit.mutate()}>
+        {commit.isPending ? "提交中…" : "确认提交"}</Button></>}>
+      <Pairs rows={[["目标分支 ID", <Copy key="ref" value={w.target_ref_id}/>], ["冻结修订", w.lock_version],
+        ["已暂存对象", preview.selected_object_count], ["删除对象", preview.deleted], ["新版本成员", preview.result_entry_count]]}/>
+      {selected > 0 && <Status>本地勾选不会自动暂存，请核对已暂存对象数。</Status>}
+      <label className="field">提交说明<textarea value={message} readOnly={commit.isPending}
+        onChange={e => describe(e.target.value)}/></label>
+      {commit.error && <Status error={commit.error} again={refresh}/>}
+    </Modal>}
+    {update.error && <Status error={update.error} again={reload}/>}
   </>;
 }

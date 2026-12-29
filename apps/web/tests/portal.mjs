@@ -91,16 +91,20 @@ async function staging(page){
   await visible(page,"预览通过");
   const total=await page.locator(".allocation").innerText();
   await btn(page,"展开明细").click();
+  await page.locator("tbody tr").nth(1).waitFor();
   assert.equal(await page.locator("tbody tr").count(),2);
   await btn(page,"QC_WORKER").click();
+  await page.locator("tbody tr").first().waitFor();
   assert.equal(await page.locator("tbody tr").count(),1);
   await btn(page,"选择本组").click();
   assert.equal(await page.locator("tbody input:checked").count(),1);
-  await label(page,"逻辑层").selectOption("curation");
+  await btn(page,"curation").click();
+  await visible(page,"当前筛选没有变更。");
   assert.equal(await page.locator("tbody tr").count(),0);
   assert.equal(await page.locator(".allocation").innerText(),total);
   await btn(page,"全部").click();
-  await label(page,"逻辑层").selectOption("全部");
+  await btn(page,"全部层").click();
+  await page.locator("tbody tr").nth(1).waitFor();
   await capture(page,"staging");
   console.log("Web 暂存审阅通过 · 来源与逻辑层、选择和整体统计");
 }
@@ -334,6 +338,7 @@ async function cleanup(page){
   await btn(page,"复核工作区").click();
   await visible(page,"预览通过");
   await btn(page,"展开明细").click();
+  await page.getByText("DELETED",{exact:true}).nth(2).waitFor();
   assert.equal(await page.getByText("DELETED",{exact:true}).count(),3);
   await btn(page,"提交暂存内容").click();
   await label(page,"提交说明").fill("按授权撤回合成病例");
