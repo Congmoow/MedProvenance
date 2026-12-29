@@ -1,0 +1,464 @@
+"""复核实验网格与脱敏字段。仅复制通过检查的统计行，不复制进程日志。"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import math
+import re
+import sys
+from collections import defaultdict
+from itertools import product
+from pathlib import Path
+
+import orjson
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import HERE, PLAN, ROOT, existing, require  # noqa: E402
+from competition import series  # noqa: E402
+from e1d import matrix  # noqa: E402
+from metrics import OPERATIONS, SERVICES  # noqa: E402
+from versions import settings, validate  # noqa: E402
+
+
+# 冻结可公开报表的字段名、枚举与度量名称。新来源或新格式须先复核。
+def names(text):
+    return set(text.split())
+
+
+FIELDS = names("""
+1 2 3 4 5 6 Jobs N Overlap Refs Sync W accept_ns accepted_ns actual actual_mode added
+additional_inputs_ns after algorithm amount append arch archive_bytes attempted_store_bytes
+attempts attempts_materialized auto_clean baseline before besu binaries blocked bundle
+bundle_bytes bundle_ns bytes bytes_per_object cached_manifest calls cas_calls cas_ns case
+case_full_verify case_get_ns case_listing_bytes case_members case_ns case_proof_bytes
+case_size cases change_count changed changed_rejected changeset_bytes changeset_write checked
+client_cpu_ns clock cold_ns commit_created_to_publish_ns commit_ns
+commit_observed_to_release_ns commits committed_member_rows config controls copy_cost copy_ns
+count cpu_core_equivalents cpu_count cpu_ns db_growth_bytes decode_ns deleted deletions delta
+depth design diff diff_ns digest dotnet download_ttfb_ns duration_ns elapsed_ns eligible
+eligible_flags empty_calls engine entry_init entry_serializations entry_update event_counts
+events expected expected_mode failures false_negative false_positive faults file_cas
+file_check_ns file_copy file_mean_ns file_p50_ns file_p95_ns file_p99_ns files_per_second
+final_ns first first_frame_ns first_verified_member_ns flat_bytes flat_full_verify
+flat_manifest full full_bytes full_manifest full_ns group growth hash_ns heights history_ns
+host images immediate_reread impact incremental independent_copy independent_sha_cpu_ns index
+index_digest init initial internal_calls io_ns isolation kind labels lane latency_ns
+leaf_calls load locate_flat locate_shards located lock_polls lookup_ns lower_bytes
+manifest_bytes manifest_distinct materialize max_sampled_rss mean_n member_get_encode_ns
+member_ns members mib_per_second mode n n0 needs_review network new_file_bytes node_reuse nt
+number objects observations offline_proof_ns offline_shard_ns open_ns operations os
+output_digest paths payload_digest peak_bytes pending_at_import permille persist
+persisted_store_bytes pg_cpu_seconds pg_process_samples pg_read_bytes pg_rss_sum_peak
+pg_write_bytes physical_cores plan_sha256 polls prep_ns prepare_ns proof_bytes proof_jcs_bytes
+proofs publish python q_per_mille queries query_digest query_ns ram read_bytes read_ns
+read_store_bytes reader_cpu_ns reads ready_ns rebuilt reconciliation recovery recovery_ns
+redact_ns registration rejoin_ns related removed renewal repeat replay replay_cpu_ns replay_ns
+requests resolution_ns response_bytes restart restore_ns restored_members restored_ns
+result_code retained_edits retry_ns reused revision root root_equal rows run sample
+sampled_lock_ns sampled_ns samples samples_ns scenario scope seed selected selected_bytes
+selection_digest series setup_ns sha256_calls sha_ni shard_bytes shard_manifest snapshot
+snapshot_ns source stage_ns stale_at_cas stale_during_preparation status submitted_ns
+subset_digest successes successful_per_second synthetic t three_node_progress_ns to_fault_ns
+total_ns totals transfer_ns unique_bytes unique_files unpack_verify_ns update upload_ns
+upper_bytes upserts utc validators verification verification_ns verify versions view_bytes
+wal_bytes wall_ns warm_ns withdrawal workers working_set write_bytes
+""")
+FIELDS.update(
+    f"{kind}_HISTORY_{phase}"
+    for kind in ("OBJECT", "CASE")
+    for phase in (
+        "init",
+        "full",
+        "warm",
+        "cold",
+        "load_query_full",
+        "load_query_warm",
+        "load_query_cold",
+    )
+)
+FIELDS.update(f"{service}.{op}" for service in SERVICES for op in OPERATIONS)
+BINARIES = names("""
+mc.exe minio.exe temporal.exe besu mvm-minio:dev postgres:16.6-alpine
+temporalio/auto-setup:1.25.2 grafana/grafana:11.5.2 prom/prometheus:v3.2.0 python:3.12-alpine
+mirror.gcr.io/grafana/grafana:11.5.2 mirror.gcr.io/library/python:3.12-alpine
+mirror.gcr.io/prom/prometheus:v3.2.0
+""")
+FIELDS.update(BINARIES)
+DIGESTS = names("""
+plan_sha256 design selection_digest root digest subset_digest output_digest payload_digest
+index_digest query_digest
+""")
+WORDS = (
+    names("""
+OBJECT_HISTORY CASE_HISTORY case cold flat full random shards warm APPEND FULL_REBUILD REPLACE
+insert append replace COLD COMMITTED OBJECT_CONFLICT SYNC_MOVED EXHAUSTED LAN LOCAL ORIGIN
+DAMAGED_LOCAL mixed mr COPY_FILE_NO_BUFFERING POSIX_FADV_DONTNEED SHA-256 BLAKE3
+CSHARP_PIPELINES PYTHON_HASHLIB RUST_C_ABI_RAYON QueryPerformanceCounter() X64
+CHANGESET_MISMATCH CONFIRMED FILE_MISMATCH INCOMPLETE MANIFEST_MISMATCH
+OFFLINE_DIGEST_DIFFERENT PENDING RECONCILE_FAILED RETRYABLE RUNNING changeset_changed
+commitment_changed file_changed manifest_changed missing_parent missing_parent_manifest
+missing_target parent_changed root_changed ANNOTATION_TARGET_STALE ANNOTATION_TARGET_MISSING
+ADDED DELETED MODIFIED MOVED UNCHANGED MOVED_AND_MODIFIED PASS same removed added moved
+replaced moved_modified metadata dicom_header volume mask sequential clock multiple rollback
+queue mirror pinned
+""")
+    | OPERATIONS
+)
+FORMATS = {
+    "utc": r"\d{4}-\d{2}-\d{2}T\d\d:\d\d:\d\d\.\d{3}\+00:00",
+    "revision": r"[a-f0-9]{40}",
+    "dotnet": r"\d+\.\d+\.\d+",
+    "python": r"\d+\.\d+\.\d+",
+    "os": r"Microsoft Windows \d+\.\d+\.\d+",
+    "sample": r"(?:prostatex/(?:1000|10000|100000)|lung-pet-ct-dx/1000|ct-org/12)",
+    "run": r"(?:history-(10|100)-[0-4]|scale-10{3,5}|"
+    r"10{3,5}-(?:\d+|replace|append|insert)(?:-(?:\d+|True|False)){2,5})",
+}
+
+
+def safe(value, field="", trail=""):
+    if type(value) is dict:
+        for k, v in value.items():
+            require(k in FIELDS, "统计记录包含未审核字段")
+            safe(v, k, trail + "/" + k)
+    elif type(value) is list:
+        for item in value:
+            safe(item, field, trail)
+    elif type(value) is str:
+        if field in BINARIES:
+            pattern = r"(?:sha256:)?[0-9a-f]{64}"
+        elif field in DIGESTS:
+            pattern = r"[0-9a-f]{64}"
+        else:
+            pattern = FORMATS.get(field)
+        require(
+            re.fullmatch(pattern, value) if pattern else value in WORDS,
+            "统计记录含非预期文本，字段 " + trail,
+        )
+    else:
+        require(
+            value is None or (type(value) in (bool, int, float) and math.isfinite(value)),
+            "非法数值 " + trail,
+        )
+
+
+def unique(actual, expected, name):
+    given = list(actual)
+    require(
+        len(given) == len(set(given)) and set(given) == set(expected), name + " 取值或重复次数不符"
+    )
+
+
+def hashes(rows, extra):
+    samples = [
+        "prostatex/1000",
+        "prostatex/10000",
+        "prostatex/100000",
+        "lung-pet-ct-dx/1000",
+        "ct-org/12",
+    ]
+    counts = defaultdict(set)
+    digests = defaultdict(set)
+    spec = PLAN["e3"]
+    for data, kinds, n in ((rows, samples, PLAN["repeats"]), (extra, ["prostatex/100000"], 1)):
+        unique(
+            ((x["sample"], x["engine"], x["algorithm"], x["repeat"]) for x in data),
+            product(kinds, spec["engines"], spec["algorithms"], range(n)),
+            "E3",
+        )
+        for x in data:
+            require(
+                x["workers"] == spec["workers"]
+                and x["unique_files"] == x["objects"]
+                and int(x["sample"].split("/")[1]) == x["objects"],
+                "文件数量或工作线程数不符",
+            )
+            counts[x["sample"]].add((x["cases"], x["bytes"], x["selection_digest"]))
+            digests[x["sample"], x["algorithm"]].add(x["output_digest"])
+            if x["algorithm"] == "SHA-256":
+                require(x["selection_digest"] == x["output_digest"], "实际结果与源清单不符")
+            for phase in spec["order"]:
+                measurement = x[phase]
+                require(
+                    measurement["output_digest"] == x["output_digest"]
+                    and measurement["wall_ns"] > 0
+                    and measurement["peak_bytes"] > 0,
+                    "读回结果或规模错误",
+                )
+    for values in [*counts.values(), *digests.values()]:
+        require(len(values) == 1, "选集或跨实现汇总摘要不一致")
+
+
+def versions(rows, competition, l0, ordering):
+    unique(
+        ((r["n"], r["depth"], r["permille"], r["repeat"], r["growth"]) for r in rows),
+        settings(False),
+        "版本矩阵",
+    )
+    for row in rows:
+        validate(row)
+        require(
+            row["peak_bytes"] > 0 and row["replay_ns"] > 0 and len(row["index"]) == 2,
+            "版本结果缺项",
+        )
+        require(
+            all(v["new_file_bytes"] <= v["full_bytes"] for v in row["versions"]), "物理文件计量异常"
+        )
+    unique(
+        (r["run"] for r in competition),
+        ("-".join(map(str, x.values())) for x in series(False)),
+        "并发",
+    )
+    for r in competition:
+        spec = r["config"]
+        require(
+            r["run"] == "-".join(map(str, spec.values()))
+            and len(r["rows"]) == spec["Jobs"]
+            and r["successes"] == sum(q["result_code"] == "COMMITTED" for q in r["rows"])
+            and r["successes"] + r["stale_at_cas"] == r["cas_calls"]
+            and r["attempts"] == sum(len(q["attempts"]) for q in r["rows"])
+            and r["committed_member_rows"] == 2 * r["successes"] * spec["N"],
+            "并发采集未排空",
+        )
+        if spec["Sync"]:
+            require(
+                r["successes"] == min(spec["W"], spec["Refs"]) and r["cas_calls"] == spec["W"],
+                "同步竞争不符合设定",
+            )
+    unique((r["run"] for r in l0), ("-".join(map(str, x.values())) for x in matrix(False)), "L0")
+    require(
+        all(
+            r["mode"] == r["expected_mode"]
+            and r["actual_mode"]
+            == {"replace": "REPLACE", "append": "APPEND", "insert": "FULL_REBUILD"}[r["mode"]]
+            and r["nt"] == r["n"]
+            and r["upserts"] + r["deletions"] == r["delta"]
+            for r in l0
+        ),
+        "L0 变更口径错误",
+    )
+    modes = ("sequential", "clock", "multiple", "rollback", "queue", "mixed", "cold")
+    unique(
+        ((r["mode"], r["repeat"]) for r in ordering),
+        product(modes, range(PLAN["repeats"])),
+        "UUIDv7",
+    )
+    for r in ordering:
+        require(
+            r["observations"] == len(r["paths"]) == len(r["latency_ns"]) == 100
+            and r["root_equal"]
+            and r["append"] == r["paths"].count("APPEND")
+            and r["eligible"] == sum(r["eligible_flags"]),
+            "UUIDv7 场景错误",
+        )
+
+
+def authorized(cache, real):
+    unique((r["n"] for r in cache), PLAN["sizes"], "合成稀疏读取")
+    for r in cache:
+        unique(
+            ((m["source"], m["repeat"]) for m in r["rows"]),
+            product(PLAN["e1e"]["states"], range(PLAN["repeats"])),
+            "缓存层",
+        )
+        require(
+            r["synthetic"]
+            and r["unique_files"] == r["cases"] == 111
+            and len({m["subset_digest"] for m in r["rows"]}) == 1,
+            "合成输入不符",
+        )
+        for measure in r["rows"]:
+            require(
+                measure["requests"] == len(measure["samples"]) == 100
+                and all(len(x) == 4 and x[1] > x[2] and x[3] > 0 for x in measure["samples"]),
+                "稀疏证据缺项",
+            )
+    spec = (HERE / "real-read-plan.json").read_bytes()
+    config = orjson.loads(spec)
+    groups = {g["name"]: g for g in config["groups"]}
+    unique((r["group"] for r in real), groups, "真实取件")
+    for r in real:
+        group = groups[r["group"]]
+        require(
+            r["design"] == hashlib.sha256(spec).hexdigest()
+            and group["objects"] == r["objects"] == r["unique_files"] == r["full"]["checked"]
+            and r["full"]["archive_bytes"] >= r["bytes"],
+            "导出规模错误",
+        )
+        unique(
+            ((m["mode"], m["repeat"]) for m in r["reads"]),
+            product(config["modes"], range(config["repeats"])),
+            "真实读取组",
+        )
+        for m in r["reads"]:
+            require(
+                m["checked"] == len(m["samples"]) == group["reads"]
+                and all(
+                    len(x) == 6 and x[5] == int(m["mode"] == "DAMAGED_LOCAL") for x in m["samples"]
+                ),
+                "真实取件数或缓存损坏检出错误",
+            )
+
+
+def restore(rows):
+    unique((r["repeat"] for r in rows), range(PLAN["e2"]["repeats"]), "差异恢复")
+    for r in rows:
+        require(
+            len({x["scenario"] for x in r["labels"]}) == len(r["labels"]) == 10
+            and all(x["actual"] == x["expected"] for x in r["labels"])
+            and set(r["blocked"]) == {"ANNOTATION_TARGET_MISSING", "ANNOTATION_TARGET_STALE"}
+            and r["commits"] == 3
+            and r["root_equal"]
+            and r["manifest_distinct"]
+            and r["replay"] == "PASS"
+            and r["retained_edits"] == 1,
+            "恢复结果异常",
+        )
+
+
+def published(rows, proofs):
+    unique((r["repeat"] for r in rows), range(PLAN["e4"]["repetitions"]), "发布")
+    required = {
+        "missing_parent": "INCOMPLETE",
+        "missing_parent_manifest": "INCOMPLETE",
+        "missing_target": "INCOMPLETE",
+        "manifest_changed": "MANIFEST_MISMATCH",
+        "changeset_changed": "CHANGESET_MISMATCH",
+        "file_changed": "FILE_MISMATCH",
+        "root_changed": "OFFLINE_DIGEST_DIFFERENT",
+        "parent_changed": "OFFLINE_DIGEST_DIFFERENT",
+        "commitment_changed": "OFFLINE_DIGEST_DIFFERENT",
+    }
+    for r in rows:
+        require(
+            r["validators"] == 4
+            and r["network"] == 133704
+            and r["event_counts"] == [1, 1, 1]
+            and r["heights"][0] < r["heights"][1] < r["heights"][2]
+            and r["reconciliation"]["status"] == "RECONCILE_FAILED",
+            "四节点结果不符",
+        )
+        faults = r["verification"]["faults"]
+        require(
+            len(faults) == len(required)
+            and {i["case"]: i["status"] for i in faults} == required
+            and all(i["located"] for i in faults),
+            "缺证、损坏或承诺定位不符",
+        )
+    spec = (HERE / "e4b-plan.json").read_bytes()
+    config = orjson.loads(spec)
+    lookup = config["withdrawal"]
+    reps = config["repeats"]
+    unique(
+        (r["run"] for r in proofs),
+        [f"scale-{n}" for n in PLAN["sizes"]]
+        + [f"history-{d}-{i}" for d in lookup["depths"] for i in range(reps)],
+        "抽检与撤回",
+    )
+    for r in proofs:
+        require(r["design"] == hashlib.sha256(spec).hexdigest(), "抽检方案不符")
+        if "depth" in r:
+            data = r["impact"]
+            require(
+                data["commits"] == r["depth"]
+                and data["related"] == lookup["linked"]
+                and r["controls"] == lookup["negative"]
+                and data["false_positive"] == data["false_negative"] == 0
+                and [x[0] for x in r["reads"]] == ["ORIGIN", "LOCAL"],
+                "撤回反查或后续取件异常",
+            )
+        else:
+            unique((s["repeat"] for s in r["samples"]), range(reps), "同版本核验次数")
+            for s in r["samples"]:
+                require(
+                    s["changed_rejected"] == 3
+                    and s["full_ns"] > 0
+                    and s["proof_jcs_bytes"] > s["lower_bytes"] + s["upper_bytes"]
+                    and s["shard_bytes"] > 0,
+                    "证明或全验计量缺项",
+                )
+                if r["n"] == 100000:
+                    require(
+                        (s["lower_bytes"], s["upper_bytes"]) == (320, 224), "十万成员证明结构不符"
+                    )
+
+
+NAMES = (
+    "versions",
+    "competition",
+    "l0",
+    "id-order",
+    "e1e",
+    "real-read",
+    "e2",
+    "e3",
+    "sensitivity",
+    "e4",
+    "e4b",
+    "monitor",
+)
+DEST = ROOT / "docs/reviews/stage3/raw"
+
+
+def read(directory):
+    dataset = {}
+    for name in NAMES:
+        path = directory / (name + ".jsonl")
+        if directory != DEST:
+            if name == "sensitivity":
+                path = directory / "sensitivity/e3.jsonl"
+            elif (
+                name in ("e4", "e4b", "e2") and (directory / "compose-trial" / path.name).is_file()
+            ):
+                path = directory / "compose-trial" / path.name
+        require(path.is_file(), name + " 缺少正式采集文件")
+        rows = existing(path)
+        require(
+            rows and all(row["revision"] and row["utc"] for row in rows), name + " 缺少运行标识"
+        )
+        safe(rows)
+        dataset[name] = rows
+    versions(dataset["versions"], dataset["competition"], dataset["l0"], dataset["id-order"])
+    authorized(dataset["e1e"], dataset["real-read"])
+    hashes(dataset["e3"], dataset["sensitivity"])
+    restore(dataset["e2"])
+    published(dataset["e4"], dataset["e4b"])
+    for entry in dataset["monitor"]:
+        require(
+            entry["series"]["5"] == 4
+            and len(entry["series"]) == 6
+            and min(entry["series"].values()) > 0,
+            "监控面板缺失",
+        )
+    return dataset
+
+
+def output(dataset):
+    DEST.mkdir(parents=True, exist_ok=True)
+    for tag, rows in dataset.items():
+        require(tag in NAMES, "未知记录类型")
+        target = DEST / (tag + ".jsonl")
+        payload = b"".join(orjson.dumps(r) + b"\n" for r in rows)
+        require(not target.is_symlink(), "不能写入符号链接")
+        if target.exists():
+            require(target.read_bytes() == payload, "请先复核现有记录的差异，禁止覆盖")
+        else:
+            with target.open("xb") as destination:
+                destination.write(payload)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, default=DEST)
+    parser.add_argument("--copy-checked", action="store_true")
+    args = parser.parse_args()
+    directory = args.source.resolve(strict=True)
+    dataset = read(directory)
+    if args.copy_checked:
+        require(not directory.is_relative_to(ROOT), "仅从独立采集目录导入")
+        output(dataset)
+        require(read(DEST) == dataset, "写入记录内容不符")
+    for key, rows in dataset.items():
+        print(key, len(rows))
+    print("覆盖、取值、摘要和字段校验通过")
