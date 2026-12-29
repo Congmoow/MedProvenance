@@ -28,10 +28,13 @@ class Harness:
         self.hit = threading.Event()
         self.receipt_conflict = threading.Event()
         self.observed_conflict = threading.Event()
+        self.empty_response_for = None
+        self.empty_seen = threading.Event()
 
     def start(self):
         block, hit, rpc = self.block, self.hit, self.chain.rpc_url
         conflict, observed = self.receipt_conflict, self.observed_conflict
+        harness = self
 
         class Proxy(BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -65,6 +68,17 @@ class Harness:
                         snapshot["result"]["blockHash"] = "0x" + "f" * 64
                         data = json.dumps(snapshot).encode()
                         observed.set()
+                if harness.empty_response_for:
+                    request = json.loads(body)
+                    method = request["method"]
+                    # 只替换 getAnchor 的双参数返回值，授权检查仍访问原节点。
+                    target_call = method != "eth_call" or len(request["params"][0]["data"]) == 138
+                    if method == harness.empty_response_for and target_call:
+                        snapshot = json.loads(data)
+                        if snapshot.get("result"):
+                            snapshot["result"] = None
+                            data = json.dumps(snapshot).encode()
+                            harness.empty_seen.set()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(data)))

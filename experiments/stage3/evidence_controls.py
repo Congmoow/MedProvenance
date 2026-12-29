@@ -1,4 +1,4 @@
-"""补充验证当前发布与历史证据的边界，故障只作用于隔离 Worker 的读回副本。"""
+"""复核发布、历史证据与实验登记，故障只作用于隔离服务的读回副本。"""
 
 import sys
 import uuid
@@ -14,6 +14,46 @@ from run_a5 import submit, verify_commit  # noqa: E402
 from run_a8 import outcome  # noqa: E402
 from run_b5 import experiment, registration  # noqa: E402
 from services import isolated  # noqa: E402
+
+
+def empty_rpc(h, c, path, current, inputs):
+    """同一登记请求遇到节点空响应时保留可重试性，恢复后只能冻结一次。"""
+    api_rpc = h.stack.appenv["Chain__RpcUrl"]
+    h.stack.stop_api()
+    h.stack.appenv["Chain__RpcUrl"] = h.stack.worker_settings["Chain__RpcUrl"]
+    try:
+        h.stack.start_api()
+        exp = experiment(c, "节点响应缺项")
+        key = str(uuid.uuid4())
+        for method in ("eth_getCode", "eth_call"):
+            h.empty_response_for = method
+            h.empty_seen.clear()
+            missing, _ = verify(c, path, current, "FULL", "INCOMPLETE")
+            require(
+                h.empty_seen.is_set()
+                and missing["changeset_replay_status"] == "PASS"
+                and missing["evidence_availability"] == "UNREACHABLE"
+                and any(issue["component"] == "CHAIN" for issue in missing["evidence_issues"]),
+                "节点空结果没有正确归为链不可达",
+            )
+            h.empty_seen.clear()
+            denied = c.send(exp + "/inputs", inputs, key=key, status=503)
+            require(
+                h.empty_seen.is_set()
+                and denied["code"] == "EVIDENCE_UNAVAILABLE"
+                and not c.send(exp)["inputs"],
+                "节点空结果期间不可冻结实验输入",
+            )
+        h.empty_response_for = None
+        saved = c.send(exp + "/inputs", inputs, key=key, status=201)
+        replay = c.send(exp + "/inputs", inputs, key=key, status=201)
+        require(saved == replay and c.send(exp)["inputs"] == [saved], "恢复后重复冻结实验输入")
+        print("合约代码与锚点空响应均阻止登记，恢复后同键仅冻结一次", flush=True)
+    finally:
+        h.empty_response_for = None
+        h.stack.stop_api()
+        h.stack.appenv["Chain__RpcUrl"] = api_rpc
+        h.stack.start_api()
 
 
 def control(h):
@@ -107,6 +147,7 @@ def control(h):
         tests.append(["FULL", "rpc_timeout", no_chain["status"], no_chain["evidence_availability"]])
     finally:
         h.apply("rpc_timeout_off", {})
+    empty_rpc(h, c, path, current, inputs)
     final, _ = verify(c, path, current, "FULL")
     require(
         final["evidence_bundle_digest_actual"] == sha
