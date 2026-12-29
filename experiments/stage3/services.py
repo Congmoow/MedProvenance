@@ -20,7 +20,7 @@ def artifacts(tools):
     if not tools:
         import subprocess
 
-        tags = ["postgres:16.6", "mvm-minio:dev", "temporalio/auto-setup:1.25.2"]
+        tags = ["postgres:16.6-alpine", "mvm-minio:dev", "temporalio/auto-setup:1.25.2"]
         return {
             name: subprocess.check_output(
                 ["docker", "image", "inspect", name, "--format", "{{.Id}}"], text=True

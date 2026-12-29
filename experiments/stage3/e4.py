@@ -6,7 +6,6 @@ import sys
 import time
 import uuid
 from contextlib import contextmanager
-from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
 
@@ -153,6 +152,55 @@ def simulate(harness, key, fault):
         flag.with_suffix(".observed").unlink(missing_ok=True)
 
 
+def check_database_copy(db, trusted, event_digest):
+    """在本次会话的临时表中修改发布副本，保留业务行及全部约束。"""
+    require(digest(trusted) == event_digest, "参照承诺未通过事件核对")
+    changes = (
+        ("root_changed", "merkle_root", "UPDATE pg_temp.anchor_copy SET merkle_root=%s"),
+        ("commitment_changed", "file_count", "UPDATE pg_temp.anchor_copy SET file_count=%s"),
+        (
+            "parent_changed",
+            "parent_commit_id",
+            "UPDATE pg_temp.anchor_copy SET parent_commit_id=%s",
+        ),
+    )
+    findings = []
+    for label, field, update in changes:
+        with db.transaction():
+            db.execute(
+                """CREATE TEMP TABLE anchor_copy ON COMMIT DROP AS
+                SELECT dataset_id,commit_id AS dataset_commit_id,parent_commit_id,manifest_digest,
+                       merkle_root,file_count,hash_algorithm,manifest_schema_version,merkle_schema_version,
+                       canonicalization_scheme,publisher_address AS publisher
+                FROM mvm.chain_anchors WHERE commit_id=%s AND status='CONFIRMED'""",
+                (trusted["dataset_commit_id"],),
+            )
+            query = "SELECT row_to_json(x) FROM pg_temp.anchor_copy x"
+            (original,) = db.execute(query).fetchall()
+            require(original[0] == trusted, "数据库临时副本与独立参照不一致")
+            if field == "merkle_root":
+                old = trusted[field]
+                value = ("0" if old[0] != "0" else "1") + old[1:]
+            elif field == "file_count":
+                value = trusted[field] + 1
+            else:
+                value = None
+            require(db.execute(update, (value,)).rowcount == 1, "未命中单条临时副本")
+            start = wall()
+            changed = db.execute(query).fetchone()[0]
+            changed_fields = [key for key in trusted if trusted[key] != changed[key]]
+            require(digest(changed) != event_digest, "重算的承诺未能检出变化")
+            findings.append(
+                dict(
+                    case=label,
+                    status="OFFLINE_DIGEST_DIFFERENT",
+                    located=changed_fields == [field],
+                    elapsed_ns=wall() - start,
+                )
+            )
+    return findings
+
+
 def check_evidence(h, c, path, commit, parent, state, trusted):
     clean, replay = verify(c, path, commit, "EVIDENCE_REPLAY")
     _, full = verify(c, path, commit, "FULL")
@@ -227,24 +275,7 @@ def check_evidence(h, c, path, commit, parent, state, trusted):
         restored["evidence_bundle_digest_actual"] == clean["evidence_bundle_digest_actual"],
         "恢复后原始证据发生变化",
     )
-    # 不在业务库或链上改写冻结字段。重算链下副本并与独立取得的已确认事件比对。
-    for label, field in (("root_changed", "merkle_root"), ("commitment_changed", "file_count")):
-        altered = deepcopy(trusted)
-        if label == "root_changed":
-            old = altered[field]
-            altered[field] = ("0" if old[0] != "0" else "1") + old[1:]
-        else:
-            altered[field] += 1
-        start = wall()
-        require(digest(altered) != clean["commitment_digest_actual"], "重算的承诺未能检出变化")
-        negatives.append(
-            dict(
-                case=label,
-                status="OFFLINE_DIGEST_DIFFERENT",
-                located=None,
-                elapsed_ns=wall() - start,
-            )
-        )
+    negatives.extend(check_database_copy(h.stack.db, trusted, clean["commitment_digest_actual"]))
     return dict(replay_ns=replay, full_ns=full, restored_ns=recovery, controls=3, faults=negatives)
 
 
@@ -363,6 +394,10 @@ def trial(h):
     path = p + "/commits/" + current["id"]
     done, timing = release(c, path)
     timing["commit_observed_to_release_ns"] = wall() - committed
+    published_at = c.send(path + "/release")["published_at"]
+    total = datetime.fromisoformat(published_at) - datetime.fromisoformat(current["created_at"])
+    timing["commit_created_to_publish_ns"] = round(total.total_seconds() * 1e9)
+    require(timing["commit_created_to_publish_ns"] >= 0, "服务端发布时钟顺序异常")
     _, trusted, timing["submitted_ns"] = confirmed(c, chain, current, done)
     start = wall()
     chain.launch(3)
@@ -412,6 +447,7 @@ def run(args):
             metrics = measurements(trace)
             require(any(key.startswith("Worker.") for key in metrics), "缺少 Worker 观测")
             binaries = artifacts(args.tools)
+            binaries["besu"] = harness.chain.node_identity
         record(
             path,
             dict(

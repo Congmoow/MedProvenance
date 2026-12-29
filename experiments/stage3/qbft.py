@@ -6,6 +6,8 @@ import hashlib
 import ipaddress
 import json
 import os
+import re
+import socket
 import subprocess
 import sys
 import time
@@ -41,7 +43,7 @@ class ResearchChain(Chain):
         self.root = self.directory / "four"
         self.ops = ROOT / "infra/docker/besu/research-qbft-config.json"
 
-    def java(self):
+    def java(self, directory=None):
         require(
             self.home and self.besu and (self.besu / "lib").is_dir(),
             "需指定本机 Besu 发行包和 Java 主目录",
@@ -59,8 +61,8 @@ class ResearchChain(Chain):
             "-Djava.util.logging.manager=org.apache.logging.log4j.jul.LogManager",
             "-XX:ActiveProcessorCount=2",
             "-XX:+UseSerialGC",
-            "-Djava.io.tmpdir=" + str(self.directory),
-            "-Duser.home=" + str(self.directory),
+            "-Djava.io.tmpdir=" + str(directory or self.directory),
+            "-Duser.home=" + str(directory or self.directory),
             "-cp",
             str(self.besu / "lib" / "*"),
             "org.hyperledger.besu.Besu",
@@ -69,8 +71,15 @@ class ResearchChain(Chain):
     def start(self):
         while len(self.ports) < 8:
             number = free_port()
-            if number not in self.ports:
-                self.ports.append(number)
+            if number in self.ports:
+                continue
+            if self.besu and len(self.ports) >= 4:
+                try:
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+                        udp.bind(("127.0.0.1", number))
+                except OSError:
+                    continue
+            self.ports.append(number)
         self.p2p = self.ports[4:] if self.besu else [30303] * 4
         self.ports = self.ports[:4]
         flags = ["operator", "generate-blockchain-config"]
@@ -149,7 +158,7 @@ class ResearchChain(Chain):
             "--network-id=133704",
             "--rpc-http-enabled=true",
             "--rpc-http-api=ETH,NET,WEB3,QBFT,TXPOOL",
-            "--host-allowlist=127.0.0.1,localhost",
+            f"--host-allowlist=127.0.0.1,localhost,besu-node-{i + 1}",
             "--min-gas-price=0",
             "--nat-method=NONE",
             "--discovery-enabled=false",
@@ -160,7 +169,7 @@ class ResearchChain(Chain):
         ]
         if self.besu:
             cmd = [
-                *self.java(),
+                *self.java(base),
                 *common,
                 "--genesis-file=" + str(self.root / "genesis.json"),
                 "--node-private-key-file=" + str(self.keys[i]),
@@ -191,6 +200,8 @@ class ResearchChain(Chain):
                 name,
                 "--network",
                 self.network,
+                "--network-alias",
+                f"besu-node-{i + 1}",
                 "--ip",
                 self.addresses[i],
                 "--entrypoint",
@@ -214,6 +225,9 @@ class ResearchChain(Chain):
                 "--static-nodes-file=/config/static-nodes.json",
                 "--data-path=/var/lib/besu",
                 "--rpc-http-host=0.0.0.0",
+                "--metrics-enabled=true",
+                "--metrics-host=0.0.0.0",
+                "--metrics-port=9545",
             )
             self.workers[i] = name
 
@@ -251,8 +265,16 @@ class ResearchChain(Chain):
         end = time.monotonic() + timeout
         require(len(self.workers) == count, "运行节点数量错误")
         while time.monotonic() < end:
-            if self.besu and any(w.poll() is not None for w in self.workers.values()):
-                raise RuntimeError("验证进程退出，请核对本地 Besu 版本与启动参数")
+            if self.besu:
+                for i, worker in self.workers.items():
+                    if worker.poll() is not None:
+                        # 不输出日志正文、路径、端口或节点身份。
+                        log = (self.directory / str(i) / "node.log").read_bytes()[-65536:]
+                        classes = re.findall(rb"\b[A-Za-z]{2,50}(?:Exception|Error)\b", log)
+                        reasons = sorted({v.decode("ascii") for v in classes})[:8]
+                        raise RuntimeError(
+                            f"验证进程 {i} 退出，代码 {worker.returncode}，异常类 {reasons}"
+                        )
             try:
                 heights = [int(self.read(i, "eth_blockNumber"), 16) for i in self.workers]
                 if min(heights) >= min_height:
