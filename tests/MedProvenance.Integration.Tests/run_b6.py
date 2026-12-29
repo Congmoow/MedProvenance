@@ -16,11 +16,12 @@ from run_b5 import complete, experiment, registration, save_inputs  # noqa: E402
 from test_chain import Chain  # noqa: E402
 
 
-def gather(c, path):
-    result = c.send(path + "?limit=1")
+def gather(c, path, limit=1):
+    query = path + f"?limit={limit}"
+    result = c.send(query)
     page = result
     while page["has_more"]:
-        page = c.send(path + "?limit=1&cursor=" + page["next_cursor"])
+        page = c.send(query + "&cursor=" + page["next_cursor"])
         for kind in ("affected_commits", "affected_refs", "affected_experiments"):
             result[kind] += page[kind]
     result.update(next_cursor=None, has_more=False)

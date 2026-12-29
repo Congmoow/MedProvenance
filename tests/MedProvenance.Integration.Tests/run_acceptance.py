@@ -76,6 +76,7 @@ class Harness:
         self.stack.callback(proxy.server_close)
         self.stack.callback(proxy.shutdown)
         self.stack.worker_settings = {
+            **self.stack.worker_settings,
             **self.chain.worker_settings,
             "MVM_TEST_FAULT_DIR": str(self.directory),
             "Chain__TimeoutSeconds": "1",

@@ -1,0 +1,27 @@
+{
+  "revision": 1,
+  "scale": {
+    "input": "synthetic",
+    "subjects": 111,
+    "distinct_files": 111,
+    "snapshot": "one_per_size",
+    "selected_case": "first_object_of_successive_cases",
+    "reads": "repeat_FULL_and_proof",
+    "publication": "once_per_snapshot"
+  },
+  "withdrawal": {
+    "depths": [
+      10,
+      100
+    ],
+    "linked": 21,
+    "negative": 2,
+    "subjects": 2,
+    "members": 3,
+    "limit": 200,
+    "edit": "rename_one_object",
+    "release": "last_before_and_first_after_redaction",
+    "reader": "authorized_cache"
+  },
+  "repeats": 5
+}

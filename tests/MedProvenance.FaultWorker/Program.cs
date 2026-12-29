@@ -1,9 +1,11 @@
 using MedProvenance.Application.Abstractions;
+using MedProvenance.Diagnostics;
 using MedProvenance.Infrastructure;
 using MedProvenance.Worker;
 
 var builder = WorkerHost.Create(args);
 if (!builder.Environment.IsEnvironment("Test")) throw new InvalidOperationException("故障适配器仅在 Test 环境运行。");
+using var diagnostics = PlatformTrace.Enable(PlatformService.Worker);
 var marker = Environment.GetEnvironmentVariable("MVM_TEST_FAULT_DIR") ?? throw new InvalidOperationException();
 builder.Services.AddSingleton<IObjectStoragePort>(sp => new TestReads(sp.GetRequiredService<ObjectStorage>(), marker));
 using var host = builder.Build();
