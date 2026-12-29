@@ -28,16 +28,17 @@ def validator(method, template, status):
 
 
 class Client:
-    def __init__(self, stack, user="steward-1"):
+    def __init__(self, stack, user="steward-1", *, transport=request):
         self.stack = stack
         self.api = stack.api
         self.token = stack.login(user)["access_token"]
+        self.transport = transport
 
     def send(self, path, body=None, *, method=None, status=200, key=None, mime=None):
         method = method or ("GET" if body is None else "POST")
         if method != "GET" and key is None:
             key = str(uuid.uuid4())
-        result = request(
+        result = self.transport(
             self.api, path, self.token, method=method, status=status, body=body, key=key, mime=mime
         )
         if status < 300:

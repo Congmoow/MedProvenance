@@ -33,12 +33,14 @@ from common import (  # noqa: E402
     scratch,
     wall,
 )
-from e1e import get_raw, post  # noqa: E402
 from e3 import phase  # noqa: E402
+from services import artifacts, isolated  # noqa: E402
+from transport import LocalTransport, get, post  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "packages/sdk-python/src"))
 from live_cache import CachePair  # noqa: E402
 from live_client import Client  # noqa: E402
 from run_a5 import poll  # noqa: E402
-from services import artifacts, isolated  # noqa: E402
 
 from medprovenance_sdk import AuthorizedDataset, SnapshotPin  # noqa: E402
 
@@ -97,7 +99,9 @@ def decode(raw, kind):
 
 
 def ingest(stack, group, source):
-    c = Client(stack)
+    transport = LocalTransport(stack.api)
+    stack.callback(transport.close)
+    c = Client(stack, transport=transport)
     p, first = c.new_dataset(True)
     cases = {}
     w = "/workspaces/" + c.send(p + "/workspaces", {}, status=201)["id"]
@@ -166,7 +170,7 @@ def ingest(stack, group, source):
     version = result["workspace_lock_version"]
     require(len(result["items"]) == len(source), "暂存数量不符")
     del result
-    preview = orjson.loads(get_raw(c, w + "/staging/preview"))
+    preview = get(c, w + "/staging/preview")
     require(preview["valid"] and preview["result_entry_count"] == len(source), "预览结果不符")
     triage = preview["semantic_triage"]
     elapsed = wall() - t
@@ -215,7 +219,7 @@ def export(c, pin, refs, by_sha):
     )
     accepted = wall()
     while True:
-        row = orjson.loads(get_raw(c, "/exports/" + job["id"]))
+        row = get(c, "/exports/" + job["id"])
         if row["status"] == "COMPLETED":
             break
         require(row["status"] in ("RUNNING", "PENDING"), "服务端导出未完成")
@@ -385,6 +389,7 @@ def group_run(args, group):
             **info,
             **details,
             full=full,
+            transport_retries=c.transport.retries,
             reads=observations,
         ),
     )
