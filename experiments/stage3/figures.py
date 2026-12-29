@@ -124,6 +124,16 @@ def bars(ax, series, labels=LABELS):
                 fontsize=8,
                 color=HUES[i],
             )
+        else:
+            ax.bar_label(
+                columns,
+                labels=[
+                    f"{x:.3f}" if x < 1 else f"{x:.1f}" if x < 1000 else f"{x:,.0f}" for x in values
+                ],
+                padding=3,
+                fontsize=8,
+                color=HUES[i],
+            )
     ax.set_xticks(range(len(labels)), labels)
     ax.margins(0.09, 0.25)
     ax.legend(loc="upper left", ncols=min(3, len(series)), columnspacing=1)
@@ -396,8 +406,8 @@ def proofs(data, directory):
     fig, (left, right) = pair(
         "E4b    /    四验证者 QBFT",
         "从可信事件核对成员证明与完整快照",
-        "每个规模发布一次、重复核验五次。兄弟摘要不含条目与协议字段。"
-        "FULL 还会重放历史并读回当前文件，部分证明只回答成员包含问题。",
+        "每个规模发布一次、重复核验五次。分片取件只含证明、定位信息和清单，"
+        "FULL 还会重放历史并读回当前文件。兄弟摘要不含条目和协议字段。",
     )
     rows = data["proofs"]
     left.set_title("成员证明的不同字节口径", loc="left", pad=13)
@@ -417,7 +427,7 @@ def proofs(data, directory):
             (label, [r[key] for r in rows])
             for label, key in (
                 ("离线验真", "proof_ms"),
-                ("整例含取件", "with_requests_ms"),
+                ("分片含取件", "with_requests_ms"),
                 ("完整核验", "full_ms"),
             )
         ],
