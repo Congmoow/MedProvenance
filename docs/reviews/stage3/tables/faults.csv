@@ -1,0 +1,10 @@
+scenario,status,n,located,p50_ms
+changeset_changed,CHANGESET_MISMATCH,5,5,1058.3738
+commitment_changed,OFFLINE_DIGEST_DIFFERENT,5,5,0.6198
+file_changed,FILE_MISMATCH,5,5,1086.6659
+manifest_changed,MANIFEST_MISMATCH,5,5,1051.8443
+missing_parent,INCOMPLETE,5,5,806.269
+missing_parent_manifest,INCOMPLETE,5,5,1084.2721
+missing_target,INCOMPLETE,5,5,1070.1554
+parent_changed,OFFLINE_DIGEST_DIFFERENT,5,5,1.0663
+root_changed,OFFLINE_DIGEST_DIFFERENT,5,5,1.026
