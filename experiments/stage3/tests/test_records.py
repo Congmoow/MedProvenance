@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from records import check_attempts, evidence_controls, review, safe, unique  # noqa: E402
+from records import check_attempts, evidence_controls, review, review_plan, safe, unique  # noqa: E402
 
 
 def test_interruptions_keep_only_approved_scalars(tmp_path, monkeypatch):
@@ -101,6 +101,30 @@ def test_attempts_account_for_early_rejection_and_late_cas_separately():
             check_attempts(dict(row, rows=[first, {**second, **change}]))
     with pytest.raises(ValueError):
         check_attempts(dict(row, stale_at_cas=2))
+
+
+def test_query_diagnostic_only_accepts_counts_and_named_comparisons():
+    rows = [
+        dict(
+            condition=label,
+            n=n,
+            passed=n // 10,
+            elapsed_ns=1,
+            shared_hits=100,
+            shared_reads=0,
+            loops=n,
+            audit_index=True,
+        )
+        for n, label in [(3000, "prior"), (3000, "current"), (100000, "current")]
+    ]
+    safe(rows)
+    review_plan(rows)
+    with pytest.raises(ValueError, match="诊断"):
+        review_plan(rows[1:])
+    with pytest.raises(ValueError, match="计数"):
+        review_plan([dict(rows[0], passed=301), *rows[1:]])
+    with pytest.raises(ValueError, match="未审核字段"):
+        safe(dict(rows[1], sql="select 1"))
 
 
 def test_large_review_is_local_and_bound_to_the_same_selection():

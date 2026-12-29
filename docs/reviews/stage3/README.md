@@ -11,6 +11,7 @@
 | 相同成员数为什么产生不同的数据库写入量 | [路径、元数据和文件大小](e1b-widths.md) | [35 组单因素记录](raw/widths.jsonl) · [分项字节与耗时](tables/widths.csv) |
 | 树的局部更新是否等于整次提交加速 | [E1d 树与条目缓存](e1d-cache.md) | [扁平对照](raw/l0.jsonl) · [UUIDv7 到达顺序](raw/id-order.jsonl) · [耗时](tables/l0.csv) · [路径频数](tables/uuid.csv) · [加权耗时](tables/uuid-workload.csv) |
 | 只需一个子集时，何时能读到第一张切片 | [E1e 授权读取和解码](e1e-sparse.md) | [合成记录](raw/e1e.jsonl) · [真实选集统计](raw/real-read.jsonl) · [缓存路径](tables/cache.csv) · [导出与读取](tables/real.csv) |
+| 十万条变更是否一次加载，跨组病例能否被拦截 | [生产门户与单病例取件](portal-review.md) | [本地 MR 复演](raw/large-review.jsonl) |
 | 变更如何归类，标注失效如何处理 | [E2 分类与恢复](e2-restore.md) | [恢复记录](raw/e2.jsonl) · [逐轮结果](tables/diff.csv) · [误报与漏报](tables/classification.csv) |
 | 文件打开、读取和计算分别耗时多少 | [E3 跨语言摘要](e3-hashing.md) | [原定批次](raw/e3.jsonl) · [补测](raw/sensitivity.jsonl) · [分组耗时](tables/hashes.csv) |
 | 故障后会不会重复发布，如何区分缺证与不一致 | [E4 发布与恢复](e4-publication.md) | [发布批次](raw/e4.jsonl) · [独立对照](raw/evidence-controls.jsonl) · [工作流](tables/workflow.csv) · [故障分类](tables/faults.csv) |

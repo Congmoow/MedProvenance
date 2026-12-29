@@ -103,6 +103,7 @@ lower_bytes upper_bytes changed_rejected shard_bytes upload_ns stage_ns commit_n
 pending_at_import auto_clean needs_review
 """)
 FIELDS.update(REVIEW_FIELDS)
+FIELDS.update(names("audit_index passed shared_hits shared_reads"))
 FIELDS.update(
     names("""
     stages publication lazy_registration ready_registration anchored_replay download_and_check
@@ -140,7 +141,7 @@ FORMATS = {
     "os": r"Microsoft Windows \d+\.\d+\.\d+",
     "sample": r"(?:prostatex/(?:1000|10000|100000)|lung-pet-ct-dx/1000|ct-org/12)",
     "paths": r"(?:APPEND|REPLACE|FULL_REBUILD|MIXED|COLD)",
-    "condition": r"(?:base|PathPadding-(?:32|192)|MetadataPadding-(?:128|1024)"
+    "condition": r"(?:prior|current|base|PathPadding-(?:32|192)|MetadataPadding-(?:128|1024)"
     r"|FileBytes-(?:1000|8192))",
     "run": r"(?:history-(10|100)-[0-4]|scale-10{3,5}|"
     r"10{3,5}-(?:\d+|replace|append|insert)(?:-(?:\d+|True|False)){2,5})",
@@ -387,6 +388,23 @@ def review(rows, real):
     )
 
 
+def review_plan(rows):
+    unique(
+        ((r["n"], r["condition"]) for r in rows),
+        [(3000, "prior"), (3000, "current"), (100000, "current")],
+        "质检查询诊断",
+    )
+    for r in rows:
+        require(
+            r["passed"] * 10 == r["n"]
+            and r["elapsed_ns"] > 0
+            and r["loops"] > 0
+            and min(r["shared_hits"], r["shared_reads"]) >= 0
+            and type(r["audit_index"]) is bool,
+            "质检查询计数或观测缺项",
+        )
+
+
 def check_cpu(rows, cache, real):
     raw = (HERE / "checksum-plan.json").read_bytes()
     config = orjson.loads(raw)
@@ -606,6 +624,7 @@ NAMES = (
     "e1e",
     "real-read",
     "large-review",
+    "review-plan",
     "checksum",
     "e2",
     "e3",
@@ -669,7 +688,7 @@ def read(directory):
         if directory != DEST:
             if name == "sensitivity":
                 path = directory / "sensitivity/e3.jsonl"
-            elif name == "large-review":
+            elif name in ("large-review", "review-plan"):
                 path = directory / "standalone" / path.name
             elif (
                 name in ("e4", "e4b", "e2", "evidence-controls", "online")
@@ -687,6 +706,7 @@ def read(directory):
     check_widths(dataset["widths"])
     authorized(dataset["e1e"], dataset["real-read"])
     review(dataset["large-review"], dataset["real-read"])
+    review_plan(dataset["review-plan"])
     check_cpu(dataset["checksum"], dataset["e1e"], dataset["real-read"])
     hashes(dataset["e3"], dataset["sensitivity"])
     restore(dataset["e2"])
