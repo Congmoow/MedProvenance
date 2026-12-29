@@ -220,6 +220,53 @@ def hashes(rows, extra):
         require(len(values) == 1, "选集或跨实现汇总摘要不一致")
 
 
+def check_attempts(row):
+    """从逐次尝试独立推回终态统计，防止重复逻辑请求掩盖缺失请求。"""
+    config = row["config"]
+    jobs = row["rows"]
+    unique((job["number"] for job in jobs), range(config["Jobs"]), "逻辑提交序号")
+    retry_limit = PLAN["e1b"]["extra_attempts"]
+    sync = config["Sync"]
+    allowed = ("COMMITTED", "SYNC_MOVED") if sync else ("COMMITTED", "OBJECT_CONFLICT", "EXHAUSTED")
+    for job in jobs:
+        attempts = job["attempts"]
+        code = job["result_code"]
+        require(
+            job["lane"] == job["number"] % config["Refs"]
+            and (len(attempts) == 1 if sync else 1 <= len(attempts) <= retry_limit + 1)
+            and code in allowed
+            and (code != "EXHAUSTED" or len(attempts) == retry_limit + 1)
+            and (code != "OBJECT_CONFLICT" or len(attempts) <= retry_limit)
+            and job["elapsed_ns"] >= sum(a["elapsed_ns"] for a in attempts),
+            "逻辑提交终态或重试上限错误",
+        )
+        for i, attempt in enumerate(attempts):
+            success = i == len(attempts) - 1 and code == "COMMITTED"
+            require(
+                attempt["elapsed_ns"] > 0
+                and 0 <= attempt["stale_at_cas"] <= attempt["cas_calls"] <= 1
+                and attempt["cas_calls"] - attempt["stale_at_cas"] == int(success)
+                and (not sync or attempt["cas_calls"] == 1),
+                "提交尝试与最终 CAS 结果不符",
+            )
+        require(
+            job["stale_during_preparation"] == sum(a["cas_calls"] == 0 for a in attempts),
+            "准备阶段拒绝计数错误",
+        )
+    flat = [a for job in jobs for a in job["attempts"]]
+    require(
+        row["attempts"] == len(flat)
+        and row["cas_calls"] == sum(a["cas_calls"] for a in flat)
+        and row["stale_at_cas"] == sum(a["stale_at_cas"] for a in flat)
+        and row["attempts_materialized"] == sum(a["copy_ns"] != 0 for a in flat)
+        and row["successes"] == sum(q["result_code"] == "COMMITTED" for q in jobs)
+        and row["committed_member_rows"] == 2 * row["successes"] * config["N"],
+        "并发统计与逐次尝试不符",
+    )
+    if config["Sync"]:
+        require(row["successes"] == min(config["W"], config["Refs"]), "同步竞争不符合设定")
+
+
 def versions(rows, competition, l0, ordering):
     unique(
         ((r["n"], r["depth"], r["permille"], r["repeat"], r["growth"]) for r in rows),
@@ -235,27 +282,11 @@ def versions(rows, competition, l0, ordering):
         require(
             all(v["new_file_bytes"] <= v["full_bytes"] for v in row["versions"]), "物理文件计量异常"
         )
-    unique(
-        (r["run"] for r in competition),
-        ("-".join(map(str, x.values())) for x in series(False)),
-        "并发",
-    )
+    configs = {"-".join(map(str, x.values())): x for x in series(False)}
+    unique((r["run"] for r in competition), configs, "并发")
     for r in competition:
-        spec = r["config"]
-        require(
-            r["run"] == "-".join(map(str, spec.values()))
-            and len(r["rows"]) == spec["Jobs"]
-            and r["successes"] == sum(q["result_code"] == "COMMITTED" for q in r["rows"])
-            and r["successes"] + r["stale_at_cas"] == r["cas_calls"]
-            and r["attempts"] == sum(len(q["attempts"]) for q in r["rows"])
-            and r["committed_member_rows"] == 2 * r["successes"] * spec["N"],
-            "并发采集未排空",
-        )
-        if spec["Sync"]:
-            require(
-                r["successes"] == min(spec["W"], spec["Refs"]) and r["cas_calls"] == spec["W"],
-                "同步竞争不符合设定",
-            )
+        require(configs[r["run"]] == r["config"], "并发组配置与计划不符")
+        check_attempts(r)
     unique((r["run"] for r in l0), ("-".join(map(str, x.values())) for x in matrix(False)), "L0")
     require(
         all(

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from records import evidence_controls, review, safe, unique  # noqa: E402
+from records import check_attempts, evidence_controls, review, safe, unique  # noqa: E402
 
 
 def test_fields_only_accept_planned_values():
@@ -34,6 +34,46 @@ def test_no_replacement_with_duplicate_run():
     for labels in ([1, 2], [1, 2, 2], [1, 2, 3, 2], [1, 2, 4]):
         with pytest.raises(ValueError):
             unique(labels, range(1, 4), "缺失或重复")
+
+
+def test_attempts_account_for_early_rejection_and_late_cas_separately():
+    win = dict(cas_calls=1, stale_at_cas=0, elapsed_ns=100, copy_ns=5)
+    lost = dict(win, stale_at_cas=1)
+    before = dict(win, cas_calls=0, copy_ns=0)
+    first = dict(
+        number=0,
+        lane=0,
+        elapsed_ns=120,
+        result_code="COMMITTED",
+        attempts=[win],
+        stale_during_preparation=0,
+    )
+    second = dict(
+        first, number=1, attempts=[lost, before, win], elapsed_ns=400, stale_during_preparation=1
+    )
+    row = dict(
+        config=dict(N=10000, W=2, Jobs=2, Refs=1, Sync=False),
+        rows=[first, second],
+        attempts=4,
+        cas_calls=3,
+        stale_at_cas=1,
+        attempts_materialized=3,
+        successes=2,
+        committed_member_rows=40000,
+    )
+    check_attempts(row)
+    for change in (
+        dict(number=0),
+        dict(stale_during_preparation=0),
+        dict(attempts=[win, before, lost]),
+        dict(lane=1),
+        dict(result_code="IN_PROGRESS"),
+        dict(result_code="EXHAUSTED"),
+    ):
+        with pytest.raises(ValueError):
+            check_attempts(dict(row, rows=[first, {**second, **change}]))
+    with pytest.raises(ValueError):
+        check_attempts(dict(row, stale_at_cas=2))
 
 
 def test_large_review_is_local_and_bound_to_the_same_selection():
