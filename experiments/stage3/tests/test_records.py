@@ -10,11 +10,13 @@ from records import safe, unique  # noqa: E402
 
 
 def test_fields_only_accept_planned_values():
+    safe(dict(paths=["MIXED", "COLD", "APPEND", "FULL_REBUILD"]))
     safe(dict(algorithm="SHA-256", output_digest="c" * 64, samples=[1258, 33], group="mixed"))
     for value in (
         {"patient_id": "hidden"},
         {"filename": "source.dcm"},
         {"mode": "Authorization"},
+        {"paths": ["file.dcm"]},
         {"utc": "unknown"},
         {"revision": "a" * 64},
         {"response_bytes": float("inf")},

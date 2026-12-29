@@ -85,6 +85,7 @@ mirror.gcr.io/grafana/grafana:11.5.2 mirror.gcr.io/library/python:3.12-alpine
 mirror.gcr.io/prom/prometheus:v3.2.0
 """)
 FIELDS.update(BINARIES)
+FIELDS.add("transport_retries")
 DIGESTS = names("""
 plan_sha256 design selection_digest root digest subset_digest output_digest payload_digest
 index_digest query_digest
@@ -92,7 +93,7 @@ index_digest query_digest
 WORDS = (
     names("""
 OBJECT_HISTORY CASE_HISTORY case cold flat full random shards warm APPEND FULL_REBUILD REPLACE
-insert append replace COLD COMMITTED OBJECT_CONFLICT SYNC_MOVED EXHAUSTED LAN LOCAL ORIGIN
+insert append replace COLD MIXED COMMITTED OBJECT_CONFLICT SYNC_MOVED EXHAUSTED LAN LOCAL ORIGIN
 DAMAGED_LOCAL mixed mr COPY_FILE_NO_BUFFERING POSIX_FADV_DONTNEED SHA-256 BLAKE3
 CSHARP_PIPELINES PYTHON_HASHLIB RUST_C_ABI_RAYON QueryPerformanceCounter() X64
 CHANGESET_MISMATCH CONFIRMED FILE_MISMATCH INCOMPLETE MANIFEST_MISMATCH
@@ -112,6 +113,7 @@ FORMATS = {
     "python": r"\d+\.\d+\.\d+",
     "os": r"Microsoft Windows \d+\.\d+\.\d+",
     "sample": r"(?:prostatex/(?:1000|10000|100000)|lung-pet-ct-dx/1000|ct-org/12)",
+    "paths": r"(?:APPEND|REPLACE|FULL_REBUILD|MIXED|COLD)",
     "run": r"(?:history-(10|100)-[0-4]|scale-10{3,5}|"
     r"10{3,5}-(?:\d+|replace|append|insert)(?:-(?:\d+|True|False)){2,5})",
 }

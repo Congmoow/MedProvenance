@@ -276,6 +276,7 @@ def local(rows):
                 cases=r["cases"],
                 bytes=r["bytes"],
                 pending=r["pending_at_import"],
+                transport_retries=r.get("transport_retries", 0),
                 auto_clean=r["auto_clean"],
                 needs_review=r["needs_review"],
                 upload_s=r["upload_ns"] / 1e9,
