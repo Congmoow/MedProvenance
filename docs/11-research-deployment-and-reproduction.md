@@ -16,9 +16,9 @@ $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force -Path $work).FullNam
 $env:CARGO_TARGET_DIR = $target
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:NEXT_TELEMETRY_DISABLED = '1'
-& $python -m pip install -r tests/MedProvenance.Integration.Tests/requirements-chain.txt
-& $python -m pip install -e services/imaging-worker
-& $python -m pip install -r experiments/stage3/requirements.txt ruff==0.17.8 mypy==2.5.0
+& $python -X utf8 -m pip install -r tests/MedProvenance.Integration.Tests/requirements-chain.txt
+& $python -X utf8 -m pip install -e services/imaging-worker
+& $python -X utf8 -m pip install -r experiments/stage3/requirements.txt ruff==0.17.8 mypy==2.5.0
 pwsh -NoProfile -File infra/scripts/stage0-check.ps1 -Strict -Full -NativePostgres
 Push-Location apps/web
 try {

@@ -200,7 +200,7 @@ python -I -B -X utf8 docs/reviews/verify_protocol_sections.py
 
 ```powershell
 py -3.12 -m venv .venv
-.venv/Scripts/python.exe -m pip install -r docs/contracts/validation/requirements.txt
+.venv/Scripts/python.exe -X utf8 -m pip install -r docs/contracts/validation/requirements.txt
 npm ci --prefix docs/contracts/.native-validation --ignore-scripts
 ```
 

@@ -26,7 +26,7 @@ pwsh -NoProfile -File infra/scripts/stage2-check.ps1
 先完成 1A 的环境准备，再从仓库根目录安装影像 Worker 依赖和锁定的浏览器版本。测试复用开发工具，使用临时服务和模拟身份。浏览器可选输出目录只接收合成影像截图，请勿提交浏览器配置、登录缓存和短链。
 
 ```powershell
-.venv/Scripts/python.exe -m pip install -e services/imaging-worker
+.venv/Scripts/python.exe -X utf8 -m pip install -e services/imaging-worker
 npm --prefix apps/web ci --ignore-scripts --no-audit
 Push-Location apps/web
 try { npx playwright install chromium } finally { Pop-Location }
@@ -102,7 +102,7 @@ docker compose -f infra/docker/docker-compose.dev.yml pull temporal
 先完成前述 Release 构建和 Docker 镜像准备。测试使用临时合约、钱包、数据库与证书，不接入外部链。需要本机已有锁定的 Foundry 依赖和 Solc 0.8.28。
 
 ```powershell
-.venv/Scripts/python.exe -m pip install -r tests/MedProvenance.Integration.Tests/requirements-chain.txt
+.venv/Scripts/python.exe -X utf8 -m pip install -r tests/MedProvenance.Integration.Tests/requirements-chain.txt
 docker pull hyperledger/besu:24.12.2
 .venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a7.py
 ```

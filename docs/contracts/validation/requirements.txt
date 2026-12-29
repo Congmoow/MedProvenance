@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 numpy==2.2.6
 pydicom==3.0.1
 nibabel==5.3.2
