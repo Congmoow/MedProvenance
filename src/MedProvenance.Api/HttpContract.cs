@@ -88,6 +88,16 @@ internal static class HttpContract
                 logger.LogError("请求 {RequestId} 失败，类型 {FailureType}，数据库状态 {SqlState}",
                     ctx.RequestServices.GetRequiredService<PlatformSession>().RequestId,
                     ex.GetType().Name, (ex as PostgresException)?.SqlState);
+                if (error.Code == ErrorCodes.InternalError &&
+                    ctx.RequestServices.GetRequiredService<IHostEnvironment>().IsEnvironment("Test"))
+                {
+                    // 隔离验收只保留静态代码位置，不输出异常正文、文件路径、请求参数或对象标识。
+                    var frames = new System.Diagnostics.StackTrace(ex, true).GetFrames()
+                        .Select(f => (Type: f.GetMethod()?.DeclaringType, Line: f.GetFileLineNumber()))
+                        .Where(f => f.Type?.Namespace?.StartsWith("MedProvenance.", StringComparison.Ordinal) == true)
+                        .Take(12).Select(f => $"{f.Type!.Name}@{f.Line}");
+                    logger.LogError("隔离验收调用位置 {FailureFrames}", string.Join(" > ", frames));
+                }
             }
             await ErrorAsync(ctx, error.HttpStatusCode, error.Code, error.Message, error.Details);
         }
