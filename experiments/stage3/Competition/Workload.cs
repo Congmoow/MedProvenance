@@ -14,7 +14,7 @@ using static MedProvenance.Competition.Program;
 namespace MedProvenance.Competition;
 
 internal sealed record Config(int N, int W, int Jobs, int Refs, int Overlap, int Seed, bool Sync, int RetryLimit, int BaseDelayMs,
-    int MaxDelayMs, int JitterMs, string Directory, int Port);
+    int MaxDelayMs, int JitterMs, string Directory, int Port, int PathPadding = 0, int MetadataPadding = 0, int FileBytes = 16);
 
 internal sealed class Session(RuntimeConnections factory, TrialStorage files) : IAsyncDisposable
 {
@@ -38,6 +38,10 @@ internal sealed class Workload(Config cfg, RuntimeConnections factory, TrialStor
     private static Guid KeyFor(int i) => Guid.Parse($"018f2b1c-0000-7000-8000-{i:x12}");
     private static WriteKey Key(string method) => new("POST", "/study/" + method, Guid.NewGuid().ToString("N"));
 
+    private JsonElement Attributes(int revision) => cfg.MetadataPadding == 0
+        ? JsonSerializer.SerializeToElement(new { revision })
+        : JsonSerializer.SerializeToElement(new { revision, note = new string('m', cfg.MetadataPadding) });
+
     private async Task<Session> User()
     {
         var session = new Session(factory, storage);
@@ -58,6 +62,10 @@ internal sealed class Workload(Config cfg, RuntimeConnections factory, TrialStor
 
     public async Task Prepare()
     {
+        if (cfg.PathPadding is < 0 or 1 or > 200 || cfg.MetadataPadding is < 0 or > 2048 || cfg.FileBytes is < 16 or > 8192)
+            throw new ArgumentOutOfRangeException(nameof(cfg), "宽度对照参数越界。");
+        // 默认值逐字节保留并发实验原负载。补充组只扩展下列三项指定字段。
+        var prefix = cfg.PathPadding == 0 ? "" : new string('p', cfg.PathPadding - 1) + "/";
         await using var initial = new Session(factory, storage);
         await initial.Db.ConnectWorkerAsync(default);
         await initial.Db.ExecuteAsync("""
@@ -75,6 +83,7 @@ internal sealed class Workload(Config cfg, RuntimeConnections factory, TrialStor
         for (int c = 0; c < cases; c++)
         {
             var bytes = Encoding.UTF8.GetBytes($"synthetic-{c:D6}");
+            if (cfg.FileBytes != bytes.Length) Array.Resize(ref bytes, cfg.FileBytes);
             string sha = ProtocolConstants.Sha256Hex(bytes);
             bodies[c] = sha;
             var stored = await storage.PutAsync(new MemoryStream(bytes), sha, "application/octet-stream", default);
@@ -106,9 +115,10 @@ internal sealed class Workload(Config cfg, RuntimeConnections factory, TrialStor
                 return true;
             });
         }
-        var meta = JsonSerializer.SerializeToElement(new { revision = 0 });
+        var meta = Attributes(0);
         var state = Enumerable.Range(1, cfg.N).Select(i => new ObjectState("1.0", KeyFor(i),
-            $"case-{(i - 1) % cases:D3}", "other", "OTHER", $"files/{i:D6}.bin", 16, bodies[(i - 1) % cases], meta)).ToArray();
+            $"case-{(i - 1) % cases:D3}", "other", "OTHER", $"files/{prefix}{i:D6}.bin",
+            cfg.FileBytes, bodies[(i - 1) % cases], meta)).ToArray();
         var root = await session.Work.CreateAsync(_dataset, new(main.Id), Key("workspace"));
         // 根版本只作为同一初始条件，不在逻辑提交吞吐中计时。
         var ws = await db.TransactionAsync(() => session.Branch.PopulateWorkspaceAsync(root,
@@ -143,7 +153,7 @@ internal sealed class Workload(Config cfg, RuntimeConnections factory, TrialStor
             var basis = await SnapshotRows.LoadAsync(session.Db, ws.BaseCommitId, ids);
             var values = ids.Select(id => new Edit(id, basis[id] with
             {
-                MetadataSnapshot = JsonSerializer.SerializeToElement(new { revision = index + 1 })
+                MetadataSnapshot = Attributes(index + 1)
             })).ToArray();
             var edited = await session.Work.EditAsync(ws.Id, new(ws.LockVersion, values), Key("changes"));
             var stage = await session.Work.StageAsync(ws.Id, new(edited.WorkspaceLockVersion, StageAll: true), Key("stage"));
