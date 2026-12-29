@@ -1,0 +1,40 @@
+{
+  "revision": 1,
+  "seed": 20261229,
+  "n": 10000,
+  "history": 1,
+  "change_count": 100,
+  "workers": 1,
+  "refs": 1,
+  "unique_files": 100,
+  "repeats": 5,
+  "baseline": {
+    "PathPadding": 0,
+    "MetadataPadding": 0,
+    "FileBytes": 4096
+  },
+  "vary": {
+    "PathPadding": [
+      32,
+      192
+    ],
+    "MetadataPadding": [
+      128,
+      1024
+    ],
+    "FileBytes": [
+      1000,
+      8192
+    ]
+  },
+  "metrics": [
+    "manifest_and_shard_bytes",
+    "changeset_bytes",
+    "snapshot_rows_and_indexes",
+    "toast_bytes",
+    "wal_bytes",
+    "application_cpu_ns",
+    "unique_source_read_ns",
+    "commit_wall_ns"
+  ]
+}
