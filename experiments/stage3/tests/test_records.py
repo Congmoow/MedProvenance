@@ -9,6 +9,33 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from records import check_attempts, evidence_controls, review, safe, unique  # noqa: E402
 
 
+def test_interruptions_keep_only_approved_scalars(tmp_path, monkeypatch):
+    import records
+    from common import record
+
+    path = tmp_path / "compose-trial" / "failures.jsonl"
+    record(
+        path,
+        dict(
+            trial="e4b-history-10-1",
+            revision="c" * 40,
+            pilot=False,
+            error="AssertionError",
+            message="private",
+            detail=dict(filename="secret.dcm"),
+        ),
+    )
+    (row,) = records.interruptions(tmp_path)
+    assert row["pilot"] is False and row["trial"] == "e4b-history-10-1"
+    assert "private" not in str(row) and "secret" not in str(row)
+    monkeypatch.setattr(records, "DEST", path.parent)
+    with pytest.raises(ValueError, match="非白名单"):
+        records.interruptions(path.parent)
+    record(path, dict(row, error="private/exception"))
+    with pytest.raises(ValueError, match="复核"):
+        records.interruptions(tmp_path)
+
+
 def test_fields_only_accept_planned_values():
     safe(dict(paths=["MIXED", "COLD", "APPEND", "FULL_REBUILD"]))
     safe(dict(algorithm="SHA-256", output_digest="c" * 64, samples=[1258, 33], group="mixed"))

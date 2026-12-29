@@ -619,6 +619,49 @@ NAMES = (
 DEST = ROOT / "docs/reviews/stage3/raw"
 
 
+def interruptions(directory):
+    """只摘出失败的组别和有限枚举。进程消息、堆栈及完整请求均不进入公开记录。"""
+    allowed = {
+        "trial": r"real_read|competition|versions|L0|E3|e4-[0-4]|online-10{3,5}-[0-4]"
+        r"|e4b-(?:history-(?:10|100)-[0-4]|scale-10{3,5})",
+        "error": r"AssertionError|TypeError|URLError|ValueError|RuntimeError|OSError|TimeoutError"
+        r"|VerificationFailure|ConnectionError|CalledProcessError|TimeoutExpired|subprocess",
+        "utc": FORMATS["utc"],
+        "revision": FORMATS["revision"],
+        "plan_sha256": r"[0-9a-f]{64}",
+        "run": FORMATS["run"],
+        "group": r"mr|mixed",
+        "scope": r"FULL|EVIDENCE_REPLAY",
+        "observed": r"PASS|INCOMPLETE|(?:FILE|EVIDENCE|CHANGESET|MANIFEST|MERKLE|CHAIN)_MISMATCH",
+        "step": r"restore_file",
+        "evidence_source": r"process_log",
+    }
+    allowed["expected"] = allowed["observed"]
+    rows = []
+    for sub in ("", "compose-trial", "sensitivity", "standalone"):
+        for raw in existing(directory / sub / "failures.jsonl"):
+            require(
+                {"utc", "revision", "trial", "error"} <= raw.keys(),
+                "失败记录缺少组别或运行身份",
+            )
+            item = {}
+            for field, pattern in allowed.items():
+                if field in raw:
+                    value = raw[field]
+                    require(
+                        type(value) is str and re.fullmatch(pattern, value),
+                        "失败记录需要复核的字段 " + field,
+                    )
+                    item[field] = value
+            if "pilot" in raw:
+                require(type(raw["pilot"]) is bool, "试跑标识必须为布尔值")
+                item["pilot"] = raw["pilot"]
+            if directory == DEST:
+                require(item == raw, "公开失败记录含非白名单字段")
+            rows.append(item)
+    return sorted(rows, key=lambda row: row["utc"])
+
+
 def read(directory):
     dataset = {}
     for name in NAMES:
@@ -657,13 +700,16 @@ def read(directory):
             and min(entry["series"].values()) > 0,
             "监控面板缺失",
         )
+    failures = interruptions(directory)
+    if failures:
+        dataset["failures"] = failures
     return dataset
 
 
 def output(dataset):
     DEST.mkdir(parents=True, exist_ok=True)
     for tag, rows in dataset.items():
-        require(tag in NAMES, "未知记录类型")
+        require(tag in NAMES or tag == "failures", "未知记录类型")
         target = DEST / (tag + ".jsonl")
         payload = b"".join(orjson.dumps(r) + b"\n" for r in rows)
         require(not target.is_symlink(), "不能写入符号链接")
