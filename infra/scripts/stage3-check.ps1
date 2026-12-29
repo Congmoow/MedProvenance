@@ -78,6 +78,7 @@ try {
     Invoke-MedProvenanceStudyCheck $Python ($flags + @('-m','pytest','-q','-p','no:cacheprovider',
         "$study/tests",'packages/sdk-python/tests'))
     Invoke-MedProvenanceStudyCheck node @('--check',"$study/monitor.mjs")
+    Invoke-MedProvenanceStudyCheck node @('--check','apps/web/tests/volume.mjs')
     Invoke-MedProvenanceStudyCheck docker @('compose','-f','infra/docker/docker-compose.dev.yml',
         '-f','infra/docker/docker-compose.research.yml','--profile','monitoring','config','--quiet')
     if ($Pilot) {
@@ -94,6 +95,8 @@ try {
             Invoke-MedProvenanceStudyCheck $Python ($flags + @("tests/MedProvenance.Integration.Tests/run_$job.py"))
         }
         Invoke-MedProvenanceStudyCheck $Python ($flags + @('tests/MedProvenance.Integration.Tests/run_review.py',
+            '--output',(Join-Path $dest 'portal')))
+        Invoke-MedProvenanceStudyCheck $Python ($flags + @('tests/MedProvenance.Integration.Tests/run_volume.py',
             '--output',(Join-Path $dest 'portal')))
         Invoke-MedProvenanceStudy 'defense'
         Invoke-MedProvenanceStudy 'evidence_controls'

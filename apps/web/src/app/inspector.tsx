@@ -33,11 +33,53 @@ function Volume({viewer,entry}:{viewer:Viewer;entry:Entry}) {
     <canvas ref={ref} aria-label="NiiVue 三维体数据"/>;
 }
 
-function useViewer(commit:Commit|undefined, entry?:Entry) {
-  return useQuery<Viewer>({queryKey:["viewer",commit?.dataset_id,commit?.id,entry?.object_id],
-    enabled:!!commit&&!!entry,staleTime:120000,
-    refetchInterval:q=>q.state.data?.qc_status==="PENDING"?3500:false,
-    queryFn:({signal})=>api<Viewer>("/datasets/"+commit!.dataset_id+"/commits/"+commit!.id+"/objects/"+entry!.object_id+"/viewer",{signal})});
+const renewBeforeMs = 5000;
+
+function retainViewerLinks(previous: Viewer | undefined, current: Viewer): Viewer {
+  // 质检轮询仍检查访问权。相同对象的有效链接保持不变，防止重置切面、相机和缩放。
+  if (!previous || previous.commit_id !== current.commit_id ||
+      previous.object_id !== current.object_id || previous.sha256 !== current.sha256 ||
+      previous.rendering !== current.rendering || previous.format !== current.format ||
+      !!previous.dicom_json_url !== !!current.dicom_json_url ||
+      !!previous.thumbnail_url !== !!current.thumbnail_url) return current;
+  const until = Date.parse(previous.expires_at);
+  if (!(until > Date.now() + renewBeforeMs && until <= Date.parse(current.expires_at))) return current;
+  return {
+    ...current,
+    content_url: previous.content_url,
+    dicom_json_url: previous.dicom_json_url,
+    thumbnail_url: previous.thumbnail_url,
+    expires_at: previous.expires_at,
+  };
+}
+
+function useViewer(commit: Commit | undefined, entry?: Entry) {
+  return useQuery<Viewer>({
+    queryKey: ["viewer", commit?.dataset_id, commit?.id, entry?.object_id, entry?.sha256],
+    enabled: !!commit && !!entry,
+    gcTime: 0,
+    staleTime: 120000,
+    refetchInterval: query => {
+      const image = query.state.data;
+      if (!image || query.state.error) return false;
+      const renew = Math.max(1000, Date.parse(image.expires_at) - Date.now() - renewBeforeMs);
+      return Math.min(image.qc_status === "PENDING" ? 3500 : 60000, renew);
+    },
+    queryFn: async ({ signal, client, queryKey }) => {
+      if (!commit || !entry) throw new Error("请先选择固定版本中的对象。");
+      const current = await api<Viewer>(
+        "/datasets/" + commit.dataset_id + "/commits/" + commit.id + "/objects/" + entry.object_id + "/viewer",
+        { signal },
+      );
+      if (current.commit_id !== commit.id || current.object_id !== entry.object_id ||
+          current.sha256 !== entry.sha256 || current.qc_status === "QUARANTINED" ||
+          !(Date.parse(current.expires_at) > Date.now())) {
+        throw new Error("当前影像与授权快照不符或已不可用，请重新核对。");
+      }
+      const previous = client.getQueryState<Viewer>(queryKey);
+      return retainViewerLinks(previous?.error ? undefined : previous?.data, current);
+    },
+  });
 }
 
 function Film({commit,entry,base=false,mode,scale,frame,windowing,overlay,loading,failed}:{
@@ -60,7 +102,7 @@ function Film({commit,entry,base=false,mode,scale,frame,windowing,overlay,loadin
         !entry?<div className="screen-note">该版本不含此对象</div>:viewer.error?<div className="screen-note">
         <Status error={viewer.error} again={()=>void viewer.refetch()}/></div>:!img?<div className="screen-note">授权读取中…</div>:
         img.report_outline?<pre className="report-outline">{img.report_outline}</pre>:
-        mode==="volume"&&img.format==="NIfTI"?<Volume key={entry.object_id} viewer={img} entry={entry}/>:
+        mode==="volume"&&img.format==="NIfTI"?<Volume key={img.content_url} viewer={img} entry={entry}/>:
         mode==="ohif"&&token?<iframe className="ohif" title={commit.label+" OHIF"} src={"/viewer/dicomjson?url="+encodeURIComponent(location.origin+"/ohif-study/"+token)}/>:
         !src?<div className="screen-note">无可显示的像素帧</div>:<>
           <div className="image-plane" style={{transform:"scale("+scale+")"}}>
@@ -162,7 +204,7 @@ export function Inspector({scope:s}:{scope:Scope}) {
       <div className={"screens"+(!base||solo?" solo":"")}>
         {base&&!solo&&<Film commit={base} entry={baseline} base mode={mode} scale={zoom} frame={frame} windowing={preset}
           loading={cases.isPending||fixed.pending||old.pending} failed={!!(cases.error||old.error||fixed.error)}/>}
-        <Film commit={s.commit} entry={entry} mode={mode} scale={zoom} frame={frame} windowing={preset} overlay={overlay.data}
+        <Film commit={s.commit} entry={entry} mode={mode} scale={zoom} frame={frame} windowing={preset} overlay={overlay.error?undefined:overlay.data}
           loading={cases.isPending||fixed.pending} failed={!!(cases.error||fixed.error)}/>
       </div>
       {mode==="slice"&&<div className="scrubber">

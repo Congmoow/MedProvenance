@@ -1,8 +1,10 @@
-"""使用同病例两个序列的合成 CT 核对固定版本内的 OHIF 取件。"""
+"""使用同病例两个序列的合成 CT 核对固定版本内的 OHIF 取件和重建。"""
 
+import argparse
 import hashlib
 import io
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -13,6 +15,7 @@ from pydicom.uid import CTImageStorage, generate_uid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from live_client import Client, synthetic  # noqa: E402
+from live_portal import WEB, browser_env, portal, viewer  # noqa: E402
 from live_stack import Stack  # noqa: E402
 from run_a4 import edit, revision  # noqa: E402
 from run_a5 import submit, verify_commit  # noqa: E402
@@ -104,10 +107,32 @@ def seed(stack):
     )
 
 
-if __name__ == "__main__":
+def run(output):
     with Stack() as stack:
         stack.start()
         stack.start_temporal()
         stack.start_orthanc()
         stack.start_worker()
-        seed(stack)
+        info = seed(stack)
+        if output:
+            output.mkdir(parents=True, exist_ok=True)
+            info.update(
+                url=portal(stack, viewer(stack)),
+                issuer=stack.issuer,
+                output=str(output.resolve()),
+            )
+            subprocess.run(
+                ["node", "tests/volume.mjs"],
+                cwd=WEB,
+                env=browser_env(),
+                input=json.dumps(info).encode(),
+                check=True,
+                timeout=200,
+            )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, help="同时运行浏览器检查并保存合成体模截图")
+    args = parser.parse_args()
+    run(args.output)

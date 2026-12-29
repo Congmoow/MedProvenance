@@ -42,6 +42,8 @@
 
 门户在服务端完成 OIDC 授权码与 PKCE 交换。访问令牌使用 HttpOnly Cookie，写请求检查来源。远程连接要求 HTTPS。应用后端签发限定用户、版本、对象与有效期的下载短链，每次取件再次检查访问权。不要对业务路径及带令牌的地址启用公共缓存、外部分析或完整 URL 日志。OHIF 容器只返回静态资源，不接收门户令牌。查看器短链默认有效 600 秒，API 的 `Viewer__LinkLifetimeSeconds` 可在 1 到 600 秒内缩短该时限。OHIF 索引签发的切片链接与索引同时到期。重新解析固定版本可获取新链接，撤销数据集权限会同时阻止已有链接取件。
 
+对于可重建的 CT 序列，在影像对比中选择「OHIF MPR」，再从查看器工具栏的布局菜单选择「多平面重建」或「三维四窗」。质检状态刷新时，只要版本、对象和文件摘要仍匹配，且原链接仍在有效期内，保留当前切面与视角。临近到期时更新链接，授权请求失败时移除画面。[合成体模验收](./tests/volume.mjs)检查三平面和三维画布以及撤权后的清屏行为。
+
 影像浏览仅用于研究。部署参考 [OHIF 容器部署说明](https://docs.ohif.org/deployment/docker/)和 [DICOM JSON 数据源](https://docs.ohif.org/configuration/datasources/dicom-json/)。开发栈按摘要固定 OHIF 3.12.0，采用其 [DICOM JSON 加载修复](https://ohif.org/release-notes/3p12/)。NIfTI 体绘制使用 [NiiVue](https://niivue.com/docs/api/niivue/classes/Niivue/)，浏览器需支持 WebGL 2。
 
 ## 开发与回归
