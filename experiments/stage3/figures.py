@@ -84,7 +84,7 @@ def pair(index, title, note):
 
 def logarithmic(ax):
     ax.set_yscale("log")
-    ax.yaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:g}"))
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:,.0f}" if x >= 1 else f"{x:g}"))
 
 
 def trio(ax, series, labels=LABELS):
@@ -108,13 +108,21 @@ def trio(ax, series, labels=LABELS):
 def bars(ax, series, labels=LABELS):
     width = 0.72 / len(series)
     for i, (name, values) in enumerate(series):
-        ax.bar(
+        columns = ax.bar(
             [j + (i - (len(series) - 1) / 2) * width for j in range(len(labels))],
             values,
             width=width * 0.90,
             label=name,
             color=HUES[i],
         )
+        if ax.get_yscale() == "linear":
+            ax.bar_label(
+                columns,
+                fmt="%.1f" if max(values) < 100 else "%.0f",
+                padding=3,
+                fontsize=8,
+                color=HUES[i],
+            )
     ax.set_xticks(range(len(labels)), labels)
     ax.margins(0.09, 0.25)
     ax.legend(loc="upper left", ncols=min(3, len(series)), columnspacing=1)
@@ -293,18 +301,36 @@ def sparse(data, directory):
         "右图使用合成快照、111 份文件和回环网络。",
     )
     rows = sorted(data["real"], key=lambda x: x["group"] != "mr")
-    left.set_title("从请求到解码首张切片（毫秒，对数轴）", loc="left", pad=13)
-    logarithmic(left)
-    full = [x["whole_frame_s"] * 1000 for x in rows if x["mode"] == "ORIGIN"]
-    bars(
-        left,
-        [
-            ("全量导出", full),
-            ("稀疏回源", [x["first_frame_ms"] for x in rows if x["mode"] == "ORIGIN"]),
-            ("稀疏本机", [x["first_frame_ms"] for x in rows if x["mode"] == "LOCAL"]),
-        ],
-        labels=["100K MR", "46 份 NIfTI"],
-    )
+    left.set_title("从请求到解码首张切片（秒，对数轴）", loc="left", pad=13)
+    left.set_xscale("log")
+    left.grid(False, axis="y")
+    left.grid(axis="x")
+    left.set_xlim(0.07, 4200)
+    left.set_ylim(-0.5, 1.68)
+    left.set_xticks([0.1, 1, 10, 100, 1000], ["0.1", "1", "10", "100", "1,000"])
+    left.set_yticks([1, 0], ["100K MR", "46 份\nNIfTI"])
+    for i, (label, values) in enumerate(
+        (
+            ("全量导出", [x["whole_frame_s"] for x in rows if x["mode"] == "ORIGIN"]),
+            ("稀疏回源", [x["first_frame_ms"] / 1000 for x in rows if x["mode"] == "ORIGIN"]),
+            ("稀疏本机", [x["first_frame_ms"] / 1000 for x in rows if x["mode"] == "LOCAL"]),
+        )
+    ):
+        y = [1 + (1 - i) * 0.25, (1 - i) * 0.25]
+        left.scatter(
+            values, y, color=HUES[i], label=label, marker=("o", "s", "D")[i], s=41, zorder=3
+        )
+        for x, pos in zip(values, y, strict=True):
+            left.annotate(
+                f"{x:.3f}" if x < 1 else f"{x:.2f}",
+                (x, pos),
+                xytext=(8, 0),
+                textcoords="offset points",
+                va="center",
+                fontsize=9,
+                color=HUES[i],
+            )
+    left.legend(loc="upper left", ncols=3, columnspacing=1, handletextpad=0.25)
     right.set_title("固定子集单次取件 p95（毫秒）", loc="left", pad=13)
     cache = sorted(data["cache"], key=lambda x: x["n"])
     bars(
