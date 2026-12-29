@@ -153,6 +153,8 @@ Invoke-MedProvenanceStudyRun checksum_cpu
 
 若仅想检查准备工作，可在第 2 节的命令上加 `-Pilot`。此开关默认选择容器版业务环境和合成样本。再加 `-LocalSamples` 才会读取真实子集。
 
+系统盘空间紧张时，在容量足够的盘中独立检出源码、创建虚拟环境，并把临时目录、Cargo 目标和工作目录都指定到该盘。原始样本无需移动。若从独立检出执行最后的合批复查，可将最后一行替换为 `Invoke-MedProvenanceStudyRun checksum_cpu @('--datasets',$source)`，其中 `$source` 为已有授权 datasets 的绝对路径。`$work` 仍指向完成过真实取件的目录，程序会比对原来的整组选集摘要。原有清单和文件始终只读。
+
 ### 5.3 复算已发表的结果
 
 从 Git 中已经审核的统计记录复算时，不要求访问影像、网络、数据库和私钥。图表使用本机中文字体，支持微软雅黑、思源黑体和 Noto Sans CJK SC。

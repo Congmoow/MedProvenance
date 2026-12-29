@@ -49,9 +49,9 @@ PLAN = orjson.loads(SPEC)
 DESIGN = hashlib.sha256(SPEC).hexdigest()
 
 
-def select(group, pilot):
+def select(group, pilot, datasets=None):
     chosen = {}
-    base = (ROOT / "datasets").resolve(strict=True)
+    base = (datasets if datasets is not None else ROOT / "datasets").resolve(strict=True)
     for collection, kinds in group["sources"].items():
         name = (base / (collection + "-subset")).resolve(strict=True)
         require(name.parent == base, "来源目录越界")

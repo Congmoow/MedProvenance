@@ -13,7 +13,7 @@ from pathlib import Path
 import orjson
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import existing, identity, record, require, scratch, wall  # noqa: E402
+from common import existing, identity, record, require, sample_info, scratch, wall  # noqa: E402
 from e1e import generate  # noqa: E402
 from real_read import PLAN as STUDIES  # noqa: E402
 from real_read import select
@@ -23,7 +23,7 @@ PLAN = orjson.loads(SPEC)
 DESIGN = hashlib.sha256(SPEC).hexdigest()
 
 
-def sample(target, group, count):
+def sample(target, group, count, datasets):
     if group == "synthetic":
         with tempfile.TemporaryDirectory(dir=target, prefix="mvm-checksum-") as tmp:
             folder = Path(tmp) / "dcm"
@@ -31,7 +31,14 @@ def sample(target, group, count):
             files = [item.read_bytes() for item in sorted(folder.glob("*.dcm"))[:count]]
             return [(raw, hashlib.sha256(raw).hexdigest()) for raw in files]
     source = next(g for g in STUDIES["groups"] if g["name"] == group)
-    return [(s.path.read_bytes(), s.sha) for s in select(source, False)[:count]]
+    selected = select(source, False, datasets)
+    originals = [r for r in existing(target / "real-read.jsonl") if r["group"] == group]
+    require(
+        len(originals) == 1
+        and originals[0]["selection_digest"] == sample_info(selected)["selection_digest"],
+        "原取件组未完成或输入集合已经变化",
+    )
+    return [(s.path.read_bytes(), s.sha) for s in selected[:count]]
 
 
 def measure(contents, minimum):
@@ -60,7 +67,12 @@ def measure(contents, minimum):
     )
 
 
-def run(target):
+def run(target, datasets=None):
+    if datasets is not None:
+        require(
+            datasets.is_absolute() and not target.is_relative_to(datasets.resolve(strict=True)),
+            "请显式指定原始样本的绝对路径，并使用独立的实验输出目录",
+        )
     path = target / "checksum.jsonl"
     current = existing(path)
     require(all(r["design"] == DESIGN for r in current), "补测方案发生变化")
@@ -70,7 +82,7 @@ def run(target):
         required = [i for i in range(PLAN["repeats"]) if (group, i) not in done]
         if not required:
             continue
-        data = sample(target, group, count)
+        data = sample(target, group, count, datasets)
         require(len(data) == count, "独立复查的成员数不足")
         for repeat in required:
             row = measure(data, PLAN["minimum_bytes"])
@@ -82,5 +94,6 @@ def run(target):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--datasets", type=Path, help="仅从此处读取本地样本，不复制或移动原始目录")
     args = parser.parse_args()
-    run(scratch(args.output))
+    run(scratch(args.output), args.datasets)

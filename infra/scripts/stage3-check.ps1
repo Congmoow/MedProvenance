@@ -63,7 +63,7 @@ try {
     Invoke-MedProvenanceStudyCheck $Python ($flags + @('-m','mypy','--ignore-missing-imports',
         '--cache-dir',(Join-Path $dest 'mypy'),'packages/sdk-python/src'))
     Invoke-MedProvenanceStudyCheck $Python ($flags + @('-m','pytest','-q','-p','no:cacheprovider',
-        '--override-ini','asyncio_default_fixture_loop_scope=function',"$study/tests",'packages/sdk-python/tests'))
+        "$study/tests",'packages/sdk-python/tests'))
     Invoke-MedProvenanceStudyCheck node @('--check',"$study/monitor.mjs")
     Invoke-MedProvenanceStudyCheck docker @('compose','-f','infra/docker/docker-compose.dev.yml',
         '-f','infra/docker/docker-compose.research.yml','--profile','monitoring','config','--quiet')
