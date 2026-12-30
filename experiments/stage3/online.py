@@ -43,6 +43,17 @@ def histories(pilot):
             yield int(size), repeat, depths
 
 
+def minimum_free_gib(n, depths):
+    """深历史按完整前缀备齐磁盘，已跳过的批次不计入下一条历史。"""
+    limit = PARAMS["budget"]
+    if n >= limit["size"]:
+        if max(depths) >= limit["depth"]:
+            return limit["min_free_gib"]
+        # 十万成员常规组最多 11 个快照，沿用同规模并发实验的启动余量。
+        return 20
+    return 12
+
+
 class Edits:
     def __init__(self):
         self.workspace = None
@@ -257,7 +268,7 @@ def run(args):
         require(done == depths[: len(done)], "历史检查点顺序不符")
         if done == depths:
             continue
-        required = PARAMS["budget"]["min_free_gib"] if n == 100000 else 12
+        required = minimum_free_gib(n, depths)
         require(shutil.disk_usage(args.output).free > required * 1024**3, "运行目录空间不足")
         print("在线历史", n, repeat, depths, flush=True)
         with attempt_log(args, f"online-{n}-{repeat}"), isolated(args.output) as (stack, trace):

@@ -157,7 +157,7 @@ Invoke-MedProvenanceStudyRun online @() $compose
 
 [完整计划](../experiments/stage3/plan.json)、[病例抽检参数](../experiments/stage3/e4b-plan.json)和[补充读取参数](../experiments/stage3/real-read-plan.json)在各自采数前固定比较条件。此处 Python SDK 保留默认 hashlib 校验，联调 Worker 和缓存显式选择原生引擎。独立[合批计时](../experiments/stage3/checksum-plan.json)只量化 Python 客户端的内存复查开销。
 
-[在线历史补测](../experiments/stage3/online.py)也可按 `--group 1000`、`--group 10000`、`--group 100000` 分批运行。大规模组开始前在运行目录所在磁盘预留至少 40 GiB，另行检查 Docker 数据卷的可用容量。每条历史使用独立的四节点环境。深度点从同一前缀推进，检查点在下载和核对 ZIP 完成后落盘。中途失败时保留失败记录，使用同一指令恢复，已记入的点不重复入表。
+[在线历史补测](../experiments/stage3/online.py)也可按 `--group 1000`、`--group 10000`、`--group 100000` 分批运行。每条历史开始前核对输出盘可用空间。十万成员、深度 100 的边界组要求超过 40 GiB，十万成员且只推进到深度 10 的常规组要求超过 20 GiB，其余组要求超过 12 GiB。另行检查 Docker 数据卷的可用容量。恢复深历史时仍按整条前缀计算。每条历史使用独立的四节点环境。深度点从同一前缀推进，检查点在下载和核对 ZIP 完成后落盘。中途失败时保留失败记录，使用同一指令恢复，已记入的点不重复入表。
 
 若仅想检查准备工作，可在第 2 节的命令上加 `-Pilot`。此开关默认选择容器版业务环境和合成样本。再加 `-LocalSamples -Datasets $source` 才会读取指定位置的真实子集。额外试跑需使用独立目录，不可与其他配置混用。合批复查会比对该目录中真实取件的整组选集摘要。
 

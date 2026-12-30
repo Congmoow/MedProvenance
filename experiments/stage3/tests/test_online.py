@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from online import DESIGN, PARAMS, Edits, histories  # noqa: E402
+from online import DESIGN, PARAMS, Edits, histories, minimum_free_gib  # noqa: E402
 from records import online, safe  # noqa: E402
 from tables import online as summary  # noqa: E402
 from tables import online_stages  # noqa: E402
@@ -23,6 +23,14 @@ def test_online_profiles_keep_a_single_deep_boundary():
     assert counts.pop((100000, 100)) == 1
     assert (100000, 0, 100) in points
     assert len(counts) == 8 and set(counts.values()) == {5}
+
+
+def test_disk_budget_is_bound_to_the_whole_history_being_rebuilt():
+    cases = list(histories(False))
+    limits = [minimum_free_gib(n, depths) for n, _, depths in cases]
+    assert limits == [12] * 10 + [40] + [20] * 4
+    assert minimum_free_gib(100000, [100]) == PARAMS["budget"]["min_free_gib"]
+    assert minimum_free_gib(100000, [100, 10]) == 40
 
 
 def test_selection_independent_of_registration_batches():
