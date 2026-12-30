@@ -1,6 +1,6 @@
 # Stage 3 实验与复核索引
 
-[部署与复演手册](../../11-research-deployment-and-reproduction.md)说明怎样在独立检出准备服务、复算统计和执行验收。[研究设计](../../04-research-design-and-open-questions.md)说明要回答的问题。具体数字以本目录的原始记录与复算表为准。
+[部署与复演手册](../../11-research-deployment-and-reproduction.md)说明怎样在独立检出准备服务、复算统计和执行验收。[研究设计](../../04-research-design-and-open-questions.md)说明要回答的问题。[研究结果与讨论](../../12-research-results-and-discussion.md)给出论文结论及其边界。具体数字以本目录的原始记录与复算表为准。
 
 [答辩复演与工程验收](defense.md)汇总六个门户视图、桌面与影像检查、空响应与撤权回归、关停服务后的离线结果，以及四验证者和监控画面。截图只使用合成输入。
 

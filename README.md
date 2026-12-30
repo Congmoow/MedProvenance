@@ -4,7 +4,7 @@
 
 项目的核心目标是让科研所用数据能够**“说得清楚、找得回来、核验一致”**——即随时能够明确回答：**实验究竟使用了哪个数据版本、包含哪些病例和文件、后续经历了哪些修改，以及当前拿到的数据是否仍与正式发布时完全一致。**
 
-> **协议基线为 D-091。** 桌面工作台与 [Web 审阅门户](apps/web/README.md)共用真实 API。可在桌面导入、版本化和离线核验，在浏览器复核影像、登记实验与追溯撤回影响。[本地运行与验收](tests/MedProvenance.Integration.Tests/README.md)使用隔离服务和合成输入，真实样本检查单独启用。[Stage 3 复演手册](docs/11-research-deployment-and-reproduction.md)给出研究环境和实测步骤。
+> **协议基线为 D-091。** 桌面工作台与 [Web 审阅门户](apps/web/README.md)共用真实 API。可在桌面导入、版本化和离线核验，在浏览器复核影像、登记实验与追溯撤回影响。[本地运行与验收](tests/MedProvenance.Integration.Tests/README.md)使用隔离服务和合成输入，真实样本检查单独启用。[Stage 3 复演手册](docs/11-research-deployment-and-reproduction.md)给出研究环境和实测步骤。[研究结果与讨论](docs/12-research-results-and-discussion.md)汇总收益、瓶颈与适用范围。
 >
 > [首次检出与完整检查](#81-开工前基线与实施顺序) · [核验记录](docs/reviews/README.md) · [数据集来源](datasets/README.md#数据集来源) · [许可证](LICENSE)
 >
@@ -158,7 +158,7 @@ flowchart TD
 | **开发环境与预检** | [统一检查脚本](infra/scripts/stage0-check.ps1) 串联契约、各语言工程和 Compose 配置检查。开发栈为应用、Temporal 和 MinIO 设置不同的访问权限 |
 | **桌面端、后端与 Web** | [69 项操作](docs/10-development-roadmap.md#9-业务接口分工)已注册。桌面和 Web 在相同快照上联合验收，覆盖成员、分片、发布、实验登记和病例撤回。可复查[运行时接口检查](tests/MedProvenance.Integration.Tests/run_routes.py)与[浏览器测试](apps/web/tests/portal.mjs)。 |
 | **Web 设计原型** | [六个视图与评审场景](design-prototypes/web-portal/README.md)已合入。正式门户在 `apps/web/` 实现，[双端验收计划](docs/10-development-roadmap.md#六个视图的验收)逐一说明所需接口与验证动作 |
-| **1K、10K、100K 交叉轴研究实验** | [实测与复算索引](docs/reviews/stage3/README.md)按研究问题列出试验条件、原始统计、复算表与失败记录。真实 MR 的逐文件复核和合成快照的四节点 QBFT 发布分开执行。 |
+| **1K、10K、100K 交叉轴研究实验** | [实测与复算索引](docs/reviews/stage3/README.md)覆盖 188 组数据库竞争、150 个摘要批次和 41 个在线历史检查点等，包含原始统计、23 张复算表、7 张图和[答辩记录](docs/reviews/stage3/defense.md)。真实 MR 的逐文件复核和合成快照的四节点 QBFT 发布分开执行。 |
 
 > **当前参考实现边界说明**：现行 Python 参考实现主要用于检验核心协议与单进程版本操作规则，尚未连接真实的 DICOM/NIfTI 文件处理、持久化数据库、HTTP 服务或链上节点。当前已通过测试的确切范围，请以[实施记录](docs/07-version-control-implementation.md)和[核验基线索引](docs/reviews/README.md)为准。
 

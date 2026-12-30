@@ -99,7 +99,7 @@ A2 可以和 A1 并行。A3 依赖 A1，A4、A5 复用 A2 的规范字节和 A3 
 
 ## 6. Stage 3 实验、论文和答辩
 
-本节记录预设目标。复跑步骤见[部署与复演手册](./11-research-deployment-and-reproduction.md)，各组实测与未通过的尝试见[实验索引](./reviews/stage3/README.md)。
+本节记录预设目标。复跑步骤见[部署与复演手册](./11-research-deployment-and-reproduction.md)，各组实测与未通过的尝试见[实验索引](./reviews/stage3/README.md)，结论与局限见[研究结果与讨论](./12-research-results-and-discussion.md)。
 
 先让 [Python SDK](../packages/sdk-python/README.md) 从本地文件校验扩展到固定子集的授权按需读取，接入 C3。文件系统挂载作为可选入口。用 OpenTelemetry 分开记录数据库、文件、队列、签名和链上耗时。按[研究设计](./04-research-design-and-open-questions.md#10-实验设计)固定负载与采样方法，再运行正式实验。
 
