@@ -46,15 +46,16 @@ def identity_for(source: dict) -> dict:
 
 
 def load_source(datasets: Path):
-    from common import PLAN, existing, identity, sample_info
-    from real_read import select
+    from common import existing, identity, sample_info
+    from real_read import DESIGN, PLAN, select
 
     group = next(g for g in PLAN["groups"] if g["name"] == "mr")
     samples = select(group, False, datasets)
     info = sample_info(samples)
     history = existing(ROOT / "docs/reviews/stage3/raw/real-read.jsonl")
     if len(samples) != LIMIT or not any(
-        r["group"] == "mr" and all(r[k] == v for k, v in info.items()) for r in history
+        r["group"] == "mr" and r["design"] == DESIGN and all(r[k] == v for k, v in info.items())
+        for r in history
     ):
         raise ValueError("实际输入不符合固定 MR 选集")
     return samples, identity_for(info), identity()

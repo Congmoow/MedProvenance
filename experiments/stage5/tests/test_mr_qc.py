@@ -66,3 +66,28 @@ def test_partial_scan_resumes_only_untouched_items(monkeypatch, tmp_path):
         assert seen == [b"a", b"b", b"b", b"c"]
         with pytest.raises(ValueError, match="改变"):
             qc.bind(db, {"source": "different"})
+
+
+def test_uses_the_frozen_real_read_plan(monkeypatch, tmp_path):
+    import common
+    import real_read
+
+    row = next(
+        item
+        for item in common.existing(qc.ROOT / "docs/reviews/stage3/raw/real-read.jsonl")
+        if item["group"] == "mr"
+    )
+
+    def chosen(group, pilot, datasets):
+        assert group["name"] == "mr" and group["objects"] == qc.LIMIT
+        assert not pilot and datasets == tmp_path
+        return range(group["objects"])
+
+    monkeypatch.setattr(real_read, "select", chosen)
+    monkeypatch.setattr(common, "identity", lambda: "test")
+    monkeypatch.setattr(common, "sample_info", lambda unused: {"bytes": row["bytes"]})
+    monkeypatch.setattr(qc, "identity_for", lambda source: source)
+    assert qc.load_source(tmp_path)[1] == {"bytes": row["bytes"]}
+    monkeypatch.setattr(real_read, "DESIGN", "wrong")
+    with pytest.raises(ValueError, match="选集"):
+        qc.load_source(tmp_path)
