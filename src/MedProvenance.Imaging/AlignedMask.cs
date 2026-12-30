@@ -7,7 +7,10 @@ namespace MedProvenance.Imaging;
 /// <summary>只接受能直接逐像素对应的本地掩码。没有足够依据时交由用户复核。</summary>
 public static class AlignedMask
 {
-    public static SlicePreview? Open(string imagePath, string maskPath, int frame)
+    public static SlicePreview? Open(string imagePath, string maskPath, int frame) =>
+        Open(imagePath, maskPath, frame, null, false);
+
+    public static SlicePreview? Open(string imagePath, string maskPath, int frame, ushort? segment, bool allowReindex)
     {
         using var source = File.OpenRead(imagePath);
         using var mask = File.OpenRead(maskPath);
@@ -15,6 +18,7 @@ public static class AlignedMask
         if (frame < 0 || volume != IsVolume(mask)) return null;
         if (volume)
         {
+            if (segment.HasValue) return null;
             using var left = NiftiHeader.Open(source);
             using var right = NiftiHeader.Open(mask);
             var imageHeader = NiftiHeader.Read(left);
@@ -25,8 +29,18 @@ public static class AlignedMask
 
         var image = DicomFile.Open(source, FileReadOption.SkipLargeTags).Dataset;
         var labels = DicomFile.Open(mask, FileReadOption.SkipLargeTags).Dataset;
-        var index = Match(image, labels, frame);
-        return index.HasValue ? SlicePreview.Open(mask, index.Value) : null;
+        var match = Match(image, labels, frame, segment, allowReindex);
+        if (match is not { } value) return null;
+        return value.Order.Align(SlicePreview.Open(mask, value.Index));
+    }
+
+    public static ushort[] SegmentNumbers(DicomDataset dataset)
+    {
+        if (!dataset.TryGetSequence(DicomTag.SegmentSequence, out var sequence)) return [];
+        var numbers = sequence.Items.Select(item =>
+            item.GetSingleValueOrDefault<ushort>(DicomTag.SegmentNumber, 0)).ToArray();
+        return numbers.Contains((ushort)0) || numbers.Distinct().Count() != numbers.Length
+            ? [] : numbers.Order().ToArray();
     }
 
     private static bool IsVolume(Stream stream)
@@ -62,20 +76,20 @@ public static class AlignedMask
 
     private static string Text(DicomDataset ds, DicomTag tag) => ds.GetSingleValueOrDefault(tag, "");
 
-    private static int? Match(DicomDataset image, DicomDataset mask, int frame)
+    private static (int Index, PixelOrder Order)? Match(DicomDataset image, DicomDataset mask, int frame,
+        ushort? segment, bool allowReindex)
     {
         var sop = Text(image, DicomTag.SOPInstanceUID);
         var space = Text(image, DicomTag.FrameOfReferenceUID);
         var frames = image.GetSingleValueOrDefault(DicomTag.NumberOfFrames, 1);
         if (frame >= frames || string.IsNullOrWhiteSpace(sop) || string.IsNullOrWhiteSpace(space) ||
             Text(mask, DicomTag.FrameOfReferenceUID) != space ||
+            Text(mask, DicomTag.SOPClassUID) != DicomUID.SegmentationStorage.UID ||
             Text(mask, DicomTag.Modality) != "SEG" || Text(mask, DicomTag.SegmentationType) != "BINARY" ||
             mask.GetSingleValueOrDefault<ushort>(DicomTag.BitsAllocated, 0) != 1 ||
             !mask.TryGetSequence(DicomTag.PerFrameFunctionalGroupsSequence, out var planes) ||
             planes.Items.Count != mask.GetSingleValueOrDefault(DicomTag.NumberOfFrames, 1)) return null;
-        foreach (var tag in new[] { DicomTag.Rows, DicomTag.Columns })
-            if (!image.TryGetSingleValue<ushort>(tag, out var size) || size == 0 ||
-                mask.GetSingleValueOrDefault<ushort>(tag, 0) != size) return null;
+        if (segment.HasValue && !SegmentNumbers(mask).Contains(segment.Value)) return null;
 
         DicomDataset? plane = null;
         if (image.TryGetSequence(DicomTag.PerFrameFunctionalGroupsSequence, out var sourcePlanes))
@@ -84,10 +98,21 @@ public static class AlignedMask
             plane = sourcePlanes.Items[frame];
         }
         var shared = Single(mask, DicomTag.SharedFunctionalGroupsSequence);
-        int? found = null;
+        (int Index, PixelOrder Order)? found = null;
         for (int i = 0; i < planes.Items.Count; i++)
         {
             var candidate = planes.Items[i];
+            if (segment.HasValue)
+            {
+                var local = candidate.Contains(DicomTag.SegmentIdentificationSequence);
+                if (local && shared?.Contains(DicomTag.SegmentIdentificationSequence) == true) return null;
+                var identity = Single(local ? candidate : shared, DicomTag.SegmentIdentificationSequence);
+                if (identity == null || !identity.TryGetSingleValue<ushort>(DicomTag.ReferencedSegmentNumber, out var n))
+                    return null;
+                if (n != segment.Value) continue;
+            }
+            if (candidate.Contains(DicomTag.DerivationImageSequence) &&
+                shared?.Contains(DicomTag.DerivationImageSequence) == true) return null;
             var derived = candidate.Contains(DicomTag.DerivationImageSequence) ? candidate : shared;
             var origin = Single(Single(derived, DicomTag.DerivationImageSequence), DicomTag.SourceImageSequence);
             if (origin == null || Text(origin, DicomTag.ReferencedSOPInstanceUID) != sop) continue;
@@ -101,44 +126,11 @@ public static class AlignedMask
             }
             else if (frames > 1) return null;
             // 同一影像可能具有多个分割层，未选择具体分割段时不能猜测第一帧。
-            if (found.HasValue || !SamePlane(image, plane, mask, candidate)) return null;
-            found = i;
+            if (found.HasValue) return null;
+            var order = PixelOrder.Match(image, plane, mask, candidate, allowReindex);
+            if (!order.HasValue) return null;
+            found = (i, order.Value);
         }
         return found;
-    }
-
-    private static bool SamePlane(DicomDataset image, DicomDataset? frame, DicomDataset mask, DicomDataset label)
-    {
-        static double[] Read(DicomDataset ds, DicomDataset? plane, DicomTag sequence, DicomTag field)
-        {
-            var common = Single(ds, DicomTag.SharedFunctionalGroupsSequence);
-            var local = plane?.Contains(sequence) == true;
-            var shared = common?.Contains(sequence) == true;
-            if (local && shared) return [];
-            var values = local ? Single(plane, sequence) : shared ? Single(common, sequence) : ds;
-            return values != null && values.TryGetValues<double>(field, out var data) ? data : [];
-        }
-        foreach (var (sequence, field, length) in new[]
-        {
-            (DicomTag.PixelMeasuresSequence, DicomTag.PixelSpacing, 2),
-            (DicomTag.PlanePositionSequence, DicomTag.ImagePositionPatient, 3),
-            (DicomTag.PlaneOrientationSequence, DicomTag.ImageOrientationPatient, 6)
-        })
-        {
-            var a = Read(image, frame, sequence, field);
-            var b = Read(mask, label, sequence, field);
-            if (a.Length != length || b.Length != length || !a.Zip(b).All(p =>
-                double.IsFinite(p.First) && double.IsFinite(p.Second) && Math.Abs(p.First - p.Second) <= 1e-5))
-                return false;
-            if (length == 2 && (a.Any(x => x <= 0) || b.Any(x => x <= 0))) return false;
-            if (length == 6 && (!ValidDirections(a) || !ValidDirections(b))) return false;
-        }
-        return true;
-    }
-
-    private static bool ValidDirections(double[] v)
-    {
-        double Dot(int i, int j) => v[i] * v[j] + v[i + 1] * v[j + 1] + v[i + 2] * v[j + 2];
-        return Math.Abs(Dot(0, 0) - 1) < 1e-4 && Math.Abs(Dot(3, 3) - 1) < 1e-4 && Math.Abs(Dot(0, 3)) < 1e-4;
     }
 }

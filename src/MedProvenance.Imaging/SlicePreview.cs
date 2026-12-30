@@ -8,6 +8,8 @@ namespace MedProvenance.Imaging;
 public sealed record SlicePreview(int Width, int Height, int Frame, int FrameCount, string Kind, byte[] Pixels,
     string? Outline = null, double? Minimum = null, double? Maximum = null)
 {
+    public bool Reindexed { get; init; }
+
     public static SlicePreview Open(string file, int? requested = null, double? center = null, double? width = null)
     {
         using var source = File.OpenRead(file);

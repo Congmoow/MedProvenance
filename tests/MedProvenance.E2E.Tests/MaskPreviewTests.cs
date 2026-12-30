@@ -117,6 +117,93 @@ public sealed class MaskPreviewTests : IDisposable
         Assert.DoesNotContain(caption, vm.PreviewCaption);
     }
 
+    [Theory]
+    [InlineData(0, 0, 1)]
+    [InlineData(1, 0, 3)]
+    [InlineData(2, 1, 2)]
+    [InlineData(3, 0, 3)]
+    [InlineData(4, 3, 4)]
+    [InlineData(5, 2, 5)]
+    [InlineData(6, 4, 5)]
+    [InlineData(7, 2, 5)]
+    public void ReordersOnlyAfterExplicitGridCheck(int bits, int first, int second)
+    {
+        WritePair(Plane("2.25.11", 0), Plane("2.25.12", 0));
+        var original = DicomFile.Open(Source, FileReadOption.ReadAll);
+        original.Dataset.AddOrUpdate(DicomTag.Rows, (ushort)2);
+        original.Dataset.AddOrUpdate(new DicomOtherWord(DicomTag.PixelData, new ushort[6]));
+        original.Save(Source);
+        bool swap = (bits & 1) != 0, flipX = (bits & 2) != 0, flipY = (bits & 4) != 0;
+        var x = flipX ? "-1" : "1";
+        var y = flipY ? "-1" : "1";
+        var mask = DicomFile.Open(Mask, FileReadOption.ReadAll);
+        var ds = mask.Dataset;
+        ds.AddOrUpdate(DicomTag.Rows, (ushort)(swap ? 3 : 2));
+        ds.AddOrUpdate(DicomTag.Columns, (ushort)(swap ? 2 : 3));
+        ds.AddOrUpdate(new DicomOtherByte(DicomTag.PixelData, new byte[] { 3, 0 }));
+        var orientation = ds.GetSequence(DicomTag.SharedFunctionalGroupsSequence).Items[0]
+            .GetSequence(DicomTag.PlaneOrientationSequence).Items[0];
+        orientation.AddOrUpdate(DicomTag.ImageOrientationPatient,
+            swap ? "0" : x, swap ? x : "0", "0", swap ? y : "0", swap ? "0" : y, "0");
+        var plane = ds.GetSequence(DicomTag.PerFrameFunctionalGroupsSequence).Items[0];
+        plane.GetSequence(DicomTag.PlanePositionSequence).Items[0].AddOrUpdate(DicomTag.ImagePositionPatient,
+            (swap ? flipY : flipX) ? "2" : "0", (swap ? flipX : flipY) ? "1" : "0", "0");
+        mask.Save(Mask);
+        if (bits != 0) Assert.Null(AlignedMask.Open(Source, Mask, 0));
+        var result = AlignedMask.Open(Source, Mask, 0, null, true);
+        Assert.NotNull(result);
+        Assert.Equal((3, 2, bits != 0), (result.Width, result.Height, result.Reindexed));
+        Assert.Equal([first, second], Enumerable.Range(0, 6).Where(i => result.Pixels[i * 4 + 3] != 0));
+    }
+
+    [Theory]
+    [InlineData("0.00005", true)]
+    [InlineData("0.00011", false)]
+    [InlineData("1", false)]
+    public void BoundsPhysicalDriftAtTheCorners(string offset, bool permitted)
+    {
+        WritePair(Plane("2.25.11", 0), Plane("2.25.12", 0));
+        var ds = DicomFile.Open(Mask, FileReadOption.ReadAll);
+        ds.Dataset.GetSequence(DicomTag.PerFrameFunctionalGroupsSequence).Items[0]
+            .GetSequence(DicomTag.PlanePositionSequence).Items[0]
+            .AddOrUpdate(DicomTag.ImagePositionPatient, "0", "0", offset);
+        ds.Save(Mask);
+        Assert.Null(AlignedMask.Open(Source, Mask, 0));
+        Assert.Equal(permitted, AlignedMask.Open(Source, Mask, 0, null, true) is not null);
+    }
+
+    [AvaloniaFact]
+    public async Task MultipleSegmentsRequireADeclaredNumberAndResetOnClear()
+    {
+        DicomDataset Segment(ushort n) => Plane("2.25.11", 0).Add(
+            new DicomSequence(DicomTag.SegmentIdentificationSequence,
+                new DicomDataset().Add(DicomTag.ReferencedSegmentNumber, n)));
+        WritePair(Segment(8), Segment(3));
+        var mask = DicomFile.Open(Mask, FileReadOption.ReadAll);
+        mask.Dataset.Add(new DicomSequence(DicomTag.SegmentSequence,
+            new DicomDataset().Add(DicomTag.SegmentNumber, (ushort)8),
+            new DicomDataset().Add(DicomTag.SegmentNumber, (ushort)3)));
+        mask.Save(Mask);
+        Assert.Null(AlignedMask.Open(Source, Mask, 0, null, true));
+        Assert.Null(AlignedMask.Open(Source, Mask, 0, 5, true));
+        Assert.Equal(0, AlignedMask.Open(Source, Mask, 0, 8, true)?.Frame);
+        Assert.Equal(1, AlignedMask.Open(Source, Mask, 0, 3, true)?.Frame);
+        using var vm = new MainWindowViewModel();
+        await vm.Scan(_root.FullName);
+        vm.Current = Assert.Single(vm.Files, row => row.Role == "image");
+        vm.Selection.Clear();
+        foreach (var file in vm.Files) vm.Selection.Add(file);
+        vm.BindTargetsCommand.Execute(null);
+        Assert.Equal(["仅唯一匹配", "分割段 3", "分割段 8"], vm.SegmentOptions);
+        vm.SegmentIndex = 1;
+        vm.AllowReindex = true;
+        await vm.AdjustCommand.ExecuteAsync(null);
+        Assert.Contains("已叠加标注 · 段 3", vm.PreviewCaption);
+        await vm.ClearMaskCommand.ExecuteAsync(null);
+        Assert.False(vm.DicomMaskActive || vm.AllowReindex);
+        Assert.Empty(vm.SegmentOptions);
+    }
+
     private static byte[] Volume(byte unit, float displacement)
     {
         var data = new byte[352 + 18];

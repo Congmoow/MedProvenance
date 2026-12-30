@@ -25,6 +25,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private ImportPlan _batch = new();
     private int _previewVersion;
     private LocalFile? _mask;
+    [ObservableProperty] private bool _dicomMaskActive;
+    [ObservableProperty] private bool _allowReindex;
+    [ObservableProperty] private IReadOnlyList<string> _segmentOptions = [];
+    [ObservableProperty] private int _segmentIndex;
+
+    private void ResetOverlay()
+    {
+        _mask = null;
+        DicomMaskActive = false;
+        AllowReindex = false;
+        SegmentIndex = 0;
+        SegmentOptions = [];
+    }
+
+    partial void OnSegmentIndexChanged(int value)
+    {
+        if (_mask != null) _ = PreviewAsync(Frame - 1);
+    }
+
+    partial void OnAllowReindexChanged(bool value)
+    {
+        if (_mask != null) _ = PreviewAsync(Frame - 1);
+    }
     [ObservableProperty] private string _apiAddress = Environment.GetEnvironmentVariable("MVM_API_URL") ?? "http://127.0.0.1:8000/api/v1/";
     [ObservableProperty] private string _name = "";
     [ObservableProperty] private string _identity = "未连接";
@@ -125,7 +148,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         Selection.Clear();
         _bindings.Clear();
-        _mask = null;
+        ResetOverlay();
         Folder = folder;
         Files = files;
         Current = files.FirstOrDefault();
@@ -169,6 +192,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
         _bindings[masks[0].RelativePath] = frames.Select(x => x.RelativePath).ToArray();
+        ResetOverlay();
+        if (masks[0].SopUid != null)
+        {
+            SegmentOptions = ["仅唯一匹配", .. masks[0].SegmentNumbers.Select(n => $"分割段 {n}")];
+            SegmentIndex = 0;
+            DicomMaskActive = true;
+        }
         _mask = masks[0];
         Status = $"已绑定 {frames.Length} 份目标影像。仅在切片对应关系与空间信息明确时叠加。";
         _ = PreviewAsync(Frame - 1);
@@ -189,7 +219,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task ClearMask()
     {
-        _mask = null;
+        ResetOverlay();
         return PreviewAsync(Frame - 1);
     }
 
@@ -207,6 +237,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         double? center = double.TryParse(WindowCenter, out var c) ? c : null;
         double? width = double.TryParse(WindowWidth, out var w) && w > 0 ? w : null;
         var mask = _mask;
+        var allowReindex = DicomMaskActive && AllowReindex;
+        ushort? segment = mask != null && SegmentIndex > 0 && SegmentIndex <= mask.SegmentNumbers.Length
+            ? mask.SegmentNumbers[SegmentIndex - 1] : null;
         try
         {
             var slice = await Task.Run(() => SlicePreview.Open(item.Path, frame, center, width));
@@ -221,11 +254,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     if (File.GetLastWriteTimeUtc(item.Path) == item.LastWrite &&
                         File.GetLastWriteTimeUtc(mask.Path) == mask.LastWrite)
                     {
-                        var layer = await Task.Run(() => AlignedMask.Open(item.Path, mask.Path, slice.Frame));
+                        var layer = await Task.Run(() => AlignedMask.Open(
+                            item.Path, mask.Path, slice.Frame, segment, allowReindex));
                         if (layer != null)
                         {
                             slice = slice.Overlay(layer);
-                            pairing = "   ·   已叠加标注";
+                            pairing = "   ·   已叠加标注" + (segment.HasValue ? $" · 段 {segment}" : "")
+                                + (layer.Reindexed ? " · 已按物理坐标重排" : "");
                         }
                     }
                 }

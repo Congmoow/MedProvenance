@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using FellowOakDicom;
 using MedProvenance.HashInterop;
+using MedProvenance.Imaging;
 using MedProvenance.Protocol;
 
 namespace MedProvenance.Desktop.Services;
@@ -14,6 +15,7 @@ public sealed record LocalFile(string Path, string RelativePath, long Size, Date
     public string DisplayName => System.IO.Path.GetFileName(RelativePath);
     public string Detail => $"{Role}  ·  {Size / 1024.0:N1} KiB";
     public string ShortHash => Hash[..12];
+    public ushort[] SegmentNumbers { get; init; } = [];
 }
 
 // 保持同一轮重试的路由不变，避免上传成功但响应丢失后改走批量注册。
@@ -53,7 +55,10 @@ public static class LocalCatalog
                     files.Add(new(path, relative, bytes, stamp, sha, role,
                         ProtocolConstants.Sha256Hex(Encoding.UTF8.GetBytes(subject)),
                         ds.GetSingleValueOrDefault(DicomTag.SOPInstanceUID, ""),
-                        role == "annotation" ? References(ds).Distinct().ToArray() : [], subject == "SYNTHETIC"));
+                        role == "annotation" ? References(ds).Distinct().ToArray() : [], subject == "SYNTHETIC")
+                    {
+                        SegmentNumbers = role == "annotation" ? AlignedMask.SegmentNumbers(ds) : []
+                    });
                 }
                 else
                 {
