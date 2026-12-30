@@ -272,7 +272,9 @@ async function display(page){
     if(i===0)await page.waitForFunction(()=>{
       const boundary=document.querySelector(".graph-scroll")?.getBoundingClientRect();
       const node=document.querySelector(".vertex.selected")?.getBoundingClientRect();
-      return boundary&&node&&node.left>=boundary.left-1&&node.right<=boundary.right+1;
+      const refs=[...document.querySelectorAll(".graph-scroll .ref-label")];
+      const inView=area=>area.left>=boundary.left-1&&area.right<=boundary.right+1;
+      return boundary&&node&&inView(node)&&refs.length>1&&refs.every(ref=>inView(ref.getBoundingClientRect()));
     });
     if(i===2){
       await page.waitForFunction(()=>document.querySelectorAll(".screen img").length===2);

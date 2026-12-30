@@ -156,6 +156,15 @@ input:not([type]),input[type=text],input[type=search],textarea,select:not(.conte
 
 /* 窄屏保留完整分支上下文。核验历史用带字段名的逐行信息，避免信任依据被截断。 */
 @media(max-width:590px) {
+  /* 分支名单占一行，横向滚动长历史时仍能同时看见分支和选中的节点。 */
+  :root .lineage .graph {min-width:calc(12px + 113px * var(--columns));--lane-height:136px}
+  :root .graph .lane {grid-template-columns:0 repeat(var(--columns),minmax(0,1fr));grid-template-rows:auto 1fr;
+    padding-block:6px;min-height:136px;row-gap:4px}
+  .graph .lane-name {grid-column:1/-1;grid-row:1;position:sticky;left:7px;justify-self:start;
+    max-width:min(235px,65vw);transform:none;z-index:1}
+  .graph .vertex,.graph .empty-lane {grid-row:2}
+  .graph .empty-lane {margin-left:8px;overflow-wrap:anywhere;max-width:calc(100vw - 64px)}
+  .graph .byline {max-width:calc(100% - 6px)}
   .comparison-head {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px}
   .comparison-head h2 {grid-column:1 / -1}
   .comparison-head>select {width:100%;min-width:0;font-size:var(--text-small)}

@@ -86,7 +86,7 @@ function Graph({scope,chooseRef}:{scope:Scope;chooseRef:(id:string)=>void}) {
   const columns=Math.max(3,...rows.map(r=>r.nodes.length+r.offset));
   return <>
     <div className="graph-scroll" tabIndex={0} aria-label="版本血缘图，可水平滚动"><div className="graph" ref={container}
-      style={{"--columns":columns,gridTemplateRows:"repeat("+rows.length+", minmax(88px, 1fr))"} as CSSProperties}>
+      style={{"--columns":columns,gridTemplateRows:"repeat("+rows.length+", minmax(var(--lane-height, 88px), 1fr))"} as CSSProperties}>
       <svg className="connections" aria-hidden>{links.map(edge=><path key={edge.id} d={edge.d} fill="none" stroke={edge.color} strokeWidth="2"/>)}</svg>
       {rows.map(({branch,nodes,offset},i)=><div key={branch.id} className={"lane "+["primary-lane","seg-lane","val-lane"][i%3]}>
         <div className="lane-name"><Button icon="git-branch" className="ref-label" title={branch.name}
