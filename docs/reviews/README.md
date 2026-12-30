@@ -70,3 +70,7 @@
 ## Stage 3 研究与交付
 
 从[实测索引](./stage3/README.md)按问题查找版本、缓存、实际文件读取、恢复、四验证者发布、病例抽检及撤回记录。[复演手册](../11-research-deployment-and-reproduction.md)分开说明合成验收、只读真实来源、监控与统计复算。公开记录不含医学文件或密钥。
+
+## Stage 4 合成科研加工
+
+[复演记录](../13-research-pipeline-replay.md)包含执行版本、材料摘要、空间坐标、重试和失败对照。严格基线 23 项通过，含 .NET 62 项、Python 包测试 43 项、Rust 14 项、Solidity 15 项以及隔离 PostgreSQL 契约验收。专项检查 37 项通过，其中 24 项 Worker 检查与 Python 包测试重叠。预检提示未安装仅供旧版 PyO3 使用的 Maturin，npm 提示现有 ESLint 9.39.5 已停止维护。两项提示均未阻断基线。

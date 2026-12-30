@@ -10,6 +10,7 @@
 | Export / `export_jobs.id` | 持久化任务行以 `(dataset_id, requested_by_user_id, idempotency_key)` 为唯一键并保存 `request_digest`、Commit、授权对象集合、`subset_manifest_digest`、`workflow_id` 与产物 `artifact_file_object_id`；同键异载荷返回 `409 IDEMPOTENCY_KEY_REUSED`。候选产物写到任务私有位置，再按摘要登记。`GET /exports/{export_id}` 直接从数据库读取任务状态，签名下载 URL 仅在授权读取时按需生成。 |
 | DerivedIndex / 索引行 id | 唯一输入由来源摘要、类型、对照摘要和 builder_version 确定。BUILDING 可重算；先写不可变载荷，再条件更新该行。已 READY 复核来源和摘要后复用。 |
 | ImagingDeepQc / `file_object_id + qc_profile_version` | 派发至 Python Worker `mvm-imaging-qc` 队列，不阻塞同步 `201` 上传。按不可变 `file_object_id` 执行像素级烧录文字/PHI 扫描与 3D 标注空间几何核查（NIfTI 按 `sform_code>0` 优先、否则回退 `qform` 的有效仿射矩阵容差比对），结果写入独立质检报告对象与审计记录；发现高危 PHI 风险时将 `file_objects.content_status` 迁为 `QUARANTINED` 并追加 `VERSION_ADVISORY_RECORDED` 审计，从而自动阻断后续工作区引用、新 Commit、新链上 Release（`409 FILE_QUARANTINED`）与新实验登记，不覆盖或删除已冻结历史快照。 |
+| ResearchCropV1 / `research/{run_id}` | [合成科研扩展](../13-research-pipeline-replay.md)在运行记录持久化后向 `mvm-research-pipeline` 投递同一运行编号。每次加工重新检查所有者、输入状态、版本及子集，单次输出先原子暂存。调度端经授权提交输出版本、登记文件产物并记录终态。队列不传路径、令牌或影像。 |
 
 长活动以分页或文件块为心跳边界，设置有限 HeartbeatTimeout 和 StartToCloseTimeout。Temporal 超时会允许旧执行与新尝试短暂重叠。每次写入均需校验任务身份和当前状态；分片输出按任务及尝试隔离，只允许获胜者安装结果。对大作业，工作租约保存单调代数；对无额外租约表的首版使用结果行锁和唯一结果键，失败的旧尝试无权把已完成任务改回失败。状态不可确定时先查询业务行和持久工作流；巡检器重派孤立非终态行，依赖长期不可达则记录可诊断原因。工程测试逐类覆盖启动响应丢失、重复派发、写对象后崩溃、定稿后心跳丢失与旧执行迟到。
 

@@ -4,7 +4,7 @@
 
 项目的核心目标是让科研所用数据能够**“说得清楚、找得回来、核验一致”**——即随时能够明确回答：**实验究竟使用了哪个数据版本、包含哪些病例和文件、后续经历了哪些修改，以及当前拿到的数据是否仍与正式发布时完全一致。**
 
-> **协议基线为 D-091。** 桌面工作台与 [Web 审阅门户](apps/web/README.md)共用真实 API。可在桌面导入、版本化和离线核验，在浏览器复核影像、登记实验与追溯撤回影响。[本地运行与验收](tests/MedProvenance.Integration.Tests/README.md)使用隔离服务和合成输入，真实样本检查单独启用。[Stage 3 复演手册](docs/11-research-deployment-and-reproduction.md)给出研究环境和实测步骤。[研究结果与讨论](docs/12-research-results-and-discussion.md)汇总收益、瓶颈与适用范围。
+> **协议基线为 D-091。** 桌面工作台与 [Web 审阅门户](apps/web/README.md)共用真实 API。可在桌面导入、版本化和离线核验，在浏览器复核影像、登记实验与追溯撤回影响。[本地运行与验收](tests/MedProvenance.Integration.Tests/README.md)使用隔离服务和合成输入，真实样本检查单独启用。[Stage 3 复演手册](docs/11-research-deployment-and-reproduction.md)给出研究环境和实测步骤。[研究结果与讨论](docs/12-research-results-and-discussion.md)汇总收益、瓶颈与适用范围。[Stage 4 科研复演](docs/13-research-pipeline-replay.md)演示如何从固定实验输入重新生成一份合成 NIfTI 裁剪结果。
 >
 > [首次检出与完整检查](#81-开工前基线与实施顺序) · [核验记录](docs/reviews/README.md) · [数据集来源](datasets/README.md#数据集来源) · [许可证](LICENSE)
 >
@@ -133,7 +133,7 @@ flowchart TD
 | **认证与签名** | OIDC IdP（`dev`/`test` 轻量 Mock）、独立 C# Signer（mTLS） | 统一身份认证、机构发布钱包私钥隔离托管、Worker-only mTLS 与链上 nonce 串行管理 |
 | **医学影像浏览** | Orthanc、DICOMweb、OHIF Viewer、NiiVue | DICOM 影像接入与研究级 MPR/3D 在线浏览、NIfTI 影像预览与双 Commit 对比 |
 | **摘要计算** | Rust C ABI（`src/ffi.rs` + 流式 Merkle 句柄）、C# P/Invoke、Python `ctypes`/`cffi`、Rayon | 线程本地 64 KiB 流式文件指纹、受限 JCS、Manifest 规范化及流式/L0 Merkle 摘要树纯计算 |
-| **异步工作流** | Temporal、C# Worker（`mvm-default`）、Python Worker（`mvm-imaging-qc`/`mvm-research-pipeline`） | C# Worker 驱动正式发布、完整性验证、证据包、导出、派生索引和链上回执对账；Python Worker 专攻 `pydicom` 像素级 PHI 扫描、`nibabel`/`SimpleITK` 3D 空间核查与 `MONAI` 科研流水线 |
+| **异步工作流** | Temporal、C# Worker（`mvm-default`）、Python Worker（`mvm-imaging-qc`/`mvm-research-pipeline`） | C# Worker 驱动正式发布、完整性验证、证据包、导出、派生索引和链上回执对账；Python Worker 分队列处理像素文字风险、三维空间质检和单次 SimpleITK 合成影像裁剪 |
 | **可信存证** | Hyperledger Besu、QBFT、Solidity、Foundry、C# Signer、Nethereum | 存证智能合约、构造白名单防抢注、机构钱包交易提交、nonce 围栏和链上锚定证明查询 |
 | **部署与监控** | Docker Compose（`dev` 最小权限精简栈；`research` 含四节点 QBFT 与可选 Prometheus/Grafana） | 本地开发原型部署、研究实验网络编排与可选可观测性指标采集 |
 
@@ -141,7 +141,7 @@ flowchart TD
 
 当前系统以 **D-091（2026-12-26）** 为现行协议基线，D-086—D-090 的已采纳契约和研究决策均保留：
 - **核心协议与重放分工**：正式协议为 `Manifest v4 + CaseShard v1 + Merkle v2`，`archive-v3` 的扁平 `Manifest v3 + Merkle v1` 仅作论文对照；版本进入 `COMMITTED` 状态要求完整物化快照，常规 `Release` 仅复核当前快照及直接父绑定，而从根版本到目标版本的完整历史证据重放则由“独立完整性验证”与“实验输入登记”承担。
-- **论文主线与扩展策略**：论文围绕“版本与标注的确定性演化、大规模摘要计算成本、可恢复的链上发布”三个核心问题展开；可选扩展优先选择“单次可独立重跑的影像加工”场景。详见[设计决策](docs/05-decision-log.md) · [研究计划](docs/04-research-design-and-open-questions.md)。
+- **论文主线与扩展**围绕版本与标注的确定性演化、大规模摘要计算成本、可恢复的链上发布展开。独立的[合成裁剪复演](docs/13-research-pipeline-replay.md)单列记录，不计入三项正式研究。参见[设计决策](docs/05-decision-log.md)和[研究计划](docs/04-research-design-and-open-questions.md)。
 
 各交付模块的当前进展如下：
 

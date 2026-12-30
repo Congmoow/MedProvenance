@@ -1,4 +1,10 @@
-# Imaging quality control worker
+# 影像质检与科研加工 Worker
+
+## 固定输入的科研加工
+
+[科研队列](./src/mvm_imaging_worker/research/worker.py)按获准的实验运行执行单次三维裁剪。请按[独立复演说明](../../docs/13-research-pipeline-replay.md)运行。它使用单独的 Temporal 队列和受限镜像，下面的质检命令只启动质检队列。
+
+## Imaging quality control worker
 
 This package runs the `InspectMedicalImage` Temporal activity on `mvm-imaging-qc`. The C# worker coordinates dispatch, writes immutable findings and enforces quarantine. No PostgreSQL credentials or signing keys are needed by this Python process.
 

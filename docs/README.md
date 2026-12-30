@@ -36,6 +36,7 @@ pwsh -NoProfile -File infra/scripts/stage0-check.ps1 -Strict -Full -NativePostgr
 | [分阶段开发与验收方案](./10-development-roadmap.md) | 首轮任务、阶段依赖、六个视图、[69 项接口分工](./10-development-roadmap.md#9-业务接口分工)及实验交付 | 基于 `0.27` | 实施路线 |
 | [研究环境部署与复演](./11-research-deployment-and-reproduction.md) | 独立检出、合成演示、真实数据检查、四节点网络、监控、正式实验和制表 | D-091 | [Stage 3 实测索引](./reviews/stage3/README.md) |
 | [研究结果与讨论](./12-research-results-and-discussion.md) | 版本成本、变更与恢复、摘要吞吐、四验证者发布、在线登记及撤回 | D-091 | [原始记录和复算表](./reviews/stage3/README.md) |
+| [合成影像裁剪与独立复演](./13-research-pipeline-replay.md) | 固定实验输入、SimpleITK 裁剪、输出版本、镜像归档与失败对照 | D-091 | [联调入口](../tests/MedProvenance.Integration.Tests/run_research.py) |
 | [实施前可执行契约](./contracts/README.md) | 42 表绿地基线与 Signer WAL DDL、OpenAPI 59/69/117/35、D-088—D-091 细则、15/15 合约单测与预检 | `1.7` | 工作流已支持 v4/v2 与 v3/v1 |
 
 数据库契约以唯一纯净绿地基线 [greenfield-baseline.sql](./contracts/greenfield-baseline.sql)（42 表，0 条 `NOT VALID`）为准。现行协议为 **Manifest v4 + CaseShard v1 + Merkle v2 + Changeset v1 + ObjectState v1 + Subset Manifest v1**（ReleaseCommitment 11 字段形状不变，`manifestSchemaVersion = 0x0400 (1024)`、`merkleSchemaVersion = 0x0200 (512)`）；原 **Manifest v3 + Merkle v1**（`0x0300`/`0x0100`）与 `archive-v1`/`archive-v3`/`l0-v1` 原样保留作为论文扁平基线对照与原子测试向量。
@@ -73,7 +74,7 @@ python -I -B -X utf8 docs/reviews/verify_protocol_sections.py
 - 高性能计算：Rust C ABI（`src/ffi.rs` + 流式 Merkle 句柄）+ Rayon 复用池；.NET 10 通过 P/Invoke + `SafeHandle`，Python 通过 `ctypes`/`cffi`
 - 哈希：SHA-256（正式存证）、BLAKE3（独立 E3 单算法冷读隔离性能对比）
 - 数据摘要：Manifest、Merkle Tree
-- 工作流：Temporal、C# Worker（`mvm-default`）、Python 独立 Worker（`mvm-imaging-qc` 像素级 PHI/3D 空间质检与 `mvm-research-pipeline` MONAI 加工）
+- 工作流：Temporal、C# Worker（`mvm-default`）、Python 独立 Worker（`mvm-imaging-qc` 像素级 PHI/3D 空间质检与 `mvm-research-pipeline` 固定参数的 SimpleITK 裁剪）
 - 区块链：Hyperledger Besu、QBFT、Solidity、Foundry
 - 链交互：C# Signer、Nethereum、Contract ABI
 - 部署与可选监控：Docker Compose（`dev` 最小权限精简栈；`research` 含四节点 QBFT 及可选 `monitoring` profile 的 Prometheus/Grafana）

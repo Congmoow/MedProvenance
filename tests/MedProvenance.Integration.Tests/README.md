@@ -8,6 +8,10 @@ dotnet build src/MedProvenance.Api -c Release
 .venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a1.py
 ```
 
+## Stage 4 固定输入影像裁剪
+
+按[合成裁剪与独立复演](../../docs/13-research-pipeline-replay.md)准备经过校验的 Linux wheel、干净检出及仓库外的归档目录。[run_research.py](./run_research.py)使用隔离服务检查固定子集、重复投递、落盘后丢失回执、单一产物、错误参数及撤权。回收临时栈后，用[独立命令](../../experiments/stage4/replay.py)核对回执并重跑。
+
 ## Stage 3 大工作区与证据复演
 
 按[研究环境部署与复演](../../docs/11-research-deployment-and-reproduction.md)完成依赖准备和 Release 构建。运行 [run_review.py](./run_review.py) 可以在专用的临时数据库中创建 107 条合成变更，对照旧客户端和新门户的返回值。只有指定 `--output` 才需要先构建门户并安装 Chromium，此时会同时执行[浏览器验收](../../apps/web/tests/staging.mjs)。
