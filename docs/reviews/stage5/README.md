@@ -130,3 +130,15 @@ $controlHash = Read-Host '输入已独立保存的 MedProvenance.Application.dll
 ```
 
 在仅核对现有结果时直接执行最后一条，指向原有两份材料即可。不要重启已完成的导入与检查。1K 试跑给 `stage_review.py` 加 `--pilot` 并使用独立输出位置。完整对照要求先核对实际输入，不能用试跑值代替。
+
+## 7. 本地工程检查与交付
+
+| 检查 | 实测结果 |
+|---|---|
+| [开工基线](../../../infra/scripts/stage0-check.ps1) | 在独立检出 `167aebc` 执行 `-Strict -Full -NativePostgres`，23 项通过，汇总失败 0、警告 0。包括 Python 包测试 57 项、.NET Release 测试 81 项（协议 32、端到端测试程序集 30、集成测试程序集 19）和合约测试 15 项 |
+| 本地复核 CI 步骤 | actionlint 通过。Ruff 检查及 13 个文件的格式检查通过，mypy 检查 9 个源文件无错误。单独的 Python 3.12 环境中包测试 57 项、Stage 4 与 Stage 5 测试 21 项通过。包测试与上行有重叠 |
+| [演示启动](../../../infra/scripts/start-demo.ps1) | 首次用 pip 在线获取构建依赖时代理连接失败，未能安装 setuptools。加入离线缓存路径后，在独立检出 `d6a572b` 执行 `-Prepare -Chain -CheckOnly`，安装 73 个 Python 包及 258 个 Web 包，复用经版本核对的 MinIO 镜像，通过服务与身份检查并回收本轮容器、卷和网络 |
+| 项目级 Node 选择 | 另一轮在已有环境运行 `-Chain -CheckOnly`。启动前为 22.15.0，运行时为 24.24.0，结束后恢复为 22.15.0 |
+| [Windows x64 打包](../../../infra/scripts/package-desktop.ps1) | 从 `9570319` 构建。MSI 解包核对 259 份文件，启动自检通过，ZIP 与解包载荷一致。已核对两个归档的 SHA-256。未作代码签名，未在用户系统安装、升级或卸载 |
+
+合约构建仍显示三处测试函数可改为纯函数的提示，以及关于事件、循环内回退和整数类型转换的静态检查提示。基线表内的警告数只反映该脚本汇总。上表描述本地执行结果，远端检查以对应 PR 和合入提交的 GitHub Actions 记录为准。

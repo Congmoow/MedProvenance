@@ -29,6 +29,8 @@ pwsh -NoProfile -File infra/scripts/start-demo.ps1 -Desktop -Chain
 | `-WorkDirectory` | 指定测试临时目录。默认在仓库虚拟环境内的 `.demo-work`。不要指向样本目录 |
 | `-NodeHome` | 只为此次启动选择包含 `node.exe` 和 `npm.cmd` 的受信本机目录 |
 
+首次准备时，如果本机能找到 `uv`，启动器会先试算能否从已有缓存装齐 Python 依赖。无法离线安装时自动改用 `pip`，完成后执行 `pip check`。对已有的 `mvm-minio:dev` 镜像，启动器在断网、只读容器中读取 NOTICE。只有服务端与客户端提交号都符合[构建文件](../infra/docker/minio/Dockerfile)才复用，否则重新构建。提交号用于匹配版本，镜像本身仍须来自可信来源。
+
 同一机器有多个 Node 版本时，启动器按显式参数、`MVM_NODE_HOME`、`apps/web/.node-home.local` 和现有 PATH 的顺序选择。该文件只有一行绝对目录，使用 UTF-8，已从 Git 与容器构建中排除。开工检查和原 Python 演示入口也支持本机目录。启动脚本结束后恢复先前环境。直接进入 Web 工程开发时，可在 PowerShell 会话中先执行以下命令。
 
 ```powershell
