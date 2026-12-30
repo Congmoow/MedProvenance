@@ -1,22 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { FileDifferences, readReport, type ProofTarget } from "./verification-files";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, date, download, pages, short, waitFor, type Models, type Scope } from "@/lib/portal";
 import { Button, Copy, Heading, Icon, Status, Tag } from "./components";
 import { checkProof } from "@/lib/proofs";
 
-function ProofPanel({scope:s}:{scope:Scope}) {
+function ProofPanel({scope:s,target}:{scope:Scope;target?:ProofTarget}) {
   const [whole,mode]=useState(false);
-  const [selected,pick]=useState("");
-  const [key,file]=useState("");
+  const [selected,pick]=useState(target?.caseId??"");
+  const [key,file]=useState(target?.objectId??"");
+  const panel=useRef<HTMLElement>(null);
+  useEffect(()=>{if(target)panel.current?.focus();},[target]);
   const manifest=s.commit.manifest_digest;
   const cases=useQuery({queryKey:["shards",manifest],queryFn:({signal})=>pages<Models["CaseShardRef"]>(
     s.prefix+"/shards?include_download_urls=true&expected_manifest_digest="+manifest,signal),staleTime:180000});
-  const shard=cases.data?.find(x=>x.case_id===selected)??cases.data?.[0];
+  const shard=selected?cases.data?.find(x=>x.case_id===selected):cases.data?.[0];
   const detail=useQuery({queryKey:["case",manifest,shard?.case_id],enabled:!!shard?.download_url,
     queryFn:({signal})=>api<{entries:Models["ManifestEntry"][]}>(shard!.download_url!,{signal})});
-  const entry=detail.data?.entries.find(x=>x.object_id===key)??detail.data?.entries[0];
+  const entry=key?detail.data?.entries.find(x=>x.object_id===key):detail.data?.entries[0];
   const proof=useQuery({queryKey:["proof",manifest,entry?.object_id,whole],enabled:!!entry,
     queryFn:async({signal})=>{
       const res=await api<Models["MerkleProofBundle"]>(s.prefix+"/proofs/merkle?object_id="+entry!.object_id+
@@ -31,7 +34,7 @@ function ProofPanel({scope:s}:{scope:Scope}) {
   const lower=whole?[]:proof.data?.case_siblings??[];
   const upper=proof.data?.dataset_siblings??[];
   const count=lower.length+upper.length;
-  return <section className="panel">
+  return <section className="panel" ref={panel} tabIndex={-1} aria-label="抽检图">
     <Heading small title="Merkle v2 轻量抽检">
       <div className="segments"><Button aria-pressed={!whole} onClick={()=>mode(false)}>单切片</Button>
         <Button aria-pressed={whole} onClick={()=>mode(true)}>整病例</Button></div>
@@ -47,6 +50,8 @@ function ProofPanel({scope:s}:{scope:Scope}) {
       {proof.data&&<div className="proof-size"><strong>{count*32} B</strong><span>兄弟哈希<br/>共 {count} 层</span></div>}
     </div>
     {cases.error||detail.error||proof.error?<Status error={cases.error||detail.error||proof.error}/>:
+      (selected&&cases.isSuccess&&!shard)||(key&&detail.isSuccess&&!entry)?
+        <Status error={new Error("抽检目标不在当前快照内。")}/>:
       !proof.data?<Status>{cases.data?.length===0?"空快照没有可用包含证明。":"正在获取分片并重算证明路径…"}</Status>:
       <><div className="proof-path">
         {!whole&&<><span><Icon name="file"/>对象条目</span><Trail label="病例内" steps={lower}/></>}
@@ -67,14 +72,16 @@ function Trail({steps,label}:{steps:Models["MerkleProofStep"][];label:string}) {
 export function Verification({scope:s}:{scope:Scope}) {
   const [scope,set]=useState<"FULL"|"EVIDENCE_REPLAY">("FULL");
   const [chosen,pick]=useState("");
+  const [focus,locate]=useState<{id:string;target:ProofTarget;count:number}>();
   const anchored=s.release?.status==="RELEASED";
   const records=useQuery({queryKey:["checks",s.commit.id],queryFn:({signal})=>
-    api<Models["VerificationPage"]>(s.prefix+"/verifications",{signal})});
+    api<Models["VerificationPage"]>(s.prefix+"/verifications",{signal}),
+    refetchInterval:q=>q.state.data?.items.some(x=>x.status==="RUNNING")?1500:false});
   const selected=chosen||records.data?.items.find(x=>x.verification_scope===scope)?.id;
   const info=useQuery({queryKey:["check",selected],enabled:!!selected,
     queryFn:({signal})=>api<Models["VerificationRecord"]>("/verification/"+selected,{signal}),
     refetchInterval:q=>q.state.data?.status==="RUNNING"?1300:false});
-  const result=info.data;
+  const result=info.error||records.error?undefined:info.data;
   const bad=records.data?.items.find(x=>x.verification_scope==="FULL"&&x.status!=="RUNNING");
   const verify=useMutation({mutationFn:()=>api<Models["VerificationJob"]>(s.prefix+"/verify",{body:{
     expected_manifest_digest:s.commit.manifest_digest,verification_scope:scope,
@@ -89,9 +96,10 @@ export function Verification({scope:s}:{scope:Scope}) {
     return api<Models["EvidenceBundle"]>(s.prefix+"/evidence/"+job.evidence_bundle_digest);
   },onSuccess:bundle=>download(bundle.bundle_download_url)});
   const pending=result?.status==="RUNNING";
-  const report=useQuery({queryKey:["report",result?.id],enabled:!!result?.report_download_url,
-    queryFn:({signal})=>api<{files:{object_id:string;issue_code:string;expected_sha256:string;actual_sha256:string|null}[]}>(
-      result!.report_download_url!,{signal})});
+  const report=useQuery({queryKey:["report",s.who.id,s.commit.id,result?.id],
+    enabled:!!result?.report_download_url,gcTime:0,
+    queryFn:({signal})=>readReport(result!,s,signal)});
+  const target=focus&&focus.id===result?.id?focus:undefined;
   return <>
     <Heading title="完整性核验" description={s.dataset.name+" · "+s.commit.label+" · "+(anchored?"Besu 链上锚定":"本地快照")}>
       <Button icon="download" className="primary" onClick={()=>evidence.mutate()} disabled={evidence.isPending}>
@@ -118,14 +126,14 @@ export function Verification({scope:s}:{scope:Scope}) {
       </div>
     </section>
     {scope==="EVIDENCE_REPLAY"&&bad?.status==="FILE_MISMATCH"&&<div className="notice amber">
-      <Icon name="alert-triangle"/>最近一次全量核验发现了文件差异，历史重放结论不能消除此告警。</div>}
+      <Icon name="alert-triangle"/>最近一次全量核验发现了文件差异，历史重放结论不能消除此告警。
+      <Button className="small" onClick={()=>{set("FULL");pick(bad.id);}}>查看文件差异</Button></div>}
     {result?.evidence_issues.map((issue,i)=><div className="notice amber" key={i}>
       <Icon name="alert-circle"/><strong>{issue.component} · {issue.reason}</strong>{issue.message}</div>)}
-    {!!report.data?.files?.length&&<section className="panel mismatch"><Heading small title="文件差异"/>
-      <div className="table-scroll"><table><thead><tr><th>对象</th><th>结论</th><th>预期</th><th>实测</th></tr></thead>
-      <tbody>{report.data.files.map(row=><tr key={row.object_id}><td><Copy value={row.object_id}/></td><td>{row.issue_code}</td>
-          <td><Copy value={row.expected_sha256}/></td><td>{row.actual_sha256&&<Copy value={row.actual_sha256}/>}</td></tr>)}</tbody></table></div></section>}
-    <ProofPanel scope={s}/>
+    {result&&!report.error&&!!report.data?.files.length&&
+      <FileDifferences key={result.id} rows={report.data.files} scope={s}
+        select={item=>locate(prev=>({id:result.id,target:item,count:(prev?.count??0)+1}))}/>}
+    <ProofPanel key={target?.count??0} scope={s} target={target?.target}/>
     {!!records.data?.items.length&&<section className="panel"><Heading small title="最近核验"/>
       <div className="table-scroll"><table><thead><tr><th>时间</th><th>范围</th><th>信任依据</th><th>状态</th></tr></thead>
         <tbody>{records.data.items.map(r=><tr key={r.id}><td><Button className="link" onClick={()=>{set(r.verification_scope);pick(r.id);}}>

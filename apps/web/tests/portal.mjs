@@ -363,6 +363,10 @@ async function cleanup(page){
 let current;
 try{
   current=await login();
+  if(section==="differences"){
+    const {checkReport}=await import("./report.mjs");
+    await checkReport(current,{d,url,login,btn,label,visible,fixed,capture,width});
+  }
   for(const task of [overview,staging,frames,evidence,lineage,display,faults,members,cleanup]){
     if(section&&!section.split(",").includes(task.name))continue;
     console.log("运行",task.name);
