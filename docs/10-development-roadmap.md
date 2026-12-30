@@ -84,7 +84,7 @@ A2 可以和 A1 并行。A3 依赖 A1，A4、A5 复用 A2 的规范字节和 A3 
 | 完整性核验 | A8、B2、B4 | 同时展示核验范围、信任依据、证据可获取性和差异对象。抽检通过不能代替全量通过 |
 | 合规与实验 | B5、B6 | 从撤回病例追到受影响的实验，返回登记时的固定快照，并核对清理后的新版本 |
 
-**联调前要解决的接口缺口**有两处。B1 核对提交者显示名的来源，当前 `DatasetCommitDetail.created_by` 只返回标识。B2 明确核验报告的授权读取方式，当前 `VerificationRecord` 有 `report_object_id`，但没有逐文件差异列表或报告下载地址。联调初期先显示授权可见的标识和核验摘要。若需扩展响应，先调整[生成源](./contracts/build_openapi.py)、契约与双端测试。逐文件定位通过真实接口验收后，才能将完整性核验视图标记为完成。
+**原计划的两处接口缺口已补齐。** [契约生成源](./contracts/build_openapi.py)在提交详情中提供 `creator_display_name`，核验记录提供授权的 `report_download_url` 和有效期。[浏览器差异验收](../apps/web/tests/report.mjs)还核对了对象定位、预期与实测摘要、历史告警和撤权。
 
 每个视图覆盖加载、空结果、失权、失败恢复和正常路径。按[原型评审记录](../design-prototypes/web-portal/design-qa.md)回归四角色、深浅色、三档字号、窄屏和桌面屏。用同一组 `dataset_id / ref_id / commit_id / manifest_digest` 联查桌面与 Web，切换用户或数据集时清除上一上下文的可见数据。
 
@@ -156,7 +156,7 @@ Stage 3 通过后，再评估一条 `mvm-research-pipeline` 的确定性 MONAI �
 
 ## 10. Stage 5 系统完善与最终交付
 
-本阶段从 `654bdd5` 出发。保留 Stage 3 的方案和实测记录，按受影响路径补测，新增结果单独记录。阶段交付以复核证据为准。
+[验收记录](./reviews/stage5/README.md)和[运行指南](./14-engineering-and-release.md)分别列出实测与复核步骤。本阶段从 `654bdd5` 出发。保留 Stage 3 的方案和实测记录，按受影响路径补测，新增结果单独记录。阶段交付以复核证据为准。
 
 | 顺序 | 工作 | 验收依据 |
 |---|---|---|

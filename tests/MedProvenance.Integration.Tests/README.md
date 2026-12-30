@@ -8,6 +8,10 @@ dotnet build src/MedProvenance.Api -c Release
 .venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a1.py
 ```
 
+## Stage 5 工程回归
+
+按[工程验收记录](../../docs/reviews/stage5/README.md)选择受影响的检查。[节点异常](run_rpc_recovery.py)使用本次测试网络，[差异定位](run_report.py)只修改 Worker 的合成读回副本，[批量提交](run_submission.py)在独立 WORK 分支比较同批请求。可对 `run_web.py` 传入 `--layout-only`，只验证导航、核验和窄屏。正式数据不用于截图。
+
 ## Stage 4 固定输入影像裁剪
 
 按[合成裁剪与独立复演](../../docs/13-research-pipeline-replay.md)准备经过校验的 Linux wheel、干净检出及仓库外的归档目录。[run_research.py](./run_research.py)使用隔离服务检查固定子集、重复投递、落盘后丢失回执、单一产物、错误参数及撤权。回收临时栈后，用[独立命令](../../experiments/stage4/replay.py)核对回执并重跑。
@@ -103,6 +107,7 @@ pwsh -NoProfile -File infra/scripts/stage1b-check.ps1 -LocalSamples -Screenshots
 
 桌面选择「确认标注目标」只绑定目标集合。选择顺序不决定 SEG 帧次序。[DICOM 分割功能组](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_A.51.5.html)允许同一参考坐标系中的分割具有不同采样网格。[本地快检](../../src/MedProvenance.Imaging/AlignedMask.cs)只处理无需重采样的情况。
 
+- 多个分割段对应同一来源时，在桌面工作台明确选择段号。需要核对反向或转置网格时，勾选「核对网格后重排」。只有物理坐标匹配且索引一一对应才能继续。切换绑定或关闭叠加后清除设置。[逐帧参考检查](../imaging/run_grid.py)另外支持 `--all-frames`。
 - 二值 SEG 先按[来源引用和功能组](https://dicom.nema.org/medical/dicom/current/output/chtml/part03/sect_C.7.6.16.2.html)定位唯一帧，再比对参考坐标系、行列、位置、方向与像素间距。目标为多帧时还需明确的来源帧号。按[原生像素数据规则](https://dicom.nema.org/medical/dicom/current/output/chtml/part05/chapter_8.html)读取跨字节边界的连续 1 位帧。
 - NIfTI 仅在三维尺寸、已知空间单位、有效空间编码和所选网格变换一致时叠加整数掩码。优先使用 sform，缺少时使用 qform。空间单位按 [NIfTI-1](https://github.com/NIFTI-Imaging/nifti_clib/blob/master/niftilib/nifti1.h) 和 [NIfTI-2](https://github.com/NIFTI-Imaging/nifti_clib/blob/master/nifti2/nifti2.h) 头字段读取，只影响本地预览，不加入协议语义摘要。
 - 无法唯一对应时保留原图并提示复核。合成测试覆盖帧乱序、重复来源、坐标偏移、无单位和不一致的网格，见[标注预览测试](../MedProvenance.E2E.Tests/MaskPreviewTests.cs)。本地显示不能替代深度质检或人工审阅。

@@ -74,3 +74,7 @@
 ## Stage 4 合成科研加工
 
 [复演记录](../13-research-pipeline-replay.md)包含执行版本、材料摘要、空间坐标、重试和失败对照。严格基线 23 项通过，含 .NET 62 项、Python 包测试 43 项、Rust 14 项、Solidity 15 项以及隔离 PostgreSQL 契约验收。专项检查 37 项通过，其中 24 项 Worker 检查与 Python 包测试重叠。预检提示未安装仅供旧版 PyO3 使用的 Maturin，npm 提示现有 ESLint 9.39.5 已停止维护。两项提示均未阻断基线。
+
+## Stage 5 工程验收
+
+[定向补测](./stage5/README.md)记录节点响应、逐文件差异、并发提交、同批暂存、分割帧与本机质检。相关操作见[运行指南](../14-engineering-and-release.md)。前面各阶段保留当时的依赖和运行环境，开发工具与核验页面的当前行为以本节为准。

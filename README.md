@@ -6,7 +6,7 @@
 
 > **协议基线为 D-091。** 桌面工作台与 [Web 审阅门户](apps/web/README.md)共用真实 API。可在桌面导入、版本化和离线核验，在浏览器复核影像、登记实验与追溯撤回影响。[本地运行与验收](tests/MedProvenance.Integration.Tests/README.md)使用隔离服务和合成输入，真实样本检查单独启用。[Stage 3 复演手册](docs/11-research-deployment-and-reproduction.md)给出研究环境和实测步骤。[研究结果与讨论](docs/12-research-results-and-discussion.md)汇总收益、瓶颈与适用范围。[Stage 4 科研复演](docs/13-research-pipeline-replay.md)演示如何从固定实验输入重新生成一份合成 NIfTI 裁剪结果。
 >
-> [首次检出与完整检查](#81-开工前基线与实施顺序) · [核验记录](docs/reviews/README.md) · [数据集来源](datasets/README.md#数据集来源) · [许可证](LICENSE)
+> [运行与打包](docs/14-engineering-and-release.md) · [Stage 5 工程验收](docs/reviews/stage5/README.md) · [首次检出与完整检查](#81-开工前基线与实施顺序) · [核验记录](docs/reviews/README.md) · [数据集来源](datasets/README.md#数据集来源) · [许可证](LICENSE)
 >
 > 当前协议为 `Manifest v4 + CaseShard v1 + Merkle v2`，保留 v3/v1 作为扁平对照。[Web 设计原型](design-prototypes/web-portal/README.md)使用模拟数据独立运行。正式门户和领域扩展按[分阶段开发与验收方案](docs/10-development-roadmap.md)推进。
 
@@ -162,9 +162,11 @@ flowchart TD
 
 > **当前参考实现边界说明**：现行 Python 参考实现主要用于检验核心协议与单进程版本操作规则，尚未连接真实的 DICOM/NIfTI 文件处理、持久化数据库、HTTP 服务或链上节点。当前已通过测试的确切范围，请以[实施记录](docs/07-version-control-implementation.md)和[核验基线索引](docs/reviews/README.md)为准。
 
-毕业设计预期交付 Avalonia 桌面科研工作台、Next.js Web 审阅与影像门户、.NET 业务主干、协议规范、完整源代码及部署说明、正确性与性能实验材料及毕业论文。首版验收覆盖导入、修改、提交、发布、核验与实验追溯，并包含历史恢复与故障演示。各阶段证据见[核验索引](docs/reviews/README.md)。
+当前工程交付包含 Avalonia 桌面工作台、Next.js 审阅门户、.NET 服务、协议规范、部署与安装脚本及[验收记录](docs/reviews/README.md)。毕业论文、答辩 PPT 和正式演示视频另行安排。
 
 ## 8. 当前可以怎样验证
+
+Windows 上先按[运行指南](docs/14-engineering-and-release.md)准备工具链。在仓库根目录运行 `pwsh -NoProfile -File infra/scripts/start-demo.ps1 -Prepare -Chain -CheckOnly` 即可准备依赖并检查服务。之后用 `pwsh -NoProfile -File infra/scripts/start-demo.ps1 -Desktop -Chain` 同时启动桌面、门户和隔离测试链。
 
 完成[环境准备](#81-开工前基线与实施顺序)及[业务测试依赖](tests/MedProvenance.Integration.Tests/README.md)后，可直接在根目录启动一次独立演示。命令会提供两份合成 DICOM 的目录，并启动桌面科研工作台。无需链上发布时可省略 `--chain`。
 
