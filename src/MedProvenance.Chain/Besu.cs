@@ -38,25 +38,51 @@ public sealed class Besu(Deployment deployment) : IDisposable
     public Task<JsonElement> RpcAsync(string method, CancellationToken ct, params object[] args) =>
         PlatformTrace.Track(Operation.ChainRpc, () => SendRpcAsync(method, ct, args));
 
+    // 仅在只读请求取得有效响应之前遇到连接中断时重试一次，两次共用原超时。
+    // 广播、RPC 业务错误、有效冲突、取消和已返回的空结果均不在这里重试。
     private async Task<JsonElement> SendRpcAsync(string method, CancellationToken ct, object[] args)
     {
+        var canRetry = method is "eth_chainId" or "net_version" or "eth_getBlockByNumber" or "eth_getCode"
+            or "qbft_getValidatorsByBlockNumber" or "eth_call" or "eth_getTransactionReceipt"
+            or "eth_getTransactionByHash" or "eth_getLogs";
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(Deployment.Timeout);
         try
         {
-            using var result = await _http.PostAsJsonAsync(Deployment.Rpc,
-                new { jsonrpc = "2.0", id = 1, method, @params = args }, ct);
-            result.EnsureSuccessStatusCode();
-            var data = await result.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
-            return RpcResponse.Result(data, method);
+            try { return await ReadResponseAsync(method, budget.Token, args); }
+            catch (Exception ex) when (canRetry && !budget.IsCancellationRequested && Interrupted(ex))
+            {
+                await Task.Delay(50, budget.Token);
+                return await ReadResponseAsync(method, budget.Token, args);
+            }
         }
         catch (ChainReadException) { throw; }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             throw new ChainReadException(method, "请求超时");
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException)
+        catch (HttpRequestException ex)
         {
-            throw new ChainReadException(method, "连接或响应不可用");
+            throw new ChainReadException(method, ex.StatusCode is { } status
+                ? $"HTTP {(int)status}" : $"传输失败 {ex.HttpRequestError}");
         }
+        catch (JsonException) { throw new ChainReadException(method, "响应不是有效的 JSON"); }
+        catch (IOException) { throw new ChainReadException(method, "响应读取中断"); }
+    }
+
+    private static bool Interrupted(Exception ex) => ex is
+        HttpRequestException { StatusCode: null, HttpRequestError: HttpRequestError.ConnectionError
+            or HttpRequestError.ResponseEnded }
+        or HttpRequestException { StatusCode: null, InnerException: IOException }
+        or HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded };
+
+    private async Task<JsonElement> ReadResponseAsync(string method, CancellationToken ct, object[] args)
+    {
+        using var result = await _http.PostAsJsonAsync(Deployment.Rpc,
+            new { jsonrpc = "2.0", id = 1, method, @params = args }, ct);
+        result.EnsureSuccessStatusCode();
+        var data = await result.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
+        return RpcResponse.Result(data, method);
     }
 
     public static long Number(string? v) => v != null && v.StartsWith("0x", StringComparison.Ordinal)

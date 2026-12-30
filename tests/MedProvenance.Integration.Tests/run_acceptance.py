@@ -29,6 +29,7 @@ class Harness:
         self.receipt_conflict = threading.Event()
         self.observed_conflict = threading.Event()
         self.edit_response = None
+        self.drop_response = None
         self.empty_response_for = None
         self.empty_seen = threading.Event()
 
@@ -69,6 +70,10 @@ class Harness:
                         snapshot["result"]["blockHash"] = "0x" + "f" * 64
                         data = json.dumps(snapshot).encode()
                         observed.set()
+                drop = harness.drop_response
+                if drop is not None and drop(json.loads(body)["method"]):
+                    self.close_connection = True
+                    return
                 edit_reply = harness.edit_response
                 if edit_reply is not None:
                     copy = json.loads(data)

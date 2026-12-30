@@ -82,14 +82,38 @@ def run(stack, harness):
             modify(reply)
             return True
 
+        print("检查残缺响应", target, flush=True)
         harness.edit_response = malformed
         try:
             row = verify("INCOMPLETE")
             (issue,) = row["evidence_issues"]
             assert issue["component"] == "CHAIN" and issue["reason"] == "UNREACHABLE"
-            assert target in issue["message"] and "not-for-report" not in issue["message"]
+            observed = next((method for method in methods if method in issue["message"]), "unknown")
+            assert target == observed, (target, observed)
+            assert "not-for-report" not in issue["message"]
         finally:
             harness.edit_response = None
+    # 只在隔离测试代理丢弃应答，不改动已提交的交易或节点。
+    for maximum in (1, 2):
+        drops = []
+
+        def drop(method, limit=maximum, calls=drops):
+            if method != "eth_getTransactionByHash" or len(calls) >= limit:
+                return False
+            calls.append(method)
+            return True
+
+        harness.drop_response = drop
+        try:
+            row = verify("PASS" if maximum == 1 else "INCOMPLETE")
+            assert len(drops) == maximum
+            if maximum == 2:
+                (issue,) = row["evidence_issues"]
+                assert (
+                    issue["component"] == "CHAIN" and "eth_getTransactionByHash" in issue["message"]
+                )
+        finally:
+            harness.drop_response = None
     harness.receipt_conflict.set()
     try:
         mismatch = verify("CHAIN_MISMATCH")
@@ -102,7 +126,9 @@ def run(stack, harness):
     assert c.send(exp + "/inputs", inputs, key="original", status=201) == saved
     assert c.send(exp)["inputs"] == [saved]
     assert harness.chain.event_count(commit["dataset_id"], commit["id"]) == 1
-    print("节点恢复 PASS 九种空结果、八种残缺响应、区块冲突、单次冻结、唯一事件", flush=True)
+    print(
+        "节点恢复 PASS 九种空结果、八种残缺响应、两种断线、区块冲突、单次冻结、唯一事件", flush=True
+    )
 
 
 if __name__ == "__main__":
