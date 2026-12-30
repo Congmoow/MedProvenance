@@ -40,25 +40,23 @@ public sealed class Besu(Deployment deployment) : IDisposable
 
     private async Task<JsonElement> SendRpcAsync(string method, CancellationToken ct, object[] args)
     {
-        using var result = await _http.PostAsJsonAsync(Deployment.Rpc, new { jsonrpc = "2.0", id = 1, method, @params = args }, ct);
-        result.EnsureSuccessStatusCode();
-        JsonElement data;
-        try { data = await result.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct); }
-        catch (JsonException ex) { throw new HttpRequestException("节点响应无法解析。", ex); }
-        if (data.ValueKind != JsonValueKind.Object || data.TryGetProperty("error", out _)
-            || !data.TryGetProperty("result", out var value))
-            throw new HttpRequestException($"节点未完成 {method}。");
-        return value;
-    }
-
-    private static string ContractData(JsonElement value)
-    {
-        // 交易或回执仍在等待时可以返回 null，查询合约代码及执行结果必须取得字节串。
-        if (value.ValueKind != JsonValueKind.String || value.GetString() is not { } hex
-            || !hex.StartsWith("0x", StringComparison.Ordinal) || hex.Length % 2 != 0
-            || hex.AsSpan(2).ContainsAnyExcept("0123456789abcdefABCDEF"))
-            throw new HttpRequestException("节点未返回有效的合约数据。");
-        return hex;
+        try
+        {
+            using var result = await _http.PostAsJsonAsync(Deployment.Rpc,
+                new { jsonrpc = "2.0", id = 1, method, @params = args }, ct);
+            result.EnsureSuccessStatusCode();
+            var data = await result.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
+            return RpcResponse.Result(data, method);
+        }
+        catch (ChainReadException) { throw; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new ChainReadException(method, "请求超时");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException)
+        {
+            throw new ChainReadException(method, "连接或响应不可用");
+        }
     }
 
     public static long Number(string? v) => v != null && v.StartsWith("0x", StringComparison.Ordinal)
@@ -67,12 +65,11 @@ public sealed class Besu(Deployment deployment) : IDisposable
     private async Task<string?> BlockHash(long height, CancellationToken ct)
     {
         var block = await RpcAsync("eth_getBlockByNumber", ct, $"0x{height:x}", false);
-        if (block.ValueKind == JsonValueKind.Null) throw new HttpRequestException("区块不可用。");
         return block.GetProperty("hash").GetString();
     }
 
     private async Task<string> CallAsync(string data, CancellationToken ct) =>
-        ContractData(await RpcAsync("eth_call", ct, new { to = Root.ContractAddress, data }, "latest"));
+        (await RpcAsync("eth_call", ct, new { to = Root.ContractAddress, data }, "latest")).GetString()!;
 
     public async Task CheckAsync(CancellationToken ct)
     {
@@ -81,7 +78,7 @@ public sealed class Besu(Deployment deployment) : IDisposable
             || await BlockHash(0, ct) != Root.GenesisBlockHash
             || await BlockHash(Root.CheckpointBlock, ct) != Root.CheckpointHash)
             throw new ChainMismatchException("链身份或检查点不符。");
-        var code = ContractData(await RpcAsync("eth_getCode", ct, Root.ContractAddress, "latest"));
+        var code = (await RpcAsync("eth_getCode", ct, Root.ContractAddress, "latest")).GetString()!;
         if (code.Length <= 2 || ProtocolConstants.Sha256Hex(Convert.FromHexString(code.AsSpan(2))) != Root.ContractCodeSha256)
             throw new ChainMismatchException("合约代码不符。");
         var authorities = (await RpcAsync("qbft_getValidatorsByBlockNumber", ct, $"0x{Root.CheckpointBlock:x}"))
@@ -120,7 +117,8 @@ public sealed class Besu(Deployment deployment) : IDisposable
             || receipt.GetProperty("to").GetString() != Root.ContractAddress)
             throw new ChainMismatchException("回执与预期交易或区块不一致。");
         var transaction = await RpcAsync("eth_getTransactionByHash", ct, txHash);
-        if (transaction.ValueKind == JsonValueKind.Null) throw new HttpRequestException("交易暂不可用。");
+        if (transaction.ValueKind == JsonValueKind.Null || transaction.GetProperty("blockHash").ValueKind == JsonValueKind.Null)
+            throw new ChainReadException("eth_getTransactionByHash", "交易暂不可用");
         if (transaction.GetProperty("input").GetString() != AnchorAbi.Encode(commitment)
             || transaction.GetProperty("blockHash").GetString() != hash)
             throw new ChainMismatchException("交易载荷与承诺不一致。");

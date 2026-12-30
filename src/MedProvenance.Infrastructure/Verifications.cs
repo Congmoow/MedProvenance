@@ -144,8 +144,10 @@ public sealed class Verifications(PlatformSession db, History history, EvidenceS
                 var actual = bundle.Replay.Snapshot.Commitment(release.PublisherAddress);
                 result.Commitment = actual.Digest();
                 if (release.Status != "RELEASED" || result.Commitment != record.CommitmentDigestExpected ||
-                    release.TxHash == null || await chain.Node.VerifyAsync(actual, release.TxHash, db.Cancellation) == null)
+                    release.TxHash == null)
                     result.Conflict("CHAIN_MISMATCH", commit.Id, "CHAIN", result.Commitment);
+                else if (await chain.Node.VerifyAsync(actual, release.TxHash, db.Cancellation) == null)
+                    throw new ChainReadException("eth_getTransactionReceipt", "尚未取得回执");
             }
         }
         catch (EvidenceException ex)
@@ -160,7 +162,9 @@ public sealed class Verifications(PlatformSession db, History history, EvidenceS
             ex is OperationCanceledException && !db.Cancellation.IsCancellationRequested)
         {
             var commit = await db.RequiredAsync<Guid>("SELECT commit_id FROM verification_records WHERE id=@id", new { id });
-            if (ex is ChainMismatchException) result.Conflict("CHAIN_MISMATCH", commit, "CHAIN", result.Commitment);
+            if (ex is ChainReadException rpc)
+                result.Unavailable(commit, "CHAIN", "UNREACHABLE", null, rpc.Message);
+            else if (ex is ChainMismatchException) result.Conflict("CHAIN_MISMATCH", commit, "CHAIN", result.Commitment);
             else if (ex is JsonException or InvalidDataException) result.Conflict("EVIDENCE_MISMATCH", commit, "BUNDLE", null);
             else result.Unavailable(commit, result.Replay == "PASS" ? "CHAIN" : "BUNDLE", ex switch
             {
@@ -185,12 +189,12 @@ public sealed class Verifications(PlatformSession db, History history, EvidenceS
             if (Status is "PASS" or "INCOMPLETE") Status = status;
             Issues.Add(new(commit, part, digest, "MISMATCH", "实际内容与预期不一致。"));
         }
-        public void Unavailable(Guid commit, string component, string reason, string? digest)
+        public void Unavailable(Guid commit, string component, string reason, string? digest, string? message = null)
         {
             if (Status == "PASS") Status = "INCOMPLETE";
             if (Availability is "AVAILABLE" or "NOT_CHECKED" or "ACCESS_DENIED" || reason == "MISSING")
                 Availability = reason;
-            Issues.Add(new(commit, component, digest, reason, "无法完整读取核验所需内容。"));
+            Issues.Add(new(commit, component, digest, reason, message ?? "无法完整读取核验所需内容。"));
         }
     }
 

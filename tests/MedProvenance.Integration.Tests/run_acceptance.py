@@ -28,6 +28,7 @@ class Harness:
         self.hit = threading.Event()
         self.receipt_conflict = threading.Event()
         self.observed_conflict = threading.Event()
+        self.edit_response = None
         self.empty_response_for = None
         self.empty_seen = threading.Event()
 
@@ -68,6 +69,11 @@ class Harness:
                         snapshot["result"]["blockHash"] = "0x" + "f" * 64
                         data = json.dumps(snapshot).encode()
                         observed.set()
+                edit_reply = harness.edit_response
+                if edit_reply is not None:
+                    copy = json.loads(data)
+                    if edit_reply(json.loads(body)["method"], copy):
+                        data = json.dumps(copy).encode()
                 if harness.empty_response_for:
                     request = json.loads(body)
                     method = request["method"]
