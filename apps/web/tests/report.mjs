@@ -64,7 +64,7 @@ export async function checkReport(owner,{d,url,login,btn,label,visible,fixed,cap
   await owner.goto(fixed());
   await btn(owner,"数据集管理").click();
   await btn(owner,"成员").click();
-  await owner.locator("tr").filter({has:owner.getByTitle(d.reviewer,{exact:true})})
+  await owner.locator(".member-row").filter({has:owner.getByTitle(d.reviewer,{exact:true})})
     .getByRole("button",{name:"撤权"}).click();
   await owner.getByTitle(d.reviewer,{exact:true}).waitFor({state:"detached"});
   assert.equal((await page.request.get(url+old)).status(),404);
