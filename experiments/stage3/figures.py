@@ -443,6 +443,58 @@ def proofs(data, directory):
     save(fig, directory / "proofs.png")
 
 
+def online_points(rows):
+    by_key = {(r["n"], r["depth"]): r for r in rows}
+    require(len(rows) == len(by_key), "在线历史图的观测点重复")
+    keys = [(n, h) for n in (10000, 100000) for h in (1, 10, 100)]
+    require(all(k in by_key for k in keys), "在线历史图缺少指定规模或深度")
+    points = [by_key[k] for k in keys]
+    require(
+        [r["repeats"] for r in points] == [5, 5, 5, 5, 5, 1],
+        "在线历史图缺少完整的重复或边界观测",
+    )
+    return points[:3], points[3:]
+
+
+def online(data, directory):
+    regular, edge = online_points(data["online"])
+    fig, (left, right) = pair(
+        "E4    /    在线历史",
+        "版本逐步增加时的登记等待与取证量",
+        "H 为根后新增提交数。同一历史内的检查点共享前缀。常规点取五轮中位数，"
+        "星号标明单次边界观测。证据 ZIP 不含影像文件。",
+    )
+    left.set_title("10K 成员 · 耗时（秒）", loc="left", pad=13)
+    bars(
+        left,
+        [
+            (label, [r[key] / 1000 for r in regular])
+            for label, key in (
+                ("发布", "publish_ms"),
+                ("首次登记", "first_total_ms"),
+                ("再次登记", "warm_ms"),
+            )
+        ],
+        labels=["H = 1", "H = 10", "H = 100"],
+    )
+    right.set_title("100K 成员 · 协议材料（MiB，对数轴）", loc="left", pad=13)
+    logarithmic(right)
+    # 三组材料大小相差数个数量级，统一以 MiB 展示。
+    bars(
+        right,
+        [
+            (label, [r[key] / MIB for r in edge])
+            for label, key in (
+                ("描述", "descriptor_bytes"),
+                ("唯一原文", "payload_bytes"),
+                ("ZIP", "zip_bytes"),
+            )
+        ],
+        labels=["H = 1", "H = 10", "H = 100 *"],
+    )
+    save(fig, directory / "online.png")
+
+
 def render(records, output):
     style()
     data = summarize(records)
@@ -452,6 +504,7 @@ def render(records, output):
     competing(data, output)
     sparse(data, output)
     proofs(data, output)
+    online(data, output)
 
 
 if __name__ == "__main__":

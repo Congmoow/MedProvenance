@@ -108,3 +108,22 @@ def test_online_rows_need_complete_ancestry_and_separate_replays():
     rows[0]["stages"]["ready_registration"]["observations"].clear()
     with pytest.raises(ValueError, match="阶段观测"):
         online(rows, pilot=True)
+
+
+def test_figure_requires_complete_regular_and_budget_points():
+    from figures import online_points
+
+    rows = [
+        dict(n=n, depth=h, repeats=1 if (n, h) == (100000, 100) else 5)
+        for n in (100000, 10000)
+        for h in (100, 10, 1)
+    ]
+    normal, boundary = online_points(rows)
+    assert [(r["n"], r["depth"]) for r in normal] == [(10000, h) for h in (1, 10, 100)]
+    assert [r["repeats"] for r in boundary] == [5, 5, 1]
+    with pytest.raises(ValueError, match="缺少指定"):
+        online_points(rows[1:])
+    with pytest.raises(ValueError, match="重复"):
+        online_points(rows + rows[:1])
+    with pytest.raises(ValueError, match="边界观测"):
+        online_points([dict(rows[0], repeats=5), *rows[1:]])
