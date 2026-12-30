@@ -6,7 +6,7 @@ namespace MedProvenance.Application;
 
 public sealed partial class Workspaces
 {
-    private sealed record CurrentEdit(Guid Id, Guid ObjectId, string? BeforeJson, string? AfterJson,
+    private sealed record CurrentEdit(Guid Id, Guid ObjectId, string? AfterJson,
         long ChangeRevision, string ChangeType);
 
     private static ObjectState? State(string? raw) => raw == null ? null : CanonicalJson.Decode<ObjectState>(raw);
@@ -52,43 +52,44 @@ public sealed partial class Workspaces
             {
                 const string legacy = "workspace_id=@id AND (@all OR object_id=ANY(@ids) OR source_layer=ANY(@layers))";
                 var edits = await db.ManyAsync<CurrentEdit>("""
-                    SELECT id,object_id,before_state_json::text AS before_json,after_state_json::text AS after_json,
+                    SELECT id,object_id,after_state_json::text AS after_json,
                         change_revision,change_type FROM workspace_changes c WHERE
 
                     """ + (filter == null ? legacy : NetChanges) + " ORDER BY object_id",
                     new { id, all = command.StageAll, ids, layers, actor = filter?.ActorKind, layer = filter?.SourceLayer });
                 if (ids.Except(edits.Select(x => x.ObjectId)).Any()) throw Errors.Invalid("所选对象没有工作区修订。");
-                var values = edits.Where(x => x.ChangeType != "UNCHANGED").Select(e =>
+                var changed = edits.Where(row => row.ChangeType != "UNCHANGED").ToArray();
+                var values = changed.Select(row => State(row.AfterJson)).ToArray();
+                await ValidateFilesAsync(ws.DatasetId, values.OfType<ObjectState>().ToArray());
+
+                var removed = edits.Where(row => row.ChangeType == "UNCHANGED").Select(row => row.ObjectId).ToArray();
+                if (removed.Length != 0)
+                    await db.ExecuteAsync("DELETE FROM staging_items WHERE workspace_id=@id AND object_id=ANY(@removed)",
+                        new { id, removed });
+                if (changed.Length != 0)
                 {
-                    var staged = State(e.AfterJson);
-                    return new
+                    // 工作区已加锁。只传修订身份与重新计算的摘要，原始状态在同一事务中从固定修订复制。
+                    var written = await db.ExecuteAsync("""
+                        INSERT INTO staging_items(workspace_id,object_id,change_id,source_change_revision,
+                            before_state_json,staged_state_json,staged_state_digest,selected,created_at)
+                        SELECT c.workspace_id,c.object_id,c.id,c.change_revision,c.before_state_json,
+                            c.after_state_json,x.digest,true,now()
+                        FROM unnest(@changeIds::uuid[],@revisions::bigint[],@digests::text[]) x(change_id,revision,digest)
+                        JOIN workspace_changes c ON c.id=x.change_id AND c.change_revision=x.revision
+                        WHERE c.workspace_id=@id AND c.change_type<>'UNCHANGED'
+                        ON CONFLICT(workspace_id,object_id) DO UPDATE SET
+                            source_change_revision=excluded.source_change_revision,before_state_json=excluded.before_state_json,
+                            staged_state_json=excluded.staged_state_json,staged_state_digest=excluded.staged_state_digest,
+                            selected=true,created_at=excluded.created_at
+                        """, new
                     {
-                        change_id = e.Id,
-                        object_id = e.ObjectId,
-                        revision = e.ChangeRevision,
-                        before_state = State(e.BeforeJson),
-                        staged_state = staged,
-                        digest = CanonicalJson.Digest(staged)
-                    };
-                }).ToArray();
-                await ValidateFilesAsync(ws.DatasetId, values.Select(x => x.staged_state).OfType<ObjectState>().ToArray());
-                await db.ExecuteAsync("""
-                    DELETE FROM staging_items WHERE workspace_id=@id AND object_id=ANY(@removed);
-                    INSERT INTO staging_items(workspace_id,object_id,change_id,source_change_revision,
-                        before_state_json,staged_state_json,staged_state_digest,selected,created_at)
-                    SELECT @id,object_id,change_id,revision,before_state,staged_state,digest,true,now()
-                    FROM jsonb_to_recordset(CAST(@rows AS jsonb)) AS x(change_id uuid,object_id uuid,revision bigint,
-                        before_state jsonb,staged_state jsonb,digest text)
-                    ON CONFLICT(workspace_id,object_id) DO UPDATE SET
-                        source_change_revision=excluded.source_change_revision,before_state_json=excluded.before_state_json,
-                        staged_state_json=excluded.staged_state_json,staged_state_digest=excluded.staged_state_digest,
-                        selected=true,created_at=excluded.created_at
-                    """, new
-                {
-                    id,
-                    rows = ContractJson.Encode(values),
-                    removed = edits.Where(x => x.ChangeType == "UNCHANGED").Select(x => x.ObjectId).ToArray()
-                });
+                        id,
+                        changeIds = changed.Select(row => row.Id).ToArray(),
+                        revisions = changed.Select(row => row.ChangeRevision).ToArray(),
+                        digests = values.Select(state => CanonicalJson.Digest(state)).ToArray()
+                    });
+                    if (written != changed.Length) throw Errors.Conflict(ErrorCodes.WorkspaceMoved);
+                }
             }
             var next = await NextRevisionAsync(ws, undo ? "STAGING_REMOVED" : "STAGING_UPDATED");
             return await SnapshotRows.LoadStageAsync(db, next);

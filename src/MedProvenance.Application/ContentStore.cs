@@ -45,20 +45,14 @@ public sealed class ContentStore(PlatformSession db, IObjectStoragePort objects)
         """;
 
     // 只凭摘要不能获得访问权。必须先在当前数据集的绑定或已提交成员中定位物理文件。
-    private const string Scope = """
-        WITH allowed AS (
-            SELECT file_object_id FROM dataset_file_objects WHERE dataset_id=@dataset
-            UNION
-            SELECT i.file_object_id FROM dataset_commits c JOIN commit_items i ON i.commit_id=c.id
-            WHERE c.dataset_id=@dataset
-        )
-
-        """;
-
     public Task<List<FileRow>> AuthorizedAsync(Guid dataset, string[] hashes) =>
-        db.ManyAsync<FileRow>(Scope + Columns + """
+        db.ManyAsync<FileRow>(Columns + """
 
-            JOIN allowed a ON a.file_object_id=f.id WHERE f.sha256=ANY(@hashes)
+            WHERE f.sha256=ANY(@hashes) AND (
+                EXISTS (SELECT 1 FROM dataset_file_objects d
+                        WHERE d.dataset_id=@dataset AND d.file_object_id=f.id)
+                OR EXISTS (SELECT 1 FROM commit_items i JOIN dataset_commits c ON c.id=i.commit_id
+                           WHERE i.file_object_id=f.id AND c.dataset_id=@dataset))
             """, new { dataset, hashes });
 
     public static async Task<string> DigestAsync(Stream stream, CancellationToken ct)
