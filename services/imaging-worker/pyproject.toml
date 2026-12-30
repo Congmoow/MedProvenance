@@ -18,5 +18,8 @@ dependencies = [
   "rapidocr-onnxruntime==1.4.4",
 ]
 
+[project.optional-dependencies]
+research = ["medprovenance-sdk==0.1.0"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
