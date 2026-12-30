@@ -14,7 +14,7 @@
     "start": "next start -H 127.0.0.1 -p 3000",
     "typecheck": "npm run openapi:types && tsc --noEmit",
     "build": "npm run openapi:types && next build",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "openapi:types": "openapi-typescript ../../docs/contracts/openapi.yaml -o src/lib/api-schema.d.ts",
     "mock:api": "npx --yes @stoplight/prism-cli mock -h 127.0.0.1 -p 4010 ../../docs/contracts/openapi.yaml"
   },
@@ -27,14 +27,21 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3.3.1",
+    "@eslint-react/eslint-plugin": "5.30.10",
+    "@next/eslint-plugin-next": "15.5.31",
     "@types/node": "^22.13.0",
     "@types/react": "^19.0.10",
     "@types/react-dom": "^19.0.4",
-    "eslint": "^9.20.0",
-    "eslint-config-next": "^15.1.7",
+    "eslint": "10.17.0",
+    "eslint-plugin-import-x": "4.20.5",
+    "eslint-plugin-jsx-a11y-x": "0.2.1",
+    "eslint-plugin-react-hooks": "7.1.1",
     "openapi-typescript": "^7.6.1",
     "playwright": "1.66.1",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "typescript-eslint": "8.79.0"
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24"
   }
 }

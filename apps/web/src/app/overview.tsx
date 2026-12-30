@@ -44,14 +44,14 @@ function Graph({scope,chooseRef}:{scope:Scope;chooseRef:(id:string)=>void}) {
     const own=r.kind==="MAIN"?history:history.slice(0,Math.max(0,history.findIndex(x=>x.id===r.fork_commit_id)));
     return {branch:r,nodes:[...own].reverse(),offset:Math.max(0,history.length-own.length)};
   });
-  const [links,draw]=useState<{d:string;color:string}[]>([]);
+  const [links,draw]=useState<{id:string;d:string;color:string}[]>([]);
   const shape=rows.map(r=>r.branch.id+":"+r.nodes.map(c=>c.id).join()).join("|");
   useEffect(()=>{
     const el=container.current;
     if(!el)return;
     const render=()=>{
       const points=new Map<string,{x:number;y:number}>();
-      const paths:{d:string;color:string}[]=[];
+      const paths:{id:string;d:string;color:string}[]=[];
       const nodes=el.querySelectorAll<HTMLElement>("[data-commit]");
       const rect=el.getBoundingClientRect();
       nodes.forEach(n=>{
@@ -63,7 +63,7 @@ function Graph({scope,chooseRef}:{scope:Scope;chooseRef:(id:string)=>void}) {
         const b=points.get(n.dataset.commit!)!;
         if(!a)return;
         const turn=(a.x+b.x)/2;
-        paths.push({d:"M "+a.x+" "+a.y+" C "+turn+" "+a.y+" "+turn+" "+b.y+" "+b.x+" "+b.y,
+        paths.push({id:n.dataset.commit!,d:"M "+a.x+" "+a.y+" C "+turn+" "+a.y+" "+turn+" "+b.y+" "+b.x+" "+b.y,
           color:getComputedStyle(n).getPropertyValue("--lane")});
       });
       draw(paths);
@@ -78,7 +78,7 @@ function Graph({scope,chooseRef}:{scope:Scope;chooseRef:(id:string)=>void}) {
   return <>
     <div className="graph-scroll" tabIndex={0} aria-label="版本血缘图，可水平滚动"><div className="graph" ref={container}
       style={{"--columns":columns,gridTemplateRows:"repeat("+rows.length+", minmax(88px, 1fr))"} as CSSProperties}>
-      <svg className="connections" aria-hidden>{links.map((edge,i)=><path key={i} d={edge.d} fill="none" stroke={edge.color} strokeWidth="2"/>)}</svg>
+      <svg className="connections" aria-hidden>{links.map(edge=><path key={edge.id} d={edge.d} fill="none" stroke={edge.color} strokeWidth="2"/>)}</svg>
       {rows.map(({branch,nodes,offset},i)=><div key={branch.id} className={"lane "+["primary-lane","seg-lane","val-lane"][i%3]}>
         <div className="lane-name"><Button icon="git-branch" className="ref-label" title={branch.name}
           onClick={()=>chooseRef(branch.id)}>{branch.name}</Button></div>

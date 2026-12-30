@@ -8,7 +8,7 @@ export function Icon({name,size=18}:{name:IconName;size?:number}) {
   const filled=name.endsWith("filled");
   return <svg aria-hidden className="icon" width={size} height={size} viewBox="0 0 24 24" fill={filled?"currentColor":"none"}
     stroke={filled?"none":"currentColor"} strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.75">
-    {glyphs[name].map((d,i)=><path key={i} d={d}/>)}
+    {glyphs[name].map(d=><path key={d} d={d}/>)}
   </svg>;
 }
 type ActionProps=ButtonHTMLAttributes<HTMLButtonElement> & {icon?:IconName};

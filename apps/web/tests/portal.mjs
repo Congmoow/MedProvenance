@@ -73,6 +73,12 @@ async function overview(page){
   await label(page,"选择分支").selectOption(d.ref);
   await page.waitForURL(u=>u.searchParams.get("commit")===d.commit);
   await label(page,"固定快照").selectOption(d.parent);
+  await page.waitForURL(u=>u.searchParams.get("commit")===d.parent);
+  await page.goBack();
+  await page.waitForURL(u=>u.searchParams.get("commit")===d.commit);
+  await page.locator(".snapshot").getByTitle(d.manifest,{exact:true}).waitFor();
+  await page.goForward();
+  await page.waitForURL(u=>u.searchParams.get("commit")===d.parent);
   await page.reload();
   await page.locator(".snapshot").getByTitle(d.parent,{exact:true}).waitFor();
   await btn(page,"清单详情").click();
@@ -238,10 +244,17 @@ async function lineage(page){
 
 async function display(page){
   await go(page,0);
+  const mirror=await page.context().newPage();
+  await mirror.goto(fixed(0,d.parent));
+  await mirror.locator(".snapshot").waitFor();
   await btn(page,"用户菜单").click();
   await btn(page,"显示偏好").click();
   await page.getByRole("radio",{name:/深色/}).check();
   await page.getByRole("radio",{name:/舒适/}).check();
+  await mirror.waitForFunction(()=>document.documentElement.dataset.theme==="dark"&&
+    document.documentElement.dataset.fontSize==="16");
+  assert.equal(await label(mirror,"固定快照").inputValue(),d.parent);
+  assert.equal(await label(page,"固定快照").inputValue(),d.commit);
   await capture(page,"preferences");
   await page.keyboard.press("Escape");
   await page.reload();
@@ -268,7 +281,10 @@ async function display(page){
   await btn(page,"显示偏好").click();
   await btn(page,"恢复默认").click();
   await btn(page,"完成").click();
-  assert.equal(await page.locator("html").getAttribute("data-font-size"),"14");
+  await page.waitForFunction(()=>document.documentElement.dataset.fontSize==="14");
+  await mirror.waitForFunction(()=>document.documentElement.dataset.theme==="light"&&
+    document.documentElement.dataset.fontSize==="14");
+  await mirror.close();
   console.log("Web 显示偏好通过 · 主题、三档字号、键盘、六视图窄屏");
 }
 

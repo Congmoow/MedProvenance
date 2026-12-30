@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, optional, pages, roleText, ServiceError, short, views,
   type Commit, type Dataset, type Ref, type Profile, type Release, type Scope } from "@/lib/portal";
@@ -18,8 +18,8 @@ import { Governance } from "./governance";
 type Selection = {dataset:string; ref:string; commit:string; view:number;workspace?:string};
 const blank: Selection={dataset:"",ref:"",commit:"",view:0};
 
-function current(): Selection {
-  const query=new URLSearchParams(location.search);
+function current(search:string): Selection {
+  const query=new URLSearchParams(search);
   const value=(key:string)=>{
     const id=query.get(key);
     return id&&/^[0-9a-f-]{36}$/.test(id)?id:"";
@@ -44,34 +44,49 @@ function Select({title,value,icon,options,onSelect,kind}:{
   </div>;
 }
 
+function subscribe(onChange:()=>void) {
+  window.addEventListener("popstate",onChange);
+  window.addEventListener("mvm-navigation",onChange);
+  return ()=>{
+    window.removeEventListener("popstate",onChange);
+    window.removeEventListener("mvm-navigation",onChange);
+  };
+}
+
+function writeSelection(value:Selection,replace=false) {
+  const query=new URLSearchParams();
+  if(value.dataset)query.set("dataset",value.dataset);
+  if(value.ref)query.set("ref",value.ref);
+  if(value.commit)query.set("commit",value.commit);
+  if(value.view)query.set("view",String(value.view));
+  if(value.view===1&&value.workspace)query.set("workspace",value.workspace);
+  history[replace?"replaceState":"pushState"](null,"",query.size?"/?"+query:"/");
+  window.dispatchEvent(new Event("mvm-navigation"));
+}
+
 function Portal() {
   const display=useDisplay();
   const cache=useQueryClient();
-  const [state,setState]=useState(blank);
-  const [mounted,setMounted]=useState(false);
+  const search=useSyncExternalStore<string|null>(subscribe,()=>location.search,()=>null);
+  const state=useMemo(()=>current(search??""),[search]);
+  const mounted=search!==null;
   const [toast,show]=useState("");
   const [drawer,draw]=useState("");
   const [menu,toggle]=useState(false);
   const [compact,collapse]=useState(false);
   const [nav,showNav]=useState(false);
-  const [authFailed,failed]=useState(false);
+  const authFailed=new URLSearchParams(search??"").has("auth");
   const [signedOut,expire]=useState(false);
   const [exiting,busy]=useState(false);
 
   useEffect(()=>{
-    const read=()=>setState(current());
-    read();
-    setMounted(true);
-    failed(new URLSearchParams(location.search).has("auth"));
     const reset=()=>{expire(true);cache.clear();draw("");};
     const channel=typeof BroadcastChannel==="function"?new BroadcastChannel("mvm-session"):null;
     if(channel)channel.onmessage=reset;
     const escape=(e:KeyboardEvent)=>{if(e.key==="Escape"){toggle(false);showNav(false);}};
-    window.addEventListener("popstate",read);
     window.addEventListener("mvm-expired",reset);
     window.addEventListener("keydown",escape);
     return ()=>{
-      window.removeEventListener("popstate",read);
       window.removeEventListener("mvm-expired",reset);
       window.removeEventListener("keydown",escape);
       channel?.close();
@@ -80,15 +95,8 @@ function Portal() {
   useEffect(()=>{if(!toast)return;const id=setTimeout(()=>show(""),4000);return ()=>clearTimeout(id);},[toast]);
   useEffect(()=>{document.title="MedProvenance · "+views[state.view][0];},[state.view]);
 
-  const navigate=useCallback((value:Selection,replace=false)=>{
-    const query=new URLSearchParams();
-    if(value.dataset)query.set("dataset",value.dataset);
-    if(value.ref)query.set("ref",value.ref);
-    if(value.commit)query.set("commit",value.commit);
-    if(value.view)query.set("view",String(value.view));
-    if(value.view===1&&value.workspace)query.set("workspace",value.workspace);
-    history[replace?"replaceState":"pushState"](null,"",query.size?"/?"+query:"/");
-    setState(value);
+  const navigate=useCallback((value:Selection)=>{
+    writeSelection(value);
     toggle(false);
     showNav(false);
     draw("");
@@ -115,8 +123,8 @@ function Portal() {
   useEffect(()=>{
     if(!mounted||!dataset||!branch||!commits.isSuccess||state.commit&&!commit)return;
     const pinned={...state,dataset:dataset.id,ref:branch.id,commit:commit?.id??""};
-    if(state.dataset!==pinned.dataset||state.ref!==pinned.ref||state.commit!==pinned.commit) navigate(pinned,true);
-  },[dataset,branch,commit,commits.isSuccess,state,mounted,navigate]);
+    if(state.dataset!==pinned.dataset||state.ref!==pinned.ref||state.commit!==pinned.commit) writeSelection(pinned,true);
+  },[dataset,branch,commit,commits.isSuccess,state,mounted]);
 
   function refresh(){void cache.invalidateQueries();}
   function go(view:number){navigate({...state,view,workspace:undefined});}

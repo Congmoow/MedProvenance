@@ -179,8 +179,8 @@ export function SplitCheck({scope:s}:{scope:Scope}){
   return <section className="panel">
     <Heading small title="训练与测试划分" description="按当前快照比较两组病例，核对病例归属及文件 SHA-256。"/>
     {cases.error?<Status error={cases.error}/>:<div className="controls">
-      {[first,second].map((v,i)=><label className="field" key={i}>{i?"测试集":"训练集"}
-        <select value={v} disabled={check.isPending} onChange={e=>{check.reset();(i?setSecond:setFirst)(e.target.value);}}>
+      {(["训练集","测试集"] as const).map((name,i)=><label className="field" key={name}>{name}
+        <select value={i?second:first} disabled={check.isPending} onChange={e=>{check.reset();(i?setSecond:setFirst)(e.target.value);}}>
           <option value="">选择病例</option>
           {cases.data?.map(x=><option key={x.case_id} value={x.case_id}>{x.case_id}</option>)}
         </select></label>)}

@@ -279,7 +279,7 @@ function Review({ dataset, w, preview, samples, own, show, refresh, onCommit, re
           <Button disabled={disabled} onClick={() => update.mutate("layer")}>暂存整层</Button>}
       </div>
     </section>
-    {preview.conflicts.map((issue, i) => <div className="notice red" key={i}><Icon name="alert-circle"/>
+    {preview.conflicts.map(issue => <div className="notice red" key={issue.code}><Icon name="alert-circle"/>
       <div><strong>{issue.code}</strong><p>{issue.message}</p></div></div>)}
     {!!anomalies.length && <>
       <Heading small title="异常分组">

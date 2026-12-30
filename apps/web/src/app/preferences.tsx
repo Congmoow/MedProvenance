@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Icon, Modal } from "./components";
 
 const settingsKey = "medprovenance.web-portal.display.v1";
@@ -15,24 +15,25 @@ function read() {
 }
 
 export function useDisplay() {
-  const [values,set]=useState(defaults);
+  const [values,set]=useState(read);
   const [persistent,save]=useState(true);
-  const apply=useCallback((value:typeof defaults)=>{
-    const root=document.documentElement;
-    root.dataset.theme=value.theme==="system"?(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):value.theme;
-    root.dataset.fontSize=value.size;
-    set(value);
-  },[]);
   useEffect(()=>{
-    const changed=()=>apply(read());
     const system=matchMedia("(prefers-color-scheme: dark)");
-    changed();
-    system.addEventListener("change",changed);
+    const apply=()=>{
+      const root=document.documentElement;
+      root.dataset.theme=values.theme==="system"?(system.matches?"dark":"light"):values.theme;
+      root.dataset.fontSize=values.size;
+    };
+    const changed=(event:StorageEvent)=>{
+      if(event.key===settingsKey||event.key===null)set(read());
+    };
+    apply();
+    system.addEventListener("change",apply);
     window.addEventListener("storage",changed);
-    return ()=>{system.removeEventListener("change",changed);window.removeEventListener("storage",changed);};
-  },[apply]);
+    return ()=>{system.removeEventListener("change",apply);window.removeEventListener("storage",changed);};
+  },[values]);
   function change(value=defaults){
-    apply(value);
+    set(value);
     try {
       if (value===defaults) localStorage.removeItem(settingsKey);
       else localStorage.setItem(settingsKey,JSON.stringify(value));

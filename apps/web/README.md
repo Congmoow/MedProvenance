@@ -2,6 +2,10 @@
 
 正式前端位于 `apps/web`，布局、主题、色彩、图标和交互以 [web-portal 设计原型](../../design-prototypes/web-portal/README.md)及其[评审要求](../../design-prototypes/web-portal/design-qa.md)为基准。图标许可见 [NOTICE](./public/NOTICE.txt)。原型的演示数据、回执、用户与场景开关不会加载到门户。
 
+## 前端工具链
+
+使用 Node.js 24 LTS 和 npm，或使用 22.18 及以上的 22.x 版本。在 `apps/web` 目录运行 `npm ci --ignore-scripts --engine-strict --strict-peer-deps`，再依次运行 `npm run typecheck`、`npm run lint` 和 `npm run build`。不要求替换其他项目使用的全局 Node.js。ESLint 10 采用[扁平配置](./eslint.config.mjs)，分别加载 Next 核心性能规则、React、Hooks、TypeScript、导入及可访问性检查。新增样式规则不强制状态更新函数和引用名改用统一前后缀。检查出现警告时不能通过。
+
 ## 在本机体验
 
 依照[集成测试说明](../../tests/MedProvenance.Integration.Tests/README.md)准备 .NET、Docker、Python 和 Web 依赖。在仓库根目录执行下列命令。

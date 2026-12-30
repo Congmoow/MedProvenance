@@ -192,7 +192,7 @@ python -I -B -X utf8 docs/reviews/verify_protocol_sections.py
 
 ### 8.1 开工前基线与实施顺序
 
-完整检查面向 **Windows x64 + PowerShell 7**。请准备 Git、Python 3.12、.NET 10 SDK、Node.js 20+ 与 npm、Rust 和可用的 C++ 链接器、Foundry、Docker Compose。首次安装依赖和下载 Solc 需要网络。检查不需要真实医学影像或部署密钥。
+完整检查面向 **Windows x64 + PowerShell 7**。请准备 Git、Python 3.12、.NET 10 SDK、Node.js 24 LTS（也支持 22.18 及以上的 22.x 版本）与 npm、Rust 和可用的 C++ 链接器、Foundry、Docker Compose。首次安装依赖和下载 Solc 需要网络。检查不需要真实医学影像或部署密钥。
 
 #### 首次检出
 

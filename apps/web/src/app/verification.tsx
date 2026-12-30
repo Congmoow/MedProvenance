@@ -65,7 +65,7 @@ function ProofPanel({scope:s,target}:{scope:Scope;target?:ProofTarget}) {
 
 function Trail({steps,label}:{steps:Models["MerkleProofStep"][];label:string}) {
   return <div className="trail"><small>{label} · {steps.length} 层</small><div>
-    {steps.map((step,i)=><span key={i} title={step.position+" · "+step.hash}>{i+1}</span>)}
+    {steps.map((step,i)=><span key={step.position+step.hash} title={step.position+" · "+step.hash}>{i+1}</span>)}
     {!steps.length&&<span title="单一成员">0</span>}</div></div>;
 }
 
@@ -100,12 +100,18 @@ export function Verification({scope:s}:{scope:Scope}) {
     enabled:!!result?.report_download_url,gcTime:0,
     queryFn:({signal})=>readReport(result!,s,signal)});
   const target=focus&&focus.id===result?.id?focus:undefined;
+  const problems=new Map<string,number>();
+  for(const item of result?.evidence_issues??[]){
+    const text=item.component+" · "+item.reason+"　"+item.message;
+    problems.set(text,(problems.get(text)??0)+1);
+  }
+  const alerts={records:records.error,info:info.error,verify:verify.error,evidence:evidence.error,report:report.error};
   return <>
     <Heading title="完整性核验" description={s.dataset.name+" · "+s.commit.label+" · "+(anchored?"Besu 链上锚定":"本地快照")}>
       <Button icon="download" className="primary" onClick={()=>evidence.mutate()} disabled={evidence.isPending}>
         {evidence.isPending?"正在准备证据…":"导出离线证据包"}</Button>
     </Heading>
-    {[records.error,info.error,verify.error,evidence.error,report.error].filter(Boolean).map((e,i)=><Status key={i} error={e}/>)}
+    {Object.entries(alerts).map(([source,e])=>e&&<Status key={source} error={e}/>)}
     <section className="panel verification">
       <div className="result-head">
         <strong>{result?.status||"尚未核验"}</strong>
@@ -128,8 +134,8 @@ export function Verification({scope:s}:{scope:Scope}) {
     {scope==="EVIDENCE_REPLAY"&&bad?.status==="FILE_MISMATCH"&&<div className="notice amber">
       <Icon name="alert-triangle"/>最近一次全量核验发现了文件差异，历史重放结论不能消除此告警。
       <Button className="small" onClick={()=>{set("FULL");pick(bad.id);}}>查看文件差异</Button></div>}
-    {result?.evidence_issues.map((issue,i)=><div className="notice amber" key={i}>
-      <Icon name="alert-circle"/><strong>{issue.component} · {issue.reason}</strong>{issue.message}</div>)}
+    {Array.from(problems,([text,count])=><div className="notice amber" key={text}>
+      <Icon name="alert-circle"/><span>{text}</span>{count>1&&<strong>{count} 项</strong>}</div>)}
     {result&&!report.error&&!!report.data?.files.length&&
       <FileDifferences key={result.id} rows={report.data.files} scope={s}
         select={item=>locate(prev=>({id:result.id,target:item,count:(prev?.count??0)+1}))}/>}
