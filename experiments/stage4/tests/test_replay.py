@@ -1,6 +1,8 @@
 """用小型合成材料验证独立信任根、完整归档和体素对照。"""
 
+import io
 import sys
+import tarfile
 from dataclasses import asdict
 from pathlib import Path
 
@@ -91,3 +93,54 @@ def test_independent_voxel_and_affine_comparison():
             check_geometry(source, altered, cfg, before, state)
     with pytest.raises(IntegrityMismatchError):
         check_geometry(source, correct, cfg, before, {**after, "sha256": "e" * 64})
+
+
+@pytest.mark.parametrize("problem", ["valid", "missing", "modified", "tag", "different-image"])
+def test_image_archive_is_complete_and_untagged(tmp_path, problem):
+    files = {"oci-layout": canonical({"imageLayoutVersion": "1.0.0"})}
+
+    def blob(data):
+        path = "blobs/sha256/" + sha(data)
+        files[path] = data
+        return path, {"digest": "sha256:" + sha(data), "size": len(data)}
+
+    config_path, config = blob(
+        canonical(
+            {
+                "os": "linux",
+                "architecture": "amd64",
+                "config": {
+                    "User": "65534:65534",
+                    "Entrypoint": ["python", "-I", "-B", "/processor/crop.py"],
+                },
+            }
+        )
+    )
+    layer_path, layer = blob(b"sample")
+    _, manifest = blob(canonical({"config": config, "layers": [layer]}))
+    files["index.json"] = canonical({"manifests": [manifest]})
+    files["manifest.json"] = canonical(
+        [
+            {
+                "Config": config_path,
+                "Layers": [layer_path],
+                "RepoTags": ["unrelated"] if problem == "tag" else None,
+            }
+        ]
+    )
+    if problem == "modified":
+        files[layer_path] = b"alter!"
+    if problem == "missing":
+        del files[layer_path]
+    archive = tmp_path / "image.tar"
+    with tarfile.open(archive, "w") as tar:
+        for name, data in files.items():
+            item = tarfile.TarInfo(name)
+            item.size = len(data)
+            tar.addfile(item, io.BytesIO(data))
+    expected = manifest["digest"].removeprefix("sha256:")
+    if problem == "valid":
+        assert materials.check_image(archive, expected) == archive.read_bytes()
+    else:
+        with pytest.raises(IntegrityMismatchError):
+            materials.check_image(archive, "a" * 64 if problem == "different-image" else expected)

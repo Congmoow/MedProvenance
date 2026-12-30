@@ -7,6 +7,8 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from image_archive import check_image
+
 from medprovenance_sdk.proof import canonical, hash_text, parse, require
 from mvm_imaging_worker.research.engine import Recipe, digest, sha
 
@@ -88,6 +90,7 @@ def prepare(folder: Path, wheel: Path) -> Recipe:
         "sha256:" + image,
         timeout=300,
     )
+    check_image(folder / "image.tar", image)
     (folder / "config.json").write_bytes(canonical(CONFIG))
     return Recipe(revision, sha((folder / "crop.py").read_bytes()), image, digest(CONFIG))
 
@@ -122,10 +125,7 @@ def open_bundle(folder: Path, expected: str) -> dict:
 
 def restore_image(folder: Path, image_digest: str, expected: str) -> None:
     """重新验证即将导入的同一组字节，禁止使用未固定的镜像名。"""
-    archive = folder / "image.tar"
-    require(0 < archive.stat().st_size < 600 * 1024**2)
-    data = archive.read_bytes()
-    require(sha(data) == hash_text(expected))
+    data = check_image(folder / "image.tar", image_digest, expected)
     subprocess.run(
         ["docker", "image", "load", "--quiet"],
         input=data,
