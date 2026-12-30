@@ -23,6 +23,39 @@ foreach ($key in 'PATH','MVM_NODE_HOME','TEMP','TMP','TMPDIR','NPM_CONFIG_CACHE'
     $previous[$key] = [Environment]::GetEnvironmentVariable($key,'Process')
 }
 
+function Install-MedDemoDependencies([string]$Interpreter) {
+    $packages = @('-r','docs/contracts/validation/requirements.txt',
+        '-r','tests/MedProvenance.Integration.Tests/requirements-chain.txt','-e','services/imaging-worker')
+    $uv = Get-Command uv -CommandType Application -ErrorAction SilentlyContinue
+    if ($uv) {
+        # 只使用本机已有的依赖，缓存不足时按常规 pip 路径安装。
+        $PSNativeCommandUseErrorActionPreference = $false
+        $options = @('pip','install','--python',$Interpreter,'--offline','--link-mode','copy')
+        $null = & $uv.Source @options --dry-run @packages 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            & $uv.Source @options @packages
+            if ($LASTEXITCODE -eq 0) { return }
+        }
+        $PSNativeCommandUseErrorActionPreference = $true
+    }
+    & $Interpreter -m pip install @packages
+}
+
+function Test-MedDemoStorage {
+    $image = docker image ls --quiet --no-trunc mvm-minio:dev | Select-Object -First 1
+    if (!$image) { return $false }
+    $recipe = Get-Content -LiteralPath 'infra/docker/minio/Dockerfile' -Encoding utf8 -Raw
+    $server = [regex]::Match($recipe,'ARG MINIO_COMMIT=([a-f0-9]{40})').Groups[1].Value
+    $client = [regex]::Match($recipe,'ARG MC_COMMIT=([a-f0-9]{40})').Groups[1].Value
+    if (!$server -or !$client) { return $false }
+    $PSNativeCommandUseErrorActionPreference = $false
+    $notice = @(docker run --pull=never --rm --network=none --read-only --cap-drop=ALL `
+        --user 65534:65534 --security-opt=no-new-privileges --entrypoint /bin/cat $image `
+        /usr/share/licenses/minio/NOTICE 2>$null)
+    return $LASTEXITCODE -eq 0 -and $notice -contains "Server commit: $server" -and
+        $notice -contains "Client commit: $client"
+}
+
 Push-Location -LiteralPath $root
 try {
     [void][IO.Directory]::CreateDirectory($work)
@@ -43,8 +76,8 @@ try {
         if (!(Test-Path -LiteralPath $python)) {
             if ($IsWindows) { py -3.12 -m venv .venv } else { python3.12 -m venv .venv }
         }
-        & $python -m pip install -r docs/contracts/validation/requirements.txt `
-            -r tests/MedProvenance.Integration.Tests/requirements-chain.txt -e services/imaging-worker
+        Install-MedDemoDependencies $python
+        & $python -m pip check
         if ($Chain) {
             $std = Join-Path $root 'packages/contracts/lib/forge-std'
             if (!(Test-Path -LiteralPath $std)) {
@@ -61,7 +94,11 @@ try {
         }
         $npm = if ($IsWindows) { 'npm.cmd' } else { 'npm' }
         & $npm ci --prefix apps/web --ignore-scripts --no-audit --no-fund --engine-strict --strict-peer-deps
-        docker compose -f infra/docker/docker-compose.dev.yml build minio
+        if (Test-MedDemoStorage) {
+            Write-Host '已确认本机 MinIO 与客户端的构建版本，复用本地镜像。'
+        } else {
+            docker compose -f infra/docker/docker-compose.dev.yml build minio
+        }
     }
     if (!(Test-Path -LiteralPath $python)) { throw '首次运行请传入 -Prepare。' }
     $options = @('-I','-B','-X','utf8','infra/scripts/demo.py','--web')
