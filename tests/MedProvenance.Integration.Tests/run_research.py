@@ -253,7 +253,14 @@ def register_output(c, prefix, subject, trial, data, commit, primary, external):
     request = revision(2, message="确定性裁剪结果")
     job = c.send(path + "/commit", request, key=grant.run_id, status=202)
     target = verify_commit(c, prefix, job, [primary, external, output])
-    assert c.send(path + "/commit", request, key=grant.run_id, status=202) == job
+    replay = c.send(path + "/commit", request, key=grant.run_id, status=202)
+    # 异步任务完成后同键返回原任务的当前状态，初次受理时尚未产生提交摘要。
+    assert replay == c.send("/commit-requests/" + job["id"])
+    assert replay["status"] == "COMMITTED" and replay["id"] == job["id"]
+    assert replay["target_ref_id"] == branch["id"] == job["target_ref_id"]
+    assert replay["commit_id"] == job["candidate_commit_uuid"] == target["id"]
+    for key in ("changeset_digest", "manifest_digest", "merkle_root"):
+        assert replay[key] == target[key]
     assert target["parent_commit_id"] == commit["id"] and main in c.send(prefix + "/refs")["items"]
     wait_qc(c, target, output)
     retrieved = AuthorizedDataset(
