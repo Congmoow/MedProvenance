@@ -23,6 +23,15 @@ def run():
     if args.web:
         from live_portal import WEB
 
+        home = os.environ.get("MVM_NODE_HOME")
+        local = WEB / ".node-home.local"
+        if not home and local.is_file():
+            home = local.read_text(encoding="utf8").strip()
+        if home:
+            node = Path(home) / ("node.exe" if os.name == "nt" else "node")
+            if not node.is_absolute() or os.pathsep in home or not node.is_file():
+                raise RuntimeError("请核对项目 Node 工具目录。")
+            os.environ["PATH"] = home + os.pathsep + os.environ["PATH"]
         npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
         if not npm:
             raise RuntimeError("找不到 npm。")

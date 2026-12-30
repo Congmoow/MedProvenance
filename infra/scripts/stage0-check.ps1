@@ -107,8 +107,10 @@ function Get-PythonCommand {
     return $null
 }
 
+$originalPath = $env:PATH
 Push-Location $RepoRoot
 try {
+    if (-not $SkipWeb) { & (Join-Path $PSScriptRoot 'use-web-node.ps1') }
     if (-not $SkipPreflight) {
         Invoke-StageCheck 'Stage 0 environment preflight' {
             $preflightArgs = @('-NoProfile', '-File', (Join-Path $RepoRoot 'infra/scripts/preflight-check.ps1'))
@@ -270,6 +272,7 @@ try {
     }
 } finally {
     Pop-Location
+    $env:PATH = $originalPath
 }
 
 Write-Host ""

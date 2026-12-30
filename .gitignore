@@ -19,6 +19,7 @@ build/
 # Node.js / Next.js
 node_modules/
 apps/web/.next/
+apps/web/.node-home.local
 apps/web/out/
 apps/web/next-env.d.ts
 apps/web/src/lib/api-schema.d.ts
