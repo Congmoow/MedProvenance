@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text.Json;
 using MedProvenance.Protocol;
 
 namespace MedProvenance.HashInterop;
@@ -14,6 +15,7 @@ public enum MvmStatusCode
     DuplicateObjectId = 5,
     IoError = 6,
     InternalPanic = 7,
+    Cancelled = 8,
 }
 
 /// <summary>
@@ -50,6 +52,9 @@ public static unsafe class NativeMethods
     public const string LibraryName = "mvm_hash_engine";
 
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    internal static extern int mvm_sha256_bytes(byte* input, nuint length, byte* output);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern void mvm_free_buffer(nint ptr, nuint len);
 
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
@@ -73,23 +78,43 @@ public static unsafe class NativeMethods
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern nint mvm_merkle_builder_new(nuint capacity);
 
+    [DllImport(LibraryName, EntryPoint = "mvm_merkle_builder_new", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    internal static extern SafeMerkleBuilderHandle CreateBuilder(nuint capacity);
+
+    // 保留底层 C ABI 对照入口。托管调用使用下面的 SafeHandle 重载，防止并发释放。
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int mvm_merkle_builder_push_entry_json(nint handle, byte* entryJsonPtr, nuint entryJsonLen, byte* outLeafDigest32);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int mvm_merkle_builder_push_leaf_hash(nint handle, byte* objectIdPtr, nuint objectIdLen, byte* leafDigest32);
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int mvm_merkle_builder_finalize(nint handle, byte* outRoot32, nuint* outLeafCount, nuint* outTreeHeight);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    internal delegate byte IsCancelled();
+
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    internal static extern int mvm_hash_file_sha256_cancelable(byte* pathPtr, nuint pathLen, byte* outDigest32,
+        ulong* outSizeBytes, ulong* outIoNs, ulong* outHashNs, IsCancelled isCancelled);
+
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern int mvm_merkle_builder_push_entry_json(
-        nint handle,
+        SafeMerkleBuilderHandle handle,
         byte* entryJsonPtr,
         nuint entryJsonLen,
         byte* outLeafDigest32);
 
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern int mvm_merkle_builder_push_leaf_hash(
-        nint handle,
+        SafeMerkleBuilderHandle handle,
         byte* objectIdPtr,
         nuint objectIdLen,
         byte* leafDigest32);
 
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     public static extern int mvm_merkle_builder_finalize(
-        nint handle,
+        SafeMerkleBuilderHandle handle,
         byte* outRoot32,
         nuint* outLeafCount,
         nuint* outTreeHeight);
@@ -113,20 +138,41 @@ public static unsafe class NativeMethods
         out byte outValid);
 }
 
-public interface IHashEngine
+public interface IHashEngine : ISnapshotHasher
 {
     string EngineName { get; }
     Task<(string Sha256Hex, long SizeBytes)> HashFileSha256Async(string filePath, CancellationToken ct = default);
+    byte[] Canonicalize(ReadOnlySpan<byte> json);
+    string Sha256(ReadOnlySpan<byte> bytes);
+    bool Verify(InclusionProof proof, string trustedRoot);
 }
 
 /// <summary>
-/// Pure .NET 10 streaming SHA-256 implementation used in Stage 1A before native Rust acceleration is toggled on.
+/// 纯托管实现，可在没有 Rust 动态库的主机运行。
 /// </summary>
 public sealed class ManagedStreamingHashEngine : IHashEngine
 {
     private const int BufferSize = 64 * 1024;
 
     public string EngineName => "CSHARP_PIPELINES";
+    public string Sha256(ReadOnlySpan<byte> bytes) => ProtocolConstants.Sha256Hex(bytes);
+
+    public string Digest<T>(T value) => CanonicalJson.Digest(value);
+    public byte[] Canonicalize(ReadOnlySpan<byte> json) =>
+        CanonicalJson.Bytes(JsonSerializer.Deserialize<JsonElement>(json, CanonicalJson.Options));
+    public bool Verify(InclusionProof proof, string trustedRoot) => proof.Verify(trustedRoot);
+
+    public string CaseRoot(ManifestEntry[] ordered, CancellationToken ct = default)
+    {
+        HashEngines.CheckOrder(ordered, ct);
+        return MerkleTree.Root(ordered);
+    }
+
+    public string DatasetRoot(ShardRef[] ordered)
+    {
+        HashEngines.CheckOrder(ordered);
+        return MerkleTree.Root(ordered, true);
+    }
 
     public async Task<(string Sha256Hex, long SizeBytes)> HashFileSha256Async(string filePath, CancellationToken ct = default)
     {

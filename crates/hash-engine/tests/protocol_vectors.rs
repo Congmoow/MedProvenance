@@ -17,6 +17,73 @@ fn fixtures_dir() -> PathBuf {
         .join("fixtures")
 }
 
+#[test]
+fn benchmark_c_abi_preserves_order_and_keeps_algorithms_separate() {
+    let dir = TempDirGuard::new("single-benchmark");
+    let first = dir.path().join("first");
+    let second = dir.path().join("second");
+    fs::write(&first, b"abc").unwrap();
+    fs::write(&second, b"").unwrap();
+    let names = format!("{}\0{}", first.display(), second.display());
+    let mut rows = std::mem::MaybeUninit::<[ffi::MvmFileMeasurement; 2]>::uninit();
+    let measure = |tag: u8, workers: usize, dst: *mut ffi::MvmFileMeasurement| unsafe {
+        ffi::mvm_benchmark_hash_files_single(names.as_ptr(), names.len(), 2, tag, workers, dst)
+    };
+    assert_eq!(
+        measure(2, 1, rows.as_mut_ptr().cast()),
+        ffi::MVM_STATUS_INVALID_MERKLE_INPUT
+    );
+    assert_eq!(
+        measure(0, 0, rows.as_mut_ptr().cast()),
+        ffi::MVM_STATUS_INVALID_MERKLE_INPUT
+    );
+    for tag in [0, 1] {
+        assert_eq!(
+            measure(tag, 2, rows.as_mut_ptr().cast()),
+            ffi::MVM_STATUS_OK
+        );
+        let result = unsafe { rows.assume_init_ref() };
+        assert_eq!((result[0].size, result[1].size), (3, 0));
+        let expected = if tag == 0 {
+            use sha2::Digest;
+            <[u8; 32]>::from(sha2::Sha256::digest(b"abc"))
+        } else {
+            *blake3::hash(b"abc").as_bytes()
+        };
+        assert_eq!(result[0].digest, expected);
+    }
+}
+
+#[test]
+fn ffi_cancellation_does_not_return_a_partial_digest() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    extern "C" fn cancel() -> u8 {
+        u8::from(CALLS.fetch_add(1, Ordering::SeqCst) >= 2)
+    }
+    let dir = TempDirGuard::new("cancel");
+    let file = dir.path().join("合成.bin");
+    fs::write(&file, vec![5_u8; 200_000]).unwrap();
+    let path = file.to_str().unwrap();
+    let mut digest = [0x7b_u8; 32];
+    let mut size = 123_u64;
+    let status = unsafe {
+        ffi::mvm_hash_file_sha256_cancelable(
+            path.as_ptr(),
+            path.len(),
+            digest.as_mut_ptr(),
+            &mut size,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            Some(cancel),
+        )
+    };
+    assert_eq!(status, ffi::MVM_STATUS_CANCELLED);
+    assert_eq!(size, 123);
+    assert_eq!(digest, [0x7b_u8; 32]);
+    assert_eq!(CALLS.load(Ordering::SeqCst), 3);
+}
+
 fn read_json_fixture(rel: &str) -> Value {
     let path = fixtures_dir().join(rel);
     let text = fs::read_to_string(&path)
@@ -690,7 +757,9 @@ fn streaming_file_hashing_handles_deep_paths_with_relative_segments() {
     let file_for_write = create_root.join("0210b080-17d5-413f-944a-d405aaf81c47.dcm");
     fs::write(&file_for_write, b"abc").expect("write deep file");
 
-    // Inject `.` and `dummy/..` relative segments + forward slashes into a >260 char path.
+    // Linux 解析 .. 前必须先进入 dummy_rel，Windows 保留原来的长路径规范化用例。
+    #[cfg(not(windows))]
+    fs::create_dir(create_root.join("dummy_rel")).expect("创建相对路径的中间目录");
     let raw_with_rel = format!(
         "{}/./dummy_rel/../0210b080-17d5-413f-944a-d405aaf81c47.dcm",
         nested.to_string_lossy().replace('\\', "/")
@@ -823,6 +892,25 @@ fn manifest_v4_and_merkle_v2_frozen_vectors_and_c_abi_match() {
         }
 
         for proof in vec["inclusion_proofs"].as_array().unwrap() {
+            for field in [
+                "leaf_index",
+                "shard_index",
+                "case_leaf_count",
+                "case_shard_count",
+                "case_id",
+                "merkle_root",
+            ] {
+                let mut inconsistent = proof.clone();
+                inconsistent[field] = if field == "case_id" || field == "merkle_root" {
+                    serde_json::json!("inconsistent")
+                } else {
+                    serde_json::json!(-1)
+                };
+                assert!(
+                    !verify_merkle_v2_inclusion_proof(&inconsistent.to_string(), expected_mr)
+                        .unwrap()
+                );
+            }
             let proof_json = serde_json::to_string(proof).unwrap();
             assert!(
                 verify_merkle_v2_inclusion_proof(&proof_json, expected_mr).unwrap(),

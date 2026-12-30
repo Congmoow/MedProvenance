@@ -4,6 +4,8 @@
 
 成员快照通过不可变 BlobRef 传递，每项包含 ObjectState 及其 READY File Object / 存储版本定位，先验证快照对象摘要；存储定位不进入规范 ObjectState。上下文采用 JSON，不采用 pickle。`context_schema_version=1.0` 为工作流载体版本；正在运行的历史必须由保留的旧 Worker 代码接续，禁止把新版本默认字段回灌旧历史。字段与状态验证、JSON往返和额外字段拒绝可直接执行。
 
+新建上下文从冻结清单显式读取 `manifest_schema_version` 与 `merkle_schema_version`，仅允许 D-091 的 `4.0/2.0` 或扁平对照 `3.0/1.0`。历史 JSON 同时缺少两字段时按原先的 `3.0/1.0` 解读，缺一项、混配或未知组合一律拒绝。
+
 ## Activity I/O、超时和幂等
 
 下表超时分别为 StartToClose / ScheduleToClose / Heartbeat；时间为初版配置契约，可按部署profile统一调整但必须记录，不能对单次重试临时换口径。计算/文件阶段心跳含最后已完成块编号与固定输入摘要，仅用于恢复，不能代替文件验证。所有 Activity 都必须在副作用前检查 ABANDONED 与调度租约；数据库事务不跨 RPC。
@@ -13,7 +15,7 @@
 | LoadFrozenCommitActivity | ReleaseWorkflowInput → LOADED；全部冻结身份、三对象引用、网络及签名key版本 | request ID；验证请求Commit一致且COMMITTED，核验该 Commit 全部引用物理文件 `file_objects.content_status='READY'`（未被异步深度质检/人工隔离为 `QUARANTINED`）且按数据集策略无未决高危 PHI 质检风险，读取绑定的配置profile与钱包；重复读取必须匹配已保存上下文摘要 | 30s / 10min / 无 |
 | ComputeSha256Activity | LOADED → FILES_VERIFIED；file_check_report | request ID + manifest_digest + `file-check`；逐文件读回全部字节，报告写不可变对象，重试可复用本次已完成报告但不得复用其他发布的观测；同次崩溃的部分缓存须绑定存储版本 | 30min / 24h / 30s |
 | BuildManifestActivity | FILES_VERIFIED → MANIFEST_BUILT；candidate_manifest | manifest_digest + member_snapshot.sha256 + builder_version；只从冻结上下文重建规范JCS，保存候选对象；不改Commit | 10min / 1h / 30s |
-| BuildMerkleRootActivity | MANIFEST_BUILT → MERKLE_BUILT；candidate_merkle_root | 候选Manifest摘要 + Merkle 1.0；按规范排序构建，不用不可信缓存代替规范字节 | 10min / 1h / 30s |
+| BuildMerkleRootActivity | MANIFEST_BUILT → MERKLE_BUILT，candidate_merkle_root | 候选 Manifest 摘要与冻结版本对。v4 按病例构建 Merkle v2 两层树，v3 按 Merkle v1 构建扁平树 | 10min / 1h / 30s |
 | VerifyFrozenDigestsActivity | MERKLE_BUILT → DIGESTS_VERIFIED；无新字段 | request ID + 冻结摘要三元组；读本次Changeset原文，校验直接父绑定及候选Manifest/Root，保留本次复核日志；不产生verification_records | 10min / 1h / 30s |
 | BuildReleaseCommitmentActivity | DIGESTS_VERIFIED → COMMITMENT_BUILT；commitment、commitment_digest | request ID + publisher_address；生成11字段承诺原文，不含当前时间/随机值；保存不可变对象 | 30s / 10min / 无 |
 | PersistReleaseCommitmentActivity | COMMITMENT_BUILT → PERSISTED；chain_anchor_id | release_record_id，事务锁定记录；已有承诺须逐字段完全相同，否则不可重试冲突；创建PENDING Anchor、回填ID和READY_TO_ANCHOR原子提交 | 30s / 10min / 无 |

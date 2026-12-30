@@ -4,6 +4,9 @@
 # 跨平台脚本和契约字节必须使用 LF。
 *.sh text eol=lf
 *.json text eol=lf
+*.jsonl text eol=lf
+docs/reviews/stage3/*.csv text eol=lf
+docs/reviews/stage3/tables/*.csv text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
 *.toml text eol=lf

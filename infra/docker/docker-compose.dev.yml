@@ -93,11 +93,10 @@ services:
         # - No DeleteObject / DeleteObjectVersion on immutable datasets bucket
         # - Staging bucket allows staging upload/read/cleanup only
         # - Zero admin:* or bucket-management permissions
-        printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetBucketLocation","s3:ListBucket"],"Resource":["arn:aws:s3:::%s","arn:aws:s3:::%s"]},{"Effect":"Allow","Action":["s3:GetObject","s3:GetObjectVersion","s3:PutObject"],"Resource":["arn:aws:s3:::%s/*"]},{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::%s/*"]}]}' \
-          "$$MVM_S3_BUCKET" "$$MVM_S3_STAGING_BUCKET" "$$MVM_S3_BUCKET" "$$MVM_S3_STAGING_BUCKET" > /tmp/mvm-app-policy.json
-        if ! mc admin policy info local mvm-app-policy >/dev/null 2>&1; then
-          mc admin policy create local mvm-app-policy /tmp/mvm-app-policy.json
-        fi
+        # 允许应用探测正式桶版本控制，不授予修改配置或删除正式对象的权限。
+        printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetBucketVersioning"],"Resource":["arn:aws:s3:::%s"]},{"Effect":"Allow","Action":["s3:GetBucketLocation","s3:ListBucket"],"Resource":["arn:aws:s3:::%s","arn:aws:s3:::%s"]},{"Effect":"Allow","Action":["s3:GetObject","s3:GetObjectVersion","s3:PutObject"],"Resource":["arn:aws:s3:::%s/*"]},{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::%s/*"]}]}' \
+          "$$MVM_S3_BUCKET" "$$MVM_S3_BUCKET" "$$MVM_S3_STAGING_BUCKET" "$$MVM_S3_BUCKET" "$$MVM_S3_STAGING_BUCKET" > /tmp/mvm-app-policy.json
+        mc admin policy create local mvm-app-policy /tmp/mvm-app-policy.json
         if ! mc admin user info local "$$MVM_S3_ACCESS_KEY" >/dev/null 2>&1; then
           mc admin user add local "$$MVM_S3_ACCESS_KEY" "$$MVM_S3_SECRET_KEY"
         fi
@@ -116,7 +115,7 @@ services:
       ORTHANC__OVERWRITE_INSTANCES: "false"
     ports:
       # Loopback-only internal projection; browser MUST access DICOM via authenticated API proxy.
-      - "127.0.0.1:8042:8042"
+      - "127.0.0.1:${MVM_ORTHANC_HOST_PORT:-8042}:8042"
     volumes:
       - orthanc_data:/var/lib/orthanc/db
     healthcheck:
@@ -124,6 +123,14 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    networks:
+      - mvm-dev-net
+
+  ohif:
+    image: ohif/app:v3.12.0@sha256:4ab1c7275788c941c9a5ee78d5d1bdccf053e67517cd511d83fe9b79b06c8a95
+    profiles: [viewer]
+    ports:
+      - "127.0.0.1:${MVM_OHIF_HOST_PORT:-18082}:80"
     networks:
       - mvm-dev-net
 
@@ -140,14 +147,16 @@ services:
       DB_PORT: "5432"
       DBNAME: temporal
       VISIBILITY_DBNAME: temporal_visibility
+      # 两个专用库由 PostgreSQL 初始化脚本建立，运行角色仅负责库内架构。
+      SKIP_DB_CREATE: "true"
       POSTGRES_USER: ${MVM_TEMPORAL_POSTGRES_USER:-mvm_temporal}
       POSTGRES_PWD: ${MVM_TEMPORAL_POSTGRES_PASSWORD:-CHANGE_ME_DEV_TEMPORAL}
       POSTGRES_SEEDS: postgres
-      DYNAMIC_CONFIG_FILE_PATH: ""
+      DYNAMIC_CONFIG_FILE_PATH: /etc/temporal/config/dynamicconfig/docker.yaml
     ports:
-      - "127.0.0.1:7233:7233"
+      - "127.0.0.1:${MVM_TEMPORAL_HOST_PORT:-7233}:7233"
     healthcheck:
-      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "127.0.0.1:7233"]
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "temporal:7233"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -185,10 +194,11 @@ services:
     ports:
       - "127.0.0.1:8545:8545"
     volumes:
+      - ./besu/check-rpc.sh:/probes/check-rpc.sh:ro
       - ./besu/generated/dev:/config:ro
       - besu_dev_data:/var/lib/besu
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- --post-data='{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' --header='Content-Type: application/json' http://127.0.0.1:8545 | grep -q result"]
+      test: ["CMD", "bash", "/probes/check-rpc.sh"]
       interval: 5s
       timeout: 5s
       retries: 20

@@ -1,14 +1,6 @@
-using MedProvenance.Infrastructure;
-using MedProvenance.Infrastructure.Options;
 using MedProvenance.Worker;
+using MedProvenance.Diagnostics;
 
-var builder = Host.CreateApplicationBuilder(args);
-
-builder.Services.Configure<DatabaseOptions>(builder.Configuration.GetSection(DatabaseOptions.SectionName));
-builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));
-builder.Services.Configure<TemporalOptions>(builder.Configuration.GetSection(TemporalOptions.SectionName));
-builder.Services.AddMedProvenanceInfrastructure();
-builder.Services.AddHostedService<TemporalWorkerHostService>();
-
-var host = builder.Build();
+using var diagnostics = PlatformTrace.Enable(PlatformService.Worker);
+using var host = WorkerHost.Create(args).Build();
 await host.RunAsync();

@@ -107,8 +107,10 @@ function Get-PythonCommand {
     return $null
 }
 
+$originalPath = $env:PATH
 Push-Location $RepoRoot
 try {
+    if (-not $SkipWeb) { & (Join-Path $PSScriptRoot 'use-web-node.ps1') }
     if (-not $SkipPreflight) {
         Invoke-StageCheck 'Stage 0 environment preflight' {
             $preflightArgs = @('-NoProfile', '-File', (Join-Path $RepoRoot 'infra/scripts/preflight-check.ps1'))
@@ -204,7 +206,8 @@ try {
     if ($Full) {
         $python = Get-PythonCommand
         if ($python) {
-            Invoke-StageCheck 'Python package tests' { & $python -I -B -X utf8 -m pytest }
+            # 基线每次全量执行，不依赖可能由其他 Windows 身份创建的本地 pytest 缓存。
+            Invoke-StageCheck 'Python package tests' { & $python -I -B -X utf8 -m pytest -p no:cacheprovider }
         } elseif ($Strict) {
             $Failures.Add('Python 3.10+ is required for Full tests')
         } else {
@@ -269,6 +272,7 @@ try {
     }
 } finally {
     Pop-Location
+    $env:PATH = $originalPath
 }
 
 Write-Host ""

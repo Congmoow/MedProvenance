@@ -1,0 +1,4 @@
+group,repeats,members,passes,calls,verified_bytes,cpu_us_per_item,cpu_ms_per_selected_set,elapsed_ms_per_selected_set
+mixed,5,46,4,184,1127925084,849.184783,39.0625,143.732125
+mr,5,100,200,20000,1075694000,8.59375,0.859375,2.7345905
+synthetic,5,100,207,20700,1077056190,9.05797101,0.905797101,2.73512029

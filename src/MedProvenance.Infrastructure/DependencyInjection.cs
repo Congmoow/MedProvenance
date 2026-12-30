@@ -35,7 +35,23 @@ public static class DependencyInjection
     public static IServiceCollection AddMedProvenanceInfrastructure(this IServiceCollection services)
     {
         services.AddSingleton<IPlatformClock, SystemPlatformClock>();
-        services.AddSingleton<IHashEngine, ManagedStreamingHashEngine>();
+        services.AddSingleton<ISqlConnectionFactory, RuntimeConnections>();
+        services.AddSingleton<ObjectStorage>();
+        services.AddSingleton<IObjectStoragePort>(sp => sp.GetRequiredService<ObjectStorage>());
+        services.AddSingleton<PlatformReadiness>();
+        services.AddOptions<OrthancOptions>().BindConfiguration("Orthanc");
+        services.AddSingleton<OrthancProjection>();
+        services.AddOptions<Chain.ChainOptions>().BindConfiguration("Chain");
+        services.AddSingleton<ChainServices>();
+        services.AddScoped<Releases>();
+        services.AddScoped<Abandonment>();
+        services.AddScoped<EvidenceService>();
+        services.AddScoped<Verifications>();
+        services.AddScoped<Experiments>();
+        services.AddScoped<Withdrawals>();
+        services.AddScoped<Exports>();
+        services.AddScoped<VersionIndexes>();
+        services.AddSingleton<IHashEngine>(_ => HashEngines.Configured());
         return services;
     }
 }

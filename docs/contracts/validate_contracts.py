@@ -63,7 +63,8 @@ def main():
     w=module('workflow_types')
     uid='018f2b1c-0000-7000-8000-000000000001';digest='a'*64
     blob=w.BlobRef(uid,digest,1,uid,None)
-    context=w.FrozenCommitContext('1.0',w.Stage.LOADED,uid,uid,uid,uid,None,None,digest,digest,digest,1,'0x'+'1'*40,uid,'1337','0x'+'2'*40,digest,digest,'test-key',blob,blob,blob)
+    context=w.FrozenCommitContext('1.0',w.Stage.LOADED,uid,uid,uid,uid,None,None,digest,digest,digest,1,'0x'+'1'*40,uid,'1337','0x'+'2'*40,digest,digest,'test-key',blob,blob,blob,
+                                  manifest_schema_version='4.0',merkle_schema_version='2.0')
     assert w.from_json(w.to_json(context))==context
     historical=replace(context,dataset_id='00000000-0000-0000-0000-000000000001')
     assert w.from_json(w.to_json(historical))==historical
@@ -87,6 +88,25 @@ def main():
     c=replace(c,stage=w.Stage.SUBMITTED,transaction_id=uid,tx_hash='0x'+digest)
     c=replace(c,stage=w.Stage.RECEIPT_FOUND,receipt=w.ReceiptRef(uid,'0x'+digest,10,'0x'+'b'*64,0,'SUCCESS'))
     c=replace(c,stage=w.Stage.FINALIZED);assert w.from_json(w.to_json(c))==c
+    for sample in (context, c):
+        for manifest, merkle in [('4.0','2.0'),('3.0','1.0')]:
+            expected = replace(sample,manifest_schema_version=manifest,merkle_schema_version=merkle)
+            assert w.from_json(w.to_json(expected)) == expected
+        for manifest, merkle in [('4.0','1.0'),('3.0','2.0'),('5.0','2.0'),('4.0','9.0')]:
+            try:
+                w.to_json(replace(sample,manifest_schema_version=manifest,merkle_schema_version=merkle))
+                raise AssertionError('非法协议组合被接受')
+            except ValueError as exc:
+                assert str(exc) == 'protocol'
+        raw = json.loads(w.to_json(sample))
+        del raw['manifest_schema_version'],raw['merkle_schema_version']
+        assert w.from_json(json.dumps(raw)) == replace(sample,manifest_schema_version='3.0',merkle_schema_version='1.0')
+        for field, version in [('manifest_schema_version','3.0'),('merkle_schema_version','1.0')]:
+            try:
+                w.from_json(json.dumps({**raw, field: version}))
+                raise AssertionError('不完整版本被接受')
+            except ValueError:
+                pass
     config=module('check_configuration')
     root={'schema_version':'1.0','network_id':'1337','chain_id':'1337','genesis_block_hash':'0x'+'1'*64,'contract_address':'0x'+'2'*40,'contract_code_sha256':'3'*64,'deployment_block':1,'checkpoint_block':2,'checkpoint_hash':'0x'+'4'*64,'consensus':'QBFT','validators':['0x'+'5'*40],'publishers':[{'address':'0x'+'6'*40,'key_id':'test-only','from_block':1,'through_block':None}]}
     raw=json.dumps(root).encode();config.validate(raw,hashlib.sha256(raw).hexdigest())

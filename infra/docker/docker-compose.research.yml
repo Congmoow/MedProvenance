@@ -39,11 +39,12 @@ services:
     ports:
       - "127.0.0.1:8545:8545"
     volumes:
+      - ./besu/check-rpc.sh:/probes/check-rpc.sh:ro
       - ./besu/generated/research:/config:ro
       - ./besu/generated/research/keys/node1:/node-key:ro
       - besu_node1_data:/var/lib/besu
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- --post-data='{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' --header='Content-Type: application/json' http://127.0.0.1:8545 | grep -q result"]
+      test: ["CMD", "bash", "/probes/check-rpc.sh"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -74,11 +75,12 @@ services:
     ports:
       - "127.0.0.1:8546:8545"
     volumes:
+      - ./besu/check-rpc.sh:/probes/check-rpc.sh:ro
       - ./besu/generated/research:/config:ro
       - ./besu/generated/research/keys/node2:/node-key:ro
       - besu_node2_data:/var/lib/besu
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- --post-data='{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' --header='Content-Type: application/json' http://127.0.0.1:8545 | grep -q result"]
+      test: ["CMD", "bash", "/probes/check-rpc.sh"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -108,11 +110,12 @@ services:
     ports:
       - "127.0.0.1:8547:8545"
     volumes:
+      - ./besu/check-rpc.sh:/probes/check-rpc.sh:ro
       - ./besu/generated/research:/config:ro
       - ./besu/generated/research/keys/node3:/node-key:ro
       - besu_node3_data:/var/lib/besu
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- --post-data='{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' --header='Content-Type: application/json' http://127.0.0.1:8545 | grep -q result"]
+      test: ["CMD", "bash", "/probes/check-rpc.sh"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -142,17 +145,30 @@ services:
     ports:
       - "127.0.0.1:8548:8545"
     volumes:
+      - ./besu/check-rpc.sh:/probes/check-rpc.sh:ro
       - ./besu/generated/research:/config:ro
       - ./besu/generated/research/keys/node4:/node-key:ro
       - besu_node4_data:/var/lib/besu
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- --post-data='{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' --header='Content-Type: application/json' http://127.0.0.1:8545 | grep -q result"]
+      test: ["CMD", "bash", "/probes/check-rpc.sh"]
       interval: 5s
       timeout: 5s
       retries: 20
     networks:
       mvm-qbft-net:
         ipv4_address: 172.28.0.14
+
+  mvm-metrics:
+    image: python:3.12-alpine
+    profiles: [monitoring]
+    read_only: true
+    cap_drop: [ALL]
+    command: ["python", "-B", "-I", "/opt/metrics.py", "--container", "--directory", "/observations"]
+    volumes:
+      - ../../experiments/stage3/metrics.py:/opt/metrics.py:ro
+      - ${MVM_OTEL_DIRECTORY:-./monitoring/events}:/observations:ro
+    networks:
+      - mvm-dev-net
 
   prometheus:
     image: prom/prometheus:v3.2.0
@@ -186,6 +202,8 @@ services:
       - "127.0.0.1:3001:3000"
     volumes:
       - grafana_data:/var/lib/grafana
+      - ./monitoring/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/dashboards:/var/lib/mvm-dashboards:ro
     networks:
       - mvm-qbft-net
       - mvm-dev-net

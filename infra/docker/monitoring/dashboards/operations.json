@@ -1,0 +1,301 @@
+{
+  "title": "MedProvenance · 运行观测",
+  "uid": "mvm-operations",
+  "schemaVersion": 40,
+  "version": 1,
+  "refresh": "10s",
+  "editable": false,
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "tags": [
+    "MedProvenance"
+  ],
+  "panels": [
+    {
+      "title": "业务调用次数",
+      "type": "timeseries",
+      "id": 1,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mvm-research"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service,operation) (mvm_duration_seconds_count)",
+          "legendFormat": "{{service}} · {{operation}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mvm-research"
+          }
+        }
+      ]
+    },
+    {
+      "title": "操作平均耗时",
+      "type": "timeseries",
+      "id": 2,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mvm-research"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation) (mvm_duration_seconds_sum) / sum by (operation) (mvm_duration_seconds_count)",
+          "legendFormat": "{{operation}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mvm-research"
+          }
+        }
+      ]
+    },
+    {
+      "title": "各阶段最近 5 分钟 P95",
+      "type": "timeseries",
+      "id": 3,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mvm-research"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(mvm_duration_seconds_bucket[5m])))",
+          "legendFormat": "{{operation}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mvm-research"
+          }
+        }
+      ]
+    },
+    {
+      "title": "各阶段失败比例",
+      "type": "timeseries",
+      "id": 4,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mvm-research"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation) (mvm_failures_total) / sum by (operation) (mvm_duration_seconds_count)",
+          "legendFormat": "{{operation}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mvm-research"
+          }
+        }
+      ],
+      "description": "单位为失败调用数与该操作全部调用数之比。HTTP 请求包含 4xx 和 5xx 响应。"
+    },
+    {
+      "title": "QBFT 节点可达性",
+      "type": "stat",
+      "id": 5,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mvm-research"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "离线",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "在线",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"besu-qbft-validators\"}",
+          "legendFormat": "{{instance}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mvm-research"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false,
+        "text": {
+          "titleSize": 13,
+          "valueSize": 26
+        }
+      }
+    },
+    {
+      "title": "被拒绝的观测记录",
+      "type": "stat",
+      "id": 6,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mvm-research"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 12,
+        "y": 18
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "mvm_invalid_samples_total",
+          "legendFormat": "拒绝行数",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "mvm-research"
+          }
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": false,
+        "text": {
+          "titleSize": 16,
+          "valueSize": 52
+        }
+      }
+    }
+  ]
+}

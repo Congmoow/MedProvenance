@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="MedProvenance" Manufacturer="MedProvenance" Language="2052" Codepage="936"
+           Version="$(var.ProductVersion)" Scope="perUser" InstallerVersion="500" Compressed="yes"
+           UpgradeCode="D03A579B-DD18-4BB6-A231-634D78252072">
+    <SummaryInformation Description="MedProvenance 科研工作台" Codepage="936" />
+    <MajorUpgrade DowngradeErrorMessage="本机已经安装了更新版本的 MedProvenance。" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="MedProvenance" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenu" Guid="D4709190-4735-46A6-8E87-3ECB0A27FC7B">
+        <Shortcut Id="DesktopMenu" Name="MedProvenance" Description="医学影像科研工作台"
+                  Target="[INSTALLFOLDER]MedProvenance.Desktop.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\MedProvenance\Desktop"
+                       Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveEmptyProductFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Desktop" Title="MedProvenance" Level="1">
+      <ComponentGroupRef Id="Payload" />
+      <ComponentRef Id="StartMenu" />
+    </Feature>
+  </Package>
+</Wix>

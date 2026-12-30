@@ -200,10 +200,12 @@ if (-not $NpmCmd) {
 }
 if ($NodeCmd) {
     $nodeVer = Invoke-SafeVersion -FilePath $NodeCmd.Source -Arguments @('--version')
-    if ($nodeVer.Ok -and $nodeVer.Output -match '^v(\d+)\.') {
+    if ($nodeVer.Ok -and $nodeVer.Output -match '^v(\d+)\.(\d+)\.') {
         $nodeMajor = [int]$Matches[1]
-        $nodeStatus = if ($nodeMajor -ge 20) { 'PASS' } else { 'WARN' }
-        $nodeAction = if ($nodeMajor -ge 20) { '' } else { 'Upgrade Node.js to 20 LTS or newer for Next.js / OpenAPI tooling.' }
+        $nodeMinor = [int]$Matches[2]
+        $nodeSupported = ($nodeMajor -eq 22 -and $nodeMinor -ge 18) -or $nodeMajor -ge 24
+        $nodeStatus = if ($nodeSupported) { 'PASS' } else { 'WARN' }
+        $nodeAction = if ($nodeSupported) { '' } else { '请使用 Node.js 24 LTS，或 22.18 及以上的 22.x 版本。' }
         Add-Check -Category 'Node' -Name 'Node.js' -Status $nodeStatus `
             -Detail "$($nodeVer.Output) ($($NodeCmd.Source))" -Action $nodeAction
     } else {
@@ -211,7 +213,7 @@ if ($NodeCmd) {
     }
 } else {
     Add-Check -Category 'Node' -Name 'Node.js' -Status 'MISSING' `
-        -Detail 'node not found in PATH' -Action 'Install Node.js 20+ LTS.'
+        -Detail 'node not found in PATH' -Action '请安装 Node.js 24 LTS。'
 }
 
 if ($NpmCmd) {
@@ -229,7 +231,7 @@ if ($NpmCmd) {
     }
 } else {
     Add-Check -Category 'Node' -Name 'npm' -Status 'MISSING' `
-        -Detail 'npm not found in PATH' -Action 'Install Node.js 20+ LTS (includes npm).'
+        -Detail 'npm not found in PATH' -Action '请安装包含 npm 的 Node.js 24 LTS。'
 }
 
 # 4. Rust / Cargo / Toolchain + MSVC vs GNU detection

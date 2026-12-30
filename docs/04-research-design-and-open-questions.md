@@ -3,8 +3,8 @@
 ## 0. 文档信息
 
 - 文档版本：`0.27`
-- 更新时间：2026-12-26
-- 状态：业务系统尚未开工的研究方案。字段与状态的规范依据见 03/06 号文档及现行决策（D-082—D-091，正式协议基线升级为病例分片双层 `Manifest v4` + `CaseShard v1` + `Merkle v2`，保留 `archive-v3` 扁平基线对照），实验结果以实测记录为准。
+- 研究设计定于 2026-12-26，2026-12-29 同步协议名称与实测入口。
+- 本文保留采集前的研究问题、实验矩阵及判据。实施结果见 [Stage 3 实测记录](./reviews/stage3/README.md)。字段与状态的规范依据见 03/06 号文档及现行决策 D-082—D-091。正式协议使用 `Manifest v4`、`CaseShard v1` 与 `Merkle v2`，保留 `archive-v3` 作扁平对照。
 
 ## 1. 研究定位
 
@@ -24,7 +24,7 @@ Workspace + Staging Index
   → SHA-256 内容寻址 File Object
   → 完整 Snapshot + JCS Manifest
   → Dataset Commit
-  → Merkle v1 验证
+  → CaseShard v1 + Manifest v4 + Merkle v2 验证
   → ReleaseCommitment + Besu QBFT
   → Derived Index 和科研实验追溯
 ```
@@ -271,7 +271,7 @@ Temporal Workflow：读取已冻结 Commit
 
 研究采用“规范定义—参考实现—受控实验—篡改验证—故障注入”的方法：
 
-1. 先冻结 Manifest、Merkle v1 和 ReleaseCommitment 规范；
+1. 先冻结清单、病例分片、两层 Merkle 树和 ReleaseCommitment 规范。Merkle v1 用于历史兼容和扁平对照。
 2. 使用 Python 生成参考摘要和测试向量；
 3. 使用 C# 和 Rust C ABI 读取同一组向量，并与 Python 参考结果逐项比较；
 4. 在 1K、10K、100K 文件规模下重复测试；
@@ -403,7 +403,7 @@ S_bundle_offline(target H) ≈ Σ(M_t+D_t) + O(H) 个引用
 
 预期验证：内容寻址减少重复文件存储，Changeset 减少版本变化记录规模，完整 Manifest 保证恢复不依赖长链条重放。Commit 创建和 Release 存证分别计时，以验证链上失败不会破坏已形成的完整快照。
 
-补充控制：三组使用相同输入、硬件、缓存状态及文件/快照完整性校验强度；第二组也保存相同完整快照，才能隔离 Changeset 的记录/查询收益。“不叠加 Changeset”仅是空间/查询消融基线，不能称为满足 Manifest v3 全部变化承诺的可发布系统；若要求三组均满足正式 v3，则必须都保留 Changeset，将该项作为共同成本另列。全量文件复制是朴素基线，不能代表 Git。
+三组使用相同输入、硬件、缓存状态及文件和快照完整性校验强度。第二组也保存相同完整快照，才能隔离 Changeset 的记录与查询收益。去掉 Changeset 仅用于比较空间与查询开销。按 D-091 发布时必须保留 Changeset，在可发布方案中将其作为共同成本另列。全量文件复制是朴素基线，不能代表 Git。
 
 以当前成员规模 N_t 为 1K、10K、100K 的目标档位，采用**交叉轴实验矩阵**控制 `N_t`、变化比例 `Δ_t/N_(t−1) = 0.1%/1%/10%` 与历史深度 `H = 1、10、100`：`N_t = 1K/10K` 执行完整 `(Δ_t/N_(t−1), H)` 组合（每组至少 5 次独立运行）；`N_t = 100K` 在 `H = 1/10` 下覆盖 `0.1%/1%/10%`（每组至少 5 次独立运行，完整支撑 1K/10K/100K 三档规模拟合、斜率、R²、残差诊断及 CPU/I/O 拆分），而 `100K × H = 100`（固定 `Δ_t/N_(t−1) = 1%`）作为单次或固定资源预算的边界压力测试，避免全笛卡尔积在 100K 规模下导致无意义的存储与时间爆炸；同时保留 N_0、N̄ 和实际逐版 N_t。分别报告新增文件字节、Changeset 字节、全量快照/数据库写入量、Commit p50/p95、Manifest 规范化时间、Diff/历史查询与索引重建时间；冷/热缓存分开。Release 当前快照复核与历史重放分开计时，不能通过降低校验强度制造性能差异。整体 Commit 不预设 O(Δ)。E1a—E1d 分别隔离索引派生、引用竞争、清单读取与 L0 局部重算。
 
@@ -539,7 +539,7 @@ B 的工作负载必须包括服务端 UUIDv7 单进程顺序生成、多进程�
 
 ### E4：区块链存证、故障恢复和篡改检测
 
-Changeset 经 Manifest v3 的 changeset_digest 与 ReleaseCommitment 绑定。以链上或可信后代摘要为外部参照，完整验证包括原始证据获取、父链校验和重放；不能只比较同库副本。验证器使用离线证据包或授权下载，不读取业务数据库或派生索引来补全 ObjectState。操作者记录不可篡改与身份真实性分开评价，机构钱包不等于个人签名。
+Changeset 经 Manifest v4 的 `changeset_digest` 与 ReleaseCommitment 绑定。以链上或可信后代摘要为外部参照，完整验证包括原始证据获取、父链校验和重放。只比较同库副本不能提供外部参照。验证器使用离线证据包或授权下载，不读取业务数据库或派生索引来补全 ObjectState。操作者记录不可篡改与身份真实性分开评价，机构钱包不能证明个人签名。
 
 普通 Release 按 D-066 仅复核当前文件、候选摘要及本次 Changeset，不执行根至目标重放；这里的完整历史验证是独立任务。Release 成功不能代替独立验证 PASS。两条路径分别计量，保留相同冻结值只比对不回写的 D-035 规则。
 
@@ -771,7 +771,7 @@ P1 增加单 main、多用途分支分散写入、同用途分支集中写入三
 2. 文件内容和完整 Manifest 保存在链下；
 3. 正式存证固定使用 SHA-256；
 4. BLAKE3 只作为性能研究算法；
-5. Manifest 使用稳定 `object_id`，文件列表按 `object_id` 排序；
+5. 对象使用稳定 `object_id`。Manifest v4 按病例引用分片，分片内的文件条目按 `object_id` 排序。扁平对照 v3 按全局 `object_id` 排序。
 6. 字节级完整性和医学语义差异分开；
 7. 链上保存 ReleaseCommitment 和必要摘要；
 8. 发布采用 Transactional Outbox、Temporal 和幂等业务键；
@@ -808,6 +808,8 @@ Scion 的变化规模成本来自以变更记录取代提交中的完整 tree �
 资料：[Git objects](https://git-scm.com/book/en/v2/Git-Internals-Git-Objects)、[Git snapshots](https://git-scm.com/book/en/v2/Getting-Started-What-is-Git%3F)、[git-update-ref](https://git-scm.com/docs/git-update-ref)、[Scion 官方说明](https://www.anthropic.com/research/redesigning-source-control)（2026-10-13 发布、10-15 更新，2026-11-09 查阅）。论文采用 research canonical URL；页面栏目为 Engineering，engineering 路径为别名，栏目名称不能用来改写引用路径。表中采用方案及实验阈值为本项目设计取舍，不是 Scion 的结论。
 
 ## 18. 当前验证范围
+
+工程阶段的证据见[分阶段核验索引](./reviews/README.md)。下列日期对应开工前的协议与原型验收，系统级结果从[研究实验索引](./reviews/stage3/README.md)查阅。
 
 - 2026-12-26（D-091 病例分片双层 `Manifest v4` + `CaseShard v1` + `Merkle v2` 协议升级）：经用户明确批准升级清单与 Merkle 协议（保留 `Changeset v1`/`ObjectState v1`/`Subset Manifest v1`、42 表总数与合约 12 参数 ABI 形状不变，保留 `archive-v1/v2/v3` 与 `l0-v1` 作扁平基线对照）；落地 `docs/reference/manifest_v4.py`（6/6 PASS）、`docs/fixtures/archive-v4/`（68/68 PASS）、Rust 原生核与 C ABI `mvm_merkle_v2_root_from_shards`/`mvm_verify_merkle_v2_proof`（`cargo test --locked` 12/12 PASS）、`AnchorRegistry.sol` 成对 `(0x0400,0x0200)|(0x0300,0x0100)` 校验（Foundry v1.11.0 + Solc 0.8.28 **15/15 PASS**）、42 表 `greenfield-baseline.sql` 分片列与成对约束（原生 PG 16.6 全量 + D-091 专项全 PASS），以及 OpenAPI **59 paths / 69 operations / 117 schemas / 35 error codes**（含 `/commits/{commit_id}/shards`）实跑校验与前端 TypeScript 类型检查全通过。
 - 2026-12-26（D-090 Git+Scion 融合增强与全栈工具链/合约闭环）：在五段冻结协议与 42 表物理表总数零改动前提下，将临床语义稀疏虚拟挂载（`views:resolve`）、病例级 544 B Merkle 抽检（`MERKLE_TREE` 派生索引 + `proofs/merkle`）、人机双轨 WAL 与 Antique 风格语义异常折叠审阅（`workspace_changes.actor_kind`/`source_layer`/`provenance_meta` + `StagingPreview.semantic_triage`）、防病人/像素泄露门禁（`splits:validate` + `409 SUBJECT_SPLIT_LEAKAGE` + `StageRequest.source_layers`）、病例撤回爆炸半径反演与一键合规清理工作区（`blast-radius` + `redaction-workspace`）及零信任三层 CAS 缓存拓扑全部纳入契约与研究方案；OpenAPI 3.1 升级至 **58 paths / 68 operations / 115 schemas / 35 error codes** 并通过未打桩 `validate_contracts.py`（含 `openapi-spec-validator 0.9.0` 元模式校验）与 `apps/web` TypeScript 类型生成/检查；`greenfield-baseline.sql` 经隔离原生 PostgreSQL 16.6 验证全部 42 表结构及 D-090 新增列/索引/`MERKLE_TREE` 触发器分支；宿主机补齐 Python 3.12、Node、.NET 10 NuGet 缓存、嵌入式 PG 16.6 与 **Foundry v1.11.0 + Solc 0.8.28**（`preflight-check.ps1` `PASS=12, MISSING=0, FAIL=0`），修复测试文件 3 处既有问题后 `packages/contracts/` **14/14 Foundry 测试全部通过**（含 256 轮 fuzz 与 64×32 轮 invariant）；三语言协议核 163/163 PASS、`crates/hash-engine` 11/11 PASS、`oidc-mock` 6/6 PASS。

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\MedProvenance.Protocol\MedProvenance.Protocol.csproj" />
+    <PackageReference Include="fo-dicom" />
+  </ItemGroup>
+</Project>

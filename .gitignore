@@ -19,6 +19,7 @@ build/
 # Node.js / Next.js
 node_modules/
 apps/web/.next/
+apps/web/.node-home.local
 apps/web/out/
 apps/web/next-env.d.ts
 apps/web/src/lib/api-schema.d.ts
@@ -62,6 +63,7 @@ crates/hash-engine/target/
 infra/docker/besu/generated/
 infra/docker/besu/keys/
 infra/docker/besu/trust-root.json
+infra/docker/monitoring/events/
 
 # Contract validation scratch / embedded postgres runtime
 docs/contracts/.native-validation/*

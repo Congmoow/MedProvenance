@@ -1,8 +1,8 @@
 [project]
 name = "mvm-platform-workspace"
-version = "0.1.0"
+version = "1.0.0"
 license = "Apache-2.0"
-description = "Blockchain-anchored medical imaging dataset management and version traceability platform (Stage 0 Monorepo workspace)."
+description = "MedProvenance workspace for versioned medical imaging datasets, evidence verification and research provenance."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []

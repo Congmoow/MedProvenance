@@ -12,7 +12,7 @@
 //!   `MVM_STATUS_INTERNAL_PANIC`.
 
 use crate::error::HashEngineError;
-use crate::hashing::hash_file_sha256_raw;
+use crate::hashing::hash_file_sha256_until;
 use crate::protocol::{
     canonical_jcs, merkle_leaf_hash_v1_bytes, merkle_tree_summary_v2, sha256_canonical_jcs_bytes,
     verify_merkle_v2_inclusion_proof_bytes, MerkleV1Builder,
@@ -29,6 +29,164 @@ pub const MVM_STATUS_INVALID_MERKLE_INPUT: i32 = 4;
 pub const MVM_STATUS_DUPLICATE_OBJECT_ID: i32 = 5;
 pub const MVM_STATUS_IO_ERROR: i32 = 6;
 pub const MVM_STATUS_INTERNAL_PANIC: i32 = 7;
+pub const MVM_STATUS_CANCELLED: i32 = 8;
+
+/// 对即将交付给调用者的同一段字节复核摘要，避免校验路径后再次打开文件。
+///
+/// # Safety
+/// 输入在本次调用中保持只读且长度有效。输出必须至少有 32 个可写字节。
+#[no_mangle]
+pub unsafe extern "C" fn mvm_sha256_bytes(input: *const u8, len: usize, output: *mut u8) -> i32 {
+    use sha2::{Digest, Sha256};
+    guarded(|| {
+        if output.is_null() || (input.is_null() && len != 0) {
+            return MVM_STATUS_NULL_POINTER;
+        }
+        let raw = if len == 0 {
+            &[][..]
+        } else {
+            unsafe { slice::from_raw_parts(input, len) }
+        };
+        let value = Sha256::digest(raw);
+        unsafe {
+            ptr::copy_nonoverlapping(value.as_ptr(), output, 32);
+        }
+        MVM_STATUS_OK
+    })
+}
+
+/// E3 的定长测量结构，不向日志返回源路径。
+#[repr(C)]
+pub struct MvmFileMeasurement {
+    pub size: u64,
+    pub io_ns: u64,
+    pub hash_ns: u64,
+    pub elapsed_ns: u64,
+    pub digest: [u8; 32],
+}
+
+/// 每次只测一种算法。0 代表 SHA-256，1 代表仅供研究的 BLAKE3。
+/// 路径按 UTF-8 编码并以单个 NUL 分隔，无末尾分隔符。
+///
+/// # Safety
+/// 输入在本次调用期间须保持有效。output 指向可写入 count 条记录的连续缓冲区。
+#[no_mangle]
+pub unsafe extern "C" fn mvm_benchmark_hash_files_single(
+    input: *const u8,
+    len: usize,
+    count: usize,
+    algorithm: u8,
+    workers: usize,
+    output: *mut MvmFileMeasurement,
+) -> i32 {
+    guarded(|| {
+        if output.is_null() || input.is_null() {
+            return MVM_STATUS_NULL_POINTER;
+        }
+        let algorithm = match algorithm {
+            0 => "SHA-256",
+            1 => "BLAKE3",
+            _ => return MVM_STATUS_INVALID_MERKLE_INPUT,
+        };
+        let paths = match unsafe { read_utf8_slice(input, len) } {
+            Ok(s) => s.split('\0').collect::<Vec<_>>(),
+            Err(status) => return status,
+        };
+        if count != paths.len() || paths.iter().any(|path| path.is_empty()) || workers == 0 {
+            return MVM_STATUS_INVALID_MERKLE_INPUT;
+        }
+        let rows =
+            match crate::hashing::benchmark_hash_files_single(&paths, algorithm, Some(workers)) {
+                Ok(rows) => rows,
+                Err(error) => return error_to_status(&error),
+            };
+        for (i, row) in rows.iter().enumerate() {
+            let Some(text) = &row.digest else {
+                return MVM_STATUS_IO_ERROR;
+            };
+            let mut digest = [0_u8; 32];
+            for (n, slot) in digest.iter_mut().enumerate() {
+                let Ok(b) = u8::from_str_radix(&text[2 * n..2 * n + 2], 16) else {
+                    return MVM_STATUS_INTERNAL_PANIC;
+                };
+                *slot = b;
+            }
+            let measured = MvmFileMeasurement {
+                size: row.size_bytes,
+                io_ns: (row.io_time_ms * 1e6).round() as u64,
+                hash_ns: (row.hash_time_ms * 1e6).round() as u64,
+                elapsed_ns: (row.total_time_ms * 1e6).round() as u64,
+                digest,
+            };
+            unsafe {
+                output.add(i).write(measured);
+            }
+        }
+        MVM_STATUS_OK
+    })
+}
+
+/// 缓存取件使用分块更新，避免重新按路径打开已验证的文件。
+pub struct MvmSha256State(sha2::Sha256);
+
+#[no_mangle]
+pub extern "C" fn mvm_sha256_stream_new() -> *mut MvmSha256State {
+    catch_unwind(|| Box::into_raw(Box::new(MvmSha256State(sha2::Sha256::default()))))
+        .unwrap_or(ptr::null_mut())
+}
+
+/// # Safety
+/// state 必须是未释放且无并发访问的上下文，input 指向 len 个可读字节。
+#[no_mangle]
+pub unsafe extern "C" fn mvm_sha256_stream_update(
+    state: *mut MvmSha256State,
+    input: *const u8,
+    len: usize,
+) -> i32 {
+    use sha2::Digest;
+    guarded(|| {
+        if state.is_null() || (input.is_null() && len > 0) {
+            return MVM_STATUS_NULL_POINTER;
+        }
+        if len > 0 {
+            unsafe {
+                (*state).0.update(slice::from_raw_parts(input, len));
+            }
+        }
+        MVM_STATUS_OK
+    })
+}
+
+/// # Safety
+/// state 须保持有效且独占。output 指向 32 个可写字节。调用完成后仍需释放上下文。
+#[no_mangle]
+pub unsafe extern "C" fn mvm_sha256_stream_finish(
+    state: *mut MvmSha256State,
+    output: *mut u8,
+) -> i32 {
+    use sha2::Digest;
+    guarded(|| {
+        if state.is_null() || output.is_null() {
+            return MVM_STATUS_NULL_POINTER;
+        }
+        let value = unsafe { (*state).0.finalize_reset() };
+        unsafe {
+            ptr::copy_nonoverlapping(value.as_ptr(), output, 32);
+        }
+        MVM_STATUS_OK
+    })
+}
+
+/// # Safety
+/// 仅可传入本库分配且尚未释放的上下文，释放后不得再次调用。
+#[no_mangle]
+pub unsafe extern "C" fn mvm_sha256_stream_free(state: *mut MvmSha256State) {
+    if !state.is_null() {
+        let _ = catch_unwind(AssertUnwindSafe(|| unsafe {
+            drop(Box::from_raw(state));
+        }));
+    }
+}
 
 /// Opaque handle backing the streaming Merkle v1 C ABI builder.
 pub struct MvmMerkleBuilderHandle {
@@ -211,6 +369,33 @@ pub unsafe extern "C" fn mvm_hash_file_sha256(
     out_io_ns: *mut u64,
     out_hash_ns: *mut u64,
 ) -> i32 {
+    unsafe {
+        mvm_hash_file_sha256_cancelable(
+            path_ptr,
+            path_len,
+            out_digest_32,
+            out_size_bytes,
+            out_io_ns,
+            out_hash_ns,
+            None,
+        )
+    }
+}
+
+/// 在打开文件前和每次读取之前同步检查取消。返回 8 时不交付部分摘要。
+///
+/// # Safety
+/// 指针长度与 mvm_hash_file_sha256 一致。回调必须在调用期间有效，不得向外抛出异常。
+#[no_mangle]
+pub unsafe extern "C" fn mvm_hash_file_sha256_cancelable(
+    path_ptr: *const u8,
+    path_len: usize,
+    out_digest_32: *mut u8,
+    out_size_bytes: *mut u64,
+    out_io_ns: *mut u64,
+    out_hash_ns: *mut u64,
+    cancelled: Option<extern "C" fn() -> u8>,
+) -> i32 {
     guarded(|| {
         if path_ptr.is_null() || path_len == 0 || out_digest_32.is_null() {
             return MVM_STATUS_NULL_POINTER;
@@ -219,8 +404,9 @@ pub unsafe extern "C" fn mvm_hash_file_sha256(
             Ok(s) => s,
             Err(code) => return code,
         };
-        match hash_file_sha256_raw(path) {
-            Ok(outcome) => {
+        match hash_file_sha256_until(path, || cancelled.is_some_and(|cb| cb() != 0)) {
+            Ok(None) => MVM_STATUS_CANCELLED,
+            Ok(Some(outcome)) => {
                 unsafe {
                     ptr::copy_nonoverlapping(outcome.digest.as_ptr(), out_digest_32, 32);
                     if !out_size_bytes.is_null() {

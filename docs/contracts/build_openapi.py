@@ -1,9 +1,12 @@
 """生成 OpenAPI 3.1 契约；不生成业务实现。运行后必须执行 validate_contracts.py。"""
+import json
 from pathlib import Path
 import yaml
 
 OUT = Path(__file__).with_name('openapi.yaml')
 S = {}
+# 内联的新响应不共享 YAML 对象身份，以免重排无关契约的锚点。
+def inline_schema(value): return json.loads(json.dumps(value))
 def ref(name): return {'$ref': '#/components/schemas/' + name}
 def nullable(schema): return {'anyOf': [schema, {'type': 'null'}]}
 def arr(schema): return {'type': 'array', 'items': schema}
@@ -39,6 +42,9 @@ add('DatasetUpdate',{'name':{'type':'string','minLength':1,'maxLength':200},'des
 S['DatasetUpdate']['minProperties']=1
 S['DatasetUpdate']['description']='至少提供一个待更新字段；仅数据集 OWNER 可编辑名称/描述或将 ACTIVE 数据集归档为 ARCHIVED。非法状态转换返回 409 INVALID_STATE_TRANSITION。'
 add('Dataset',{'id':U,'name':STR,'description':STR,'data_type':enum('DICOM','NIFTI','MIXED'),'owner_id':U,'status':enum('ACTIVE','ARCHIVED'),'created_at':T,'updated_at':T})
+S['Dataset']['properties']['membership_role']=enum('OWNER','EDITOR','REVIEWER','VIEWER')
+S['Dataset']['properties'].update(main_commit_id=nullable(U),head_label=nullable(STR),entry_count=N,
+    case_count=N,total_bytes=N,cover_object_id=nullable(U),release_status=nullable(STR))
 add('ObjectUploadRequest',{'file':{'type':'string','format':'binary'},'subject_id':U,'object_type':enum('CASE','IMAGE','ANNOTATION','METADATA','OTHER'),'stable_key':STR,'relative_path':STR,'role':state['role'],'format':state['format'],'metadata_snapshot':ref('MetadataSnapshot')},('format','metadata_snapshot'))
 S['ObjectUploadRequest']['description']='format 和 metadata_snapshot.semantic 仅为可选校验提示。服务端从读回字节独立提取并比对（DICOM 顶层 8 键、精确十进制与 NIfTI 16 元素矩阵/-0.0 归零遵循 D-088），冲突返回 422；验收通过后原子绑定 dataset_file_objects。标注（SEG/NIfTI Mask）须提供 annotation_targets；DICOM-SR 建议归为 role=metadata；.xlsx/.xls/.txt/.xml/.zip 归为 format=OTHER。'
 add('ObjectUpload',{'object_id':V7,'file_object_id':U,'sha256':D,'size_bytes':N,'content_status':{'const':'READY'},'state':ref('ObjectState')})
@@ -67,12 +73,20 @@ add('BatchChangeRequest',{'expected_workspace_lock_version':N,'items':{'type':'a
 S['BatchChangeRequest']['description']='批量记录工作区对象净变化（单批 1–1000 项，单数据库事务原子校验并推进一次 workspace_lock_version，用于 100K 规模批量导入与 Worker/Agent 双轨 WAL 写入）。批内禁止重复 object_id；所有非空 after_state.sha256 均须属于当前数据集且 content_status=READY，任一项失败整体回滚。'
 add('WorkspaceChange',{'id':U,'workspace_id':U,'object_id':U,'change_type':CHANGE,'change_revision':N,'before_state':nullable(ref('ObjectState')),'after_state':nullable(ref('ObjectState')),'actor_kind':ACTOR_KIND,'source_layer':STR,'provenance_meta':PROV_META,'workspace_lock_version':N},('actor_kind','source_layer','provenance_meta'))
 add('BatchChangeResponse',{'workspace_id':U,'workspace_lock_version':N,'recorded_count':N,'items':arr(ref('WorkspaceChange'))})
+LAYER_FILTER={'type':'string','minLength':1,'maxLength':64}
+CHANGE_FILTER=obj({'actor_kind':ACTOR_KIND,'source_layer':LAYER_FILTER,'all_changes':{'type':'boolean'}},('actor_kind','source_layer','all_changes'))
+CHANGE_FILTER['anyOf']=[{'required':['actor_kind']},{'required':['source_layer']},{'required':['all_changes'],'properties':{'all_changes':{'const':True}}}]
+CHANGE_FILTER['description']='对当前净变更取来源与逻辑层交集，或仅传 all_changes=true 选择全部净变更。不得与其他选择器混用。'
 add('StageRequest',{'expected_workspace_lock_version':N,'object_ids':{'type':'array','minItems':1,'maxItems':1000,'uniqueItems':True,'items':U},'stage_all':{'type':'boolean','default':False},'source_layers':{'type':'array','minItems':1,'maxItems':32,'uniqueItems':True,'items':{'type':'string','minLength':1,'maxLength':64}}},('object_ids','stage_all','source_layers'))
 S['StageRequest']['anyOf']=[{'required':['object_ids']},{'properties':{'stage_all':{'const':True}},'required':['stage_all']},{'required':['source_layers']}]
 S['StageRequest']['description']='将指定 object_ids（最多 1000 项）、指定逻辑叠加层（source_layers，如 annotations/curation）或工作区全部未暂存变更（stage_all=true）固定加入 Staging Index；三者至少提供一个。'
 add('UnstageBatchRequest',{'expected_workspace_lock_version':N,'object_ids':{'type':'array','minItems':1,'maxItems':1000,'uniqueItems':True,'items':U},'unstage_all':{'type':'boolean','default':False}},('object_ids','unstage_all'))
 S['UnstageBatchRequest']['anyOf']=[{'required':['object_ids']},{'properties':{'unstage_all':{'const':True}},'required':['unstage_all']}]
 S['UnstageBatchRequest']['description']='批量取消指定 object_ids（最多 1000 项）或全部已暂存项（unstage_all=true），保留工作区未提交编辑并推进一次 workspace_lock_version。'
+for kind in ('StageRequest','UnstageBatchRequest'):
+    S[kind]['properties']['change_filter']=inline_schema(CHANGE_FILTER)
+    S[kind]['anyOf'].append({'required':['change_filter']})
+    S[kind]['description']+='也可单独提供 change_filter，按同一工作区修订一次处理筛选组。'
 add('StagingItem',{'object_id':U,'source_change_revision':N,'before_state':nullable(ref('ObjectState')),'staged_state':nullable(ref('ObjectState')),'staged_state_digest':D,'selected':{'type':'boolean'}})
 add('StagingIndex',{'workspace_id':U,'workspace_lock_version':N,'staging_digest':D,'items':arr(ref('StagingItem'))})
 add('LayerSummary',{'source_layer':STR,'change_count':N})
@@ -102,6 +116,10 @@ for digest in ['manifest_digest','changeset_digest','merkle_root','commitment_di
     for side in ['expected','actual']: vprops[digest+'_'+side] = D if side=='expected' and digest in ['manifest_digest','merkle_root'] else nullable(D)
 add('EvidenceIssue',{'commit_id':U,'component':enum('MANIFEST','CHANGESET','BUNDLE','FILE','CHAIN'),'object_digest':nullable(D),'reason':enum('MISSING','UNREACHABLE','ACCESS_DENIED','MISMATCH','INVALID_SCHEMA'),'message':STR})
 add('VerificationRecord',vprops)
+# 展示和受权取件信息不参与冻结协议字节，字段可选以兼容旧客户端。
+S['DatasetCommitDetail']['properties']['creator_display_name']=STR
+S['DatasetCommitDetail']['properties']['has_release']={'type':'boolean','description':'仅在历史列表中提供，表示读取时是否有 RELEASED 记录。'}
+S['VerificationRecord']['properties'].update(report_download_url=nullable(URL),report_expires_at=nullable(T))
 S['VerificationRecord']['allOf']=[{'if':{'properties':{'completed_at':{'type':'string'}}},'then':{'properties':{'report_object_id':U,'status':enum('PASS','FILE_MISMATCH','MANIFEST_MISMATCH','CHANGESET_MISMATCH','EVIDENCE_MISMATCH','MERKLE_MISMATCH','CHAIN_MISMATCH','INCOMPLETE','ERROR')}},'else':{'properties':{'status':{'const':'RUNNING'},'report_object_id':{'type':'null'}}}}]
 add('EvidenceNode',{'commit_id':U,'manifest_digest':D,'changeset_digest':D,'parent_commit_id':nullable(U),'parent_manifest_digest':nullable(D)})
 add('BundleDescriptor',{'evidence_bundle_schema_version':{'const':'1.0'},'canonicalization_scheme':{'const':'RFC8785-JCS'},'dataset_id':U,'dataset_commit_id':U,'manifest_digest':D,'nodes':arr(ref('EvidenceNode'))})
@@ -146,9 +164,11 @@ add('AuditEvent',{'id':U,'action':STR,'resource_type':STR,'resource_id':U,'creat
 add('IndexItem',{'index_type':enum('OBJECT_HISTORY','CASE_HISTORY','STATS','DIFF','MERKLE_TREE'),'index_digest':D,'payload_digest':D,'payload_download_url':URL,'expires_at':T})
 # D-090: Clinical-Sparse Mount, Merkle Inclusion Proofs, Split Leakage Guard, Subject Blast Radius & Redaction
 add('ClinicalViewFilter',{'case_ids':arr(STR),'roles':arr(state['role']),'formats':arr(state['format']),'modalities':arr(STR),'split_tag':STR,'exclude_quarantined':{'type':'boolean','default':True}},('case_ids','roles','formats','modalities','split_tag','exclude_quarantined'))
+S['ClinicalViewFilter']['properties']['object_ids']={**arr(U),'uniqueItems':True,'description':'与其他筛选条件取交集。省略时不限对象，显式空数组返回空子集。'}
 add('ClinicalViewRequest',{'expected_manifest_digest':D,'filters':ref('ClinicalViewFilter'),'include_download_urls':{'type':'boolean','default':False}},('filters','include_download_urls'))
 S['ClinicalViewRequest']['description']='基于固定 Commit 与 expected_manifest_digest 解析临床语义稀疏视图（供 Proof-Carrying DataLoader / 虚拟挂载 / mvm-cache-daemon 懒加载与实时 SHA-256 校验）。过滤项放 POST Body 避免病例列表进入 URL 日志；不匹配摘要返回 409 MANIFEST_MISMATCH。'
 add('ClinicalViewEntry',{'object_id':U,'case_id':STR,'role':state['role'],'format':state['format'],'relative_path':STR,'sha256':D,'size_bytes':N,'leaf_hash':nullable(D),'content_status':enum('READY','QUARANTINED'),'download_url':nullable(URL),'expires_at':nullable(T)})
+S['ClinicalViewEntry']['properties'].update(metadata_digest=D,semantic_metadata_digest=nullable(D))
 add('ClinicalViewManifest',{'dataset_id':U,'commit_id':U,'manifest_digest':D,'merkle_root':D,'subset_manifest_digest':D,'matched_object_count':N,'excluded_quarantined_count':N,'total_unique_bytes':N,'entries':arr(ref('ClinicalViewEntry')),'next_cursor':nullable(STR),'has_more':{'type':'boolean'}})
 add('CaseShardRef',{'case_id':STR,'entry_count':N,'case_manifest_digest':D,'case_merkle_root':D,'download_url':nullable(URL),'expires_at':nullable(T)},('download_url','expires_at'))
 S['CaseShardRef']['description']='Manifest v4 / Merkle v2 的病例分片承诺引用（D-091）；前 4 个核心字段组成上层树叶子输入（SHA256(0x03 || JCS(case_shard_ref))），download_url/expires_at 仅为在线响应元数据不参与摘要。'
@@ -202,13 +222,29 @@ op('/datasets/{dataset_id}/files','post','uploadFile','FileUpload',201,'FileUplo
 op('/datasets/{dataset_id}/files/preflight','post','preflightDatasetFiles','FilePreflightResponse',200,'FilePreflightRequest',description='数据集作用域秒传预检（只读核对，不产生写副作用；须具备该数据集上传权限并携带 Idempotency-Key）。仅查询当前数据集 dataset_file_objects 与本数据集历史 Commit 成员中的 READY 文件，严禁探测全局 file_objects 或泄露他方数据集文件存在性。')
 op('/datasets/{dataset_id}/workspaces','post','createWorkspace','Workspace',201,'WorkspaceCreate',description='target_ref_id固定工作区所属分支；未提供时使用main。省略base_commit_id时在同一事务绑定当前头。显式null要求空头，UUID要求精确匹配，冲突返回409 REF_MOVED。')
 op('/workspaces/{workspace_id}','get','getWorkspace','Workspace')
-op('/workspaces/{workspace_id}/changes','get','listWorkspaceChanges','WorkspaceChangePage',paged=True,description='分页读取工作区当前未提交变更清单。')
+op('/workspaces/{workspace_id}/changes','get','listWorkspaceChanges','WorkspaceChangePage',paged=True,query=[
+    ('actor_kind',inline_schema(ACTOR_KIND),False),('source_layer',inline_schema(LAYER_FILTER),False),('object_id',inline_schema(U),False),
+    ('expected_workspace_lock_version',inline_schema(N),False)],
+    description='分页读取当前净变更。筛选条件取交集，游标绑定修订、筛选及响应格式。指定修订已过期时返回 409 WORKSPACE_MOVED。显式请求 workspace-review 格式可取得匹配总数和当前页各对象的暂存修订，不含完整元数据。')
+review_item=obj({'id':U,'object_id':U,'case_id':STR,'relative_path':STR,'change_type':CHANGE,
+    'change_revision':N,'actor_kind':ACTOR_KIND,'source_layer':STR,'staged_change_revision':nullable(N)})
+review_page=obj({'workspace_id':U,'workspace_lock_version':N,'total_count':N,
+    'items':arr(review_item),'next_cursor':nullable(STR),'has_more':{'type':'boolean'}})
+paths['/workspaces/{workspace_id}/changes']['get']['responses']['200']['content']['application/vnd.medprovenance.workspace-review+json']={'schema':inline_schema(review_page)}
 op('/workspaces/{workspace_id}/changes','post','recordChange','WorkspaceChange',201,'ChangeRequest',description='记录单个工作区对象净变化；after_state.sha256 必须为 READY 且已通过 dataset_file_objects 绑定至当前数据集或存在于当前数据集历史 Commit 成员中，未绑定返回 422 FILE_NOT_IN_DATASET，已隔离返回 409 FILE_QUARANTINED（无权访问返回 403 FORBIDDEN）。')
 op('/workspaces/{workspace_id}/changes:batch','post','recordChangesBatch','BatchChangeResponse',200,'BatchChangeRequest',description='批量记录工作区对象净变化（单批 1–1000 项，单事务校验并推进一次 workspace_lock_version，供 100K 规模批量导入使用；任一项未绑定/隔离或存在重复 object_id 整体回滚）。')
 op('/workspaces/{workspace_id}/staging','get','getStagingIndex','StagingIndex',description='读取工作区当前暂存索引及其 staging_digest。')
 op('/workspaces/{workspace_id}/staging','post','stageChanges','StagingIndex',200,'StageRequest',description='将指定 object_ids（最多 1000 项）或全部变更（stage_all=true）固定加入 Staging Index。')
 op('/workspaces/{workspace_id}/staging:unstage-batch','post','unstageChangesBatch','StagingIndex',200,'UnstageBatchRequest',description='批量取消指定 object_ids（最多 1000 项）或全部已暂存项（unstage_all=true），保留工作区未提交编辑。')
+for route in ('staging','staging:unstage-batch'):
+    operation=paths['/workspaces/{workspace_id}/'+route]['post']
+    operation['description']+='可按 change_filter 选择净变更组。显式请求 staging-receipt 格式仅返回工作区、修订、摘要与暂存总数。'
+    operation['responses']['200']['content']['application/vnd.medprovenance.staging-receipt+json']={'schema':inline_schema(obj({
+        'workspace_id':U,'workspace_lock_version':N,'staging_digest':D,'selected_object_count':N}))}
 op('/workspaces/{workspace_id}/staging/preview','get','previewStaging','StagingPreview')
+review_preview=obj({'preview':ref('StagingPreview'),'samples':arr(obj({
+    'object_id':U,'case_id':STR,'relative_path':STR}))})
+paths['/workspaces/{workspace_id}/staging/preview']['get']['responses']['200']['content']['application/vnd.medprovenance.workspace-review+json']={'schema':inline_schema(review_preview)}
 op('/workspaces/{workspace_id}/commit','post','createCommit','CommitRequest',202,'CommitCreate')
 op('/commit-requests/{request_id}','get','getCommitRequest','CommitRequest')
 op('/workspaces/{workspace_id}/refresh','post','refreshWorkspace','Workspace',200,'RefreshRequest')
@@ -246,6 +282,12 @@ add('AuthConfiguration',{'issuer':URL,'client_id':STR,'audience':STR})
 op('/auth/configuration','get','getAuthConfiguration','AuthConfiguration',description='返回部署固定的机构身份提供方和公共客户端配置。Web 使用授权码及 PKCE 登录，API 校验签发方、受众、有效期和本地用户状态。')
 paths['/auth/configuration']['get']['security']=[]
 add('ViewerSource',{'commit_id':U,'object_id':U,'sha256':D,'format':state['format'],'content_url':URL,'expires_at':T})
+S['ViewerSource']['properties'].update(thumbnail_url=nullable(URL),modality=nullable(STR),
+    dicom_json_url=nullable(URL),report_outline=nullable(STR),annotation_targets=nullable(arr(ref('AnnotationTarget'))),
+    frame_count=nullable(N),study_uid=nullable(STR),series_uid=nullable(STR),
+    qc_status=enum('NOT_REQUIRED','PENDING','PASS','REVIEW','QUARANTINED'),
+    overlay_alignment=enum('NOT_APPLICABLE','MATCH','REVIEW'),
+    rendering=enum('DICOM_VOLUME','DICOM_2D','NIFTI_VOLUME','REPORT','MASK','OTHER'))
 op('/datasets/{dataset_id}/commits/{commit_id}/objects/{object_id}/viewer','get','resolveViewer','ViewerSource',description='固定快照内定位成员后返回带权限检查的浏览代理 URL，详见影像接入契约。')
 op('/users/me','get','getCurrentUser','UserProfile')
 op('/datasets/{dataset_id}/members','get','listMembers','MemberPage',paged=True,description='数据集 OWNER 查看权限清单。')

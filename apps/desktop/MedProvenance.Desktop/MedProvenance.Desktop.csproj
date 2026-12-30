@@ -9,6 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\MedProvenance.Protocol\MedProvenance.Protocol.csproj" />
+    <ProjectReference Include="..\..\..\src\MedProvenance.Imaging\MedProvenance.Imaging.csproj" />
+    <ProjectReference Include="..\..\..\src\MedProvenance.Chain\MedProvenance.Chain.csproj" />
     <ProjectReference Include="..\..\..\src\MedProvenance.HashInterop\MedProvenance.HashInterop.csproj" />
   </ItemGroup>
   <ItemGroup>

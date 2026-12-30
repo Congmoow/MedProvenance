@@ -1,14 +1,14 @@
 # 基于区块链存证的医学影像数据集管理与可信版本追溯平台
 
-本毕业设计旨在开发一个**面向医学影像科研团队的桌面科研工作台 + Web 审阅与专业影像门户**，对 DICOM 与 NIfTI 影像、标注文件及相关元数据提供统一管理。研究人员可在 Avalonia 桌面端整理本地数据、按需选择本次提交的修改、创建数据集版本、比较差异或离线核验；审核人员可在 Next.js Web 端查看报告、审批发布、追溯血缘并通过 OHIF/NiiVue 进行研究级影像检视。
+本毕业设计旨在开发一个**面向医学影像科研团队的桌面科研工作台 + Web 审阅与专业影像门户**，对 DICOM 与 NIfTI 影像、标注文件及相关元数据提供统一管理。研究人员可在 Avalonia 桌面端整理本地数据、按需选择本次提交的修改、创建数据集版本、比较差异或离线核验。审核人员可在 Next.js Web 端查看报告、复核发布结果、追溯血缘并通过 OHIF/NiiVue 进行研究级影像检视。
 
 项目的核心目标是让科研所用数据能够**“说得清楚、找得回来、核验一致”**——即随时能够明确回答：**实验究竟使用了哪个数据版本、包含哪些病例和文件、后续经历了哪些修改，以及当前拿到的数据是否仍与正式发布时完全一致。**
 
-> **当前阶段为 Stage 0，采用 D-091 作为开工基线。** 仓库包含协议规范、参考实现、可执行契约、工程骨架和开发环境。医学影像只保存在本地，标准验收使用合成样本和冻结向量。
+> **协议基线为 D-091。** 桌面工作台与 [Web 审阅门户](apps/web/README.md)共用真实 API。可在桌面导入、版本化和离线核验，在浏览器复核影像、登记实验与追溯撤回影响。[本地运行与验收](tests/MedProvenance.Integration.Tests/README.md)使用隔离服务和合成输入，真实样本检查单独启用。[Stage 3 复演手册](docs/11-research-deployment-and-reproduction.md)给出研究环境和实测步骤。[研究结果与讨论](docs/12-research-results-and-discussion.md)汇总收益、瓶颈与适用范围。[Stage 4 科研复演](docs/13-research-pipeline-replay.md)演示如何从固定实验输入重新生成一份合成 NIfTI 裁剪结果。
 >
-> [首次检出与完整检查](#81-开工前基线与实施顺序) · [核验记录](docs/reviews/README.md) · [数据集来源](datasets/README.md#数据集来源) · [许可证](LICENSE)
+> [运行与打包](docs/14-engineering-and-release.md) · [Stage 5 工程验收](docs/reviews/stage5/README.md) · [首次检出与完整检查](#81-开工前基线与实施顺序) · [核验记录](docs/reviews/README.md) · [数据集来源](datasets/README.md#数据集来源) · [许可证](LICENSE)
 >
-> 当前协议为 `Manifest v4 + CaseShard v1 + Merkle v2`，保留 v3/v1 作为扁平对照。下一阶段从认证、真实依赖探测和 SQL-First 持久化开始，依次接入影像导入、提交、发布与独立核验。详见[目标架构](docs/09-target-architecture-and-transition-plan.md)和[分阶段交付](docs/02-system-overall-design.md#12-分阶段交付)。
+> 当前协议为 `Manifest v4 + CaseShard v1 + Merkle v2`，保留 v3/v1 作为扁平对照。[Web 设计原型](design-prototypes/web-portal/README.md)使用模拟数据独立运行。正式门户和领域扩展按[分阶段开发与验收方案](docs/10-development-roadmap.md)推进。
 
 ## 1. 为什么要做这个项目
 
@@ -133,7 +133,7 @@ flowchart TD
 | **认证与签名** | OIDC IdP（`dev`/`test` 轻量 Mock）、独立 C# Signer（mTLS） | 统一身份认证、机构发布钱包私钥隔离托管、Worker-only mTLS 与链上 nonce 串行管理 |
 | **医学影像浏览** | Orthanc、DICOMweb、OHIF Viewer、NiiVue | DICOM 影像接入与研究级 MPR/3D 在线浏览、NIfTI 影像预览与双 Commit 对比 |
 | **摘要计算** | Rust C ABI（`src/ffi.rs` + 流式 Merkle 句柄）、C# P/Invoke、Python `ctypes`/`cffi`、Rayon | 线程本地 64 KiB 流式文件指纹、受限 JCS、Manifest 规范化及流式/L0 Merkle 摘要树纯计算 |
-| **异步工作流** | Temporal、C# Worker（`mvm-default`）、Python Worker（`mvm-imaging-qc`/`mvm-research-pipeline`） | C# Worker 驱动正式发布、完整性验证、证据包、导出、派生索引和链上回执对账；Python Worker 专攻 `pydicom` 像素级 PHI 扫描、`nibabel`/`SimpleITK` 3D 空间核查与 `MONAI` 科研流水线 |
+| **异步工作流** | Temporal、C# Worker（`mvm-default`）、Python Worker（`mvm-imaging-qc`/`mvm-research-pipeline`） | C# Worker 驱动正式发布、完整性验证、证据包、导出、派生索引和链上回执对账；Python Worker 分队列处理像素文字风险、三维空间质检和单次 SimpleITK 合成影像裁剪 |
 | **可信存证** | Hyperledger Besu、QBFT、Solidity、Foundry、C# Signer、Nethereum | 存证智能合约、构造白名单防抢注、机构钱包交易提交、nonce 围栏和链上锚定证明查询 |
 | **部署与监控** | Docker Compose（`dev` 最小权限精简栈；`research` 含四节点 QBFT 与可选 Prometheus/Grafana） | 本地开发原型部署、研究实验网络编排与可选可观测性指标采集 |
 
@@ -141,7 +141,7 @@ flowchart TD
 
 当前系统以 **D-091（2026-12-26）** 为现行协议基线，D-086—D-090 的已采纳契约和研究决策均保留：
 - **核心协议与重放分工**：正式协议为 `Manifest v4 + CaseShard v1 + Merkle v2`，`archive-v3` 的扁平 `Manifest v3 + Merkle v1` 仅作论文对照；版本进入 `COMMITTED` 状态要求完整物化快照，常规 `Release` 仅复核当前快照及直接父绑定，而从根版本到目标版本的完整历史证据重放则由“独立完整性验证”与“实验输入登记”承担。
-- **论文主线与扩展策略**：论文围绕“版本与标注的确定性演化、大规模摘要计算成本、可恢复的链上发布”三个核心问题展开；可选扩展优先选择“单次可独立重跑的影像加工”场景。详见[设计决策](docs/05-decision-log.md) · [研究计划](docs/04-research-design-and-open-questions.md)。
+- **论文主线与扩展**围绕版本与标注的确定性演化、大规模摘要计算成本、可恢复的链上发布展开。独立的[合成裁剪复演](docs/13-research-pipeline-replay.md)单列记录，不计入三项正式研究。参见[设计决策](docs/05-decision-log.md)和[研究计划](docs/04-research-design-and-open-questions.md)。
 
 各交付模块的当前进展如下：
 
@@ -151,18 +151,32 @@ flowchart TD
 | **公开医学影像子集（`datasets/`）** | 已就绪 7 个主子集 + 1 个冒烟子集（136 病例、104,835 个真实 DICOM/NIfTI 文件、6.66 GiB、0 解析错误），其中 `prostatex-subset`（111 例、100,633 个 100% 唯一真实 DICOM、4.59 GiB）直接覆盖 `N_t = 1K / 10K / 100K` 全真实临床规模实验，并与 `~540 KiB` CT 子集形成真实跨 `B` 对照，同时支撑跨数据集零泄露去重验收与 C#/Python 语义一致性黄金样片 |
 | **版本操作 Python 参考实现与冻结测试向量** | 37 项版本行为测试、6 项 Manifest v4 测试、10 项 L0 测试、`archive-v1`、`archive-v3`、`archive-v4` 向量及 5 段冻结协议哈希校验通过 |
 | **数据库契约（42 表绿地基线）** | `greenfield-baseline.sql`（0 条 `NOT VALID`）、语句级 `COPY` 触发器、`READY`/`PURGED` 门禁、D-090/D-091 约束和最小权限运行角色，均已在隔离的原生 PostgreSQL 16.6 中验证；历史升级链不属于现行开工入口 |
-| **OpenAPI 3.1 与服务间契约** | 共定义 59 paths / 69 ops / 117 schemas / 35 error codes；端点、错误码和 D-091 分片接口已通过契约生成与校验脚本，真实 HTTP 服务尚未实现 |
-| **Rust 协议与流式哈希核（`crates/hash-engine/`）** | 已落地线程本地 64 KiB 流式 `SHA-256`/`BLAKE3`、Windows 长路径词法规整回退、单算法隔离基准 `benchmark_hash_files_single`、受限 JCS、流式 `MerkleV1Builder`、`Merkle v2` 分片根/证明核验与稳定 C ABI（`src/ffi.rs`），`cargo test --locked`（12/12）全部通过；.NET 10 P/Invoke 与 Python `ctypes`/`cffi` 调用端待 Stage 2 接入 |
+| **OpenAPI 3.1 与服务间契约** | 共定义 59 paths / 69 ops / 117 schemas / 35 error codes；端点、错误码和 D-091 分片接口已通过契约生成与校验脚本，发布工作流上下文兼容 v4/v2 与 v3/v1 |
+| **Rust 协议与流式哈希核** | [原生库](crates/hash-engine/README.md)已接入 .NET SafeHandle 和 Python ctypes，保留独立托管运行路径。使用相同向量对照规范字节、分片、包含证明、拒绝结果与取消行为。 |
+| **分片复用与缓存** | 提交时复用与原始证据及候选成员一致的病例分片。单对象与整例均可复核路径。[本机缓存](src/MedProvenance.CacheDaemon/README.md)每次先验授权，可选实验室只读缓存，取件通过后才交付字节。 |
 | **Solidity 存证合约（`packages/contracts/`）** | 已实现含构造期 `authorizedPublishers` 白名单与 `(0x0400,0x0200)\|(0x0300,0x0100)` 双协议校验的 `AnchorRegistry.sol` 及 15 项 Foundry 测试；宿主机 Foundry v1.11.0 + Solc 0.8.28 全量 `15/15 PASS` |
 | **开发环境与预检** | [统一检查脚本](infra/scripts/stage0-check.ps1) 串联契约、各语言工程和 Compose 配置检查。开发栈为应用、Temporal 和 MinIO 设置不同的访问权限 |
-| **桌面端、后端与 Web** | 已建立含测试在内的 13 个 .NET 项目和 Web 骨架。现有 API 提供健康及协议元数据，69 项业务操作与跨服务流程待实施 |
-| **1K、10K、100K 交叉轴研究实验** | L0 内存合成算法核已完成基准测量；涉及真实文件、数据库、并发及四节点 QBFT 的系统级实验结论待 Stage 3 实测产出 |
+| **桌面端、后端与 Web** | [69 项操作](docs/10-development-roadmap.md#9-业务接口分工)已注册。桌面和 Web 在相同快照上联合验收，覆盖成员、分片、发布、实验登记和病例撤回。可复查[运行时接口检查](tests/MedProvenance.Integration.Tests/run_routes.py)与[浏览器测试](apps/web/tests/portal.mjs)。 |
+| **Web 设计原型** | [六个视图与评审场景](design-prototypes/web-portal/README.md)已合入。正式门户在 `apps/web/` 实现，[双端验收计划](docs/10-development-roadmap.md#六个视图的验收)逐一说明所需接口与验证动作 |
+| **1K、10K、100K 交叉轴研究实验** | [实测与复算索引](docs/reviews/stage3/README.md)覆盖 188 组数据库竞争、150 个摘要批次和 41 个在线历史检查点等，包含原始统计、23 张复算表、7 张图和[答辩记录](docs/reviews/stage3/defense.md)。真实 MR 的逐文件复核和合成快照的四节点 QBFT 发布分开执行。 |
 
 > **当前参考实现边界说明**：现行 Python 参考实现主要用于检验核心协议与单进程版本操作规则，尚未连接真实的 DICOM/NIfTI 文件处理、持久化数据库、HTTP 服务或链上节点。当前已通过测试的确切范围，请以[实施记录](docs/07-version-control-implementation.md)和[核验基线索引](docs/reviews/README.md)为准。
 
-**最终毕业设计预期交付物**包括：Avalonia 桌面科研工作台、Next.js Web 审阅与影像门户、.NET 业务主干、版本与发布协议规范、完整源代码及部署说明、正确性与性能实验材料，以及基于上述证据撰写的毕业论文。首版验收应完整贯通**“导入、修改、提交、发布、核验、追溯”**全过程，并完成历史版本恢复与故障场景演示。当前这些业务能力仍属于 Stage 1—3 的实施与验收目标。
+当前工程交付包含 Avalonia 桌面工作台、Next.js 审阅门户、.NET 服务、协议规范、部署与安装脚本及[验收记录](docs/reviews/README.md)。毕业论文、答辩 PPT 和正式演示视频另行安排。
 
 ## 8. 当前可以怎样验证
+
+Windows 上先按[运行指南](docs/14-engineering-and-release.md)准备工具链。在仓库根目录运行 `pwsh -NoProfile -File infra/scripts/start-demo.ps1 -Prepare -Chain -CheckOnly` 即可准备依赖并检查服务。之后用 `pwsh -NoProfile -File infra/scripts/start-demo.ps1 -Desktop -Chain` 同时启动桌面、门户和隔离测试链。
+
+完成[环境准备](#81-开工前基线与实施顺序)及[业务测试依赖](tests/MedProvenance.Integration.Tests/README.md)后，可直接在根目录启动一次独立演示。命令会提供两份合成 DICOM 的目录，并启动桌面科研工作台。无需链上发布时可省略 `--chain`。
+
+```powershell
+.venv/Scripts/python.exe -I -B -X utf8 infra/scripts/demo.py --desktop --chain
+```
+
+同时体验浏览器门户时，在上面的命令末尾添加 `--web`。按[门户说明](apps/web/README.md)准备依赖，打开终端给出的地址，使用内置本机测试身份登录。合成病例只用于联调，不能用于诊断。
+
+点击「连接服务」，创建数据集，选择终端显示的合成目录并导入。在「暂存审阅」写入工作区，选择一份影像暂存并提交。到「版本历史」选择快照，再到「发布存证」和「完整性核验」复核。关闭演示会清理专用数据库、对象存储与临时密钥，只使用演示数据。需要离线复验时，应在关闭前另存证据、原文件、公开信任根及独立固定的摘要。
 
 现阶段可直接运行参考实现的行为测试、L0 算法加速测试及冻结向量校验。环境要求 **Python 3.10+**，仅依赖标准库，请在本 `README.md` 所在的项目根目录下执行：
 
@@ -176,11 +190,11 @@ python -I -B -X utf8 docs/fixtures/archive-v1/verify_vectors.py
 python -I -B -X utf8 docs/reviews/verify_protocol_sections.py
 ```
 
-其中，`-I` 启用隔离模式，`-B` 防止产生字节码缓存，`-X utf8` 固定使用 UTF-8 文本编码。以上为协议与参考实现校验命令；完整业务应用的启动步骤将在后续服务实现后补充。
+其中，`-I` 启用隔离模式，`-B` 防止产生字节码缓存，`-X utf8` 固定使用 UTF-8 文本编码。以上命令只检查协议和参考实现。准备好依赖后，另按[业务验收说明](tests/MedProvenance.Integration.Tests/README.md)运行完整链路。
 
 ### 8.1 开工前基线与实施顺序
 
-完整检查面向 **Windows x64 + PowerShell 7**。请准备 Git、Python 3.12、.NET 10 SDK、Node.js 20+ 与 npm、Rust 和可用的 C++ 链接器、Foundry、Docker Compose。首次安装依赖和下载 Solc 需要网络。检查不需要真实医学影像或部署密钥。
+完整检查面向 **Windows x64 + PowerShell 7**。请准备 Git、Python 3.12、.NET 10 SDK、Node.js 24 LTS（也支持 22.18 及以上的 22.x 版本）与 npm、Rust 和可用的 C++ 链接器、Foundry、Docker Compose。首次安装依赖和下载 Solc 需要网络。检查不需要真实医学影像或部署密钥。
 
 #### 首次检出
 
@@ -188,7 +202,7 @@ python -I -B -X utf8 docs/reviews/verify_protocol_sections.py
 
 ```powershell
 py -3.12 -m venv .venv
-.venv/Scripts/python.exe -m pip install -r docs/contracts/validation/requirements.txt
+.venv/Scripts/python.exe -X utf8 -m pip install -r docs/contracts/validation/requirements.txt
 npm ci --prefix docs/contracts/.native-validation --ignore-scripts
 ```
 
@@ -228,7 +242,7 @@ pwsh -NoProfile -File infra/scripts/stage0-check.ps1 -Strict -Full -NativePostgr
 
 [脚本](infra/scripts/stage0-check.ps1) 会检查工具链与 Compose 配置，运行协议、数据库和各语言测试，并通过 `npm ci` 重装 Web 依赖、生成 API 类型、检查 TypeScript 和 ESLint。`-NativePostgres` 只使用专用临时数据库，结束后停止该实例。重跑报告保存在 `docs/contracts/.native-validation/reports/`，不会覆盖已提交的历史记录。
 
-脚本不会拉起整套业务服务。API 骨架可通过 `/healthz` 与 `/api/v1/system/protocol` 核对进程与协议版本。在真实依赖探测接入前，`/readyz` 即使配置了连接字符串也会返回 `503 DEPENDENCY_UNAVAILABLE`。
+脚本不会拉起整套业务服务。API 可通过 `/healthz` 与 `/api/v1/system/protocol` 核对进程与协议版本。`/readyz` 实际探测数据库和对象存储，未就绪时返回 `503 DEPENDENCY_UNAVAILABLE`。
 
 独立准备对象存储时，可运行 `docker compose -f infra/docker/docker-compose.dev.yml build minio`。首次构建会按 [Dockerfile](infra/docker/minio/Dockerfile) 中固定的提交下载 MinIO 与 mc 官方源码和依赖。部署 Besu 需要另外按[链配置说明](infra/docker/besu/README.md)生成本地密钥和创世配置。
 
@@ -243,7 +257,7 @@ pwsh -NoProfile -File infra/scripts/stage0-check.ps1 -Strict -Full -NativePostgr
 
 | 阅读目的 | 文档入口 |
 |---|---|
-| 确认工程启动后先做什么、用哪些证据验收 | [总体设计 §12 分阶段交付](docs/02-system-overall-design.md#12-分阶段交付) |
+| 确认首轮任务、各阶段依赖与 69 项业务接口分工 | [分阶段开发与验收方案](docs/10-development-roadmap.md) · [总体设计 §12](docs/02-system-overall-design.md#12-分阶段交付) |
 | 查看全套文档的版本状态与总索引 | [文档索引](docs/README.md) |
 | 了解系统功能范围、角色职责和验收条件 | [系统需求规格说明书](docs/01-system-requirements-specification.md) |
 | 了解模块架构职责、API 接口与异步工作流 | [系统总体设计说明书](docs/02-system-overall-design.md) |

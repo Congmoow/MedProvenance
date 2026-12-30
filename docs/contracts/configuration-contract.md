@@ -6,8 +6,8 @@
 
 | 配置 | 首版取值/生成方式 | 唯一权威来源 | 消费与升级 |
 |---|---|---|---|
-| manifest_schema_version | `3.0` / 链上768 | 03冻结协议 | 解析器按显式版本；未知版本拒绝 |
-| merkle_schema_version | `1.0` / 链上256 | 06冻结协议 | 不因缓存实现升级改变 |
+| manifest_schema_version | 正式 `4.0` / 链上 1024，扁平对照 `3.0` / 768 | 03 冻结协议 | 从冻结清单读取，未知版本拒绝 |
+| merkle_schema_version | 正式 `2.0` / 链上 512，扁平对照 `1.0` / 256 | 06 冻结协议 | 只允许 `4.0/2.0` 与 `3.0/1.0` 成对使用 |
 | changeset/object_state/subset schema | `1.0` | 03冻结协议 | 历史原文和向量保留 |
 | builder_version | `mvm-index/1.0.0` | [contract-profile.json](./contract-profile.json) | 载荷字节、排序或算法变更必须升版本；旧缓存不改写，父子使用同版本 |
 | index_schema_version | `1.0` | contract-profile.json，03§4.16.1 | 描述对象格式变更升版本；仅重构且同字节无需升 |

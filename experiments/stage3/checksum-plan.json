@@ -1,0 +1,21 @@
+{
+  "revision": 1,
+  "reason": "thread_clock_resolution",
+  "minimum_bytes": 1073741824,
+  "repeats": 5,
+  "mode": "PYTHON_HASHLIB",
+  "algorithm": "SHA-256",
+  "groups": {
+    "synthetic": 100,
+    "mr": 100,
+    "mixed": 46
+  },
+  "input": "e1e_request_members",
+  "include": "in_memory_digest_and_compare",
+  "exclude": [
+    "file_io",
+    "proof",
+    "request",
+    "decode"
+  ]
+}

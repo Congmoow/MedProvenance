@@ -1,5 +1,4 @@
 using System.Data.Common;
-using MedProvenance.Domain;
 
 namespace MedProvenance.Application.Abstractions;
 
@@ -18,23 +17,16 @@ public interface ISqlConnectionFactory
     ValueTask<DbConnection> OpenRuntimeConnectionAsync(CancellationToken ct = default);
 }
 
+public sealed record StoredBlob(string Bucket, string ObjectKey, string VersionId,
+    string Sha256, long SizeBytes, string? Etag);
+
 public interface IObjectStoragePort
 {
-    Task<bool> ObjectExistsAsync(string bucket, string objectKey, CancellationToken ct = default);
+    Task<StoredBlob> PutAsync(Stream input, string sha256, string mediaType, CancellationToken ct);
+    Task CopyAsync(StoredBlob blob, Stream output, CancellationToken ct);
 }
 
 public interface ISignerClientPort
 {
     Task<bool> ProbeHealthAsync(CancellationToken ct = default);
-}
-
-public sealed record ParsedImagingHeader(
-    ObjectFormat Format,
-    string SemanticMetadataJson,
-    string SemanticMetadataDigest,
-    string TechnicalMetadataJson);
-
-public interface IImagingHeaderParser
-{
-    Task<ParsedImagingHeader> ParseHeaderAsync(Stream stream, string fileName, CancellationToken ct = default);
 }

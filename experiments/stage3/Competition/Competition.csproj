@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>MedProvenance.Competition</AssemblyName>
+    <RootNamespace>MedProvenance.Competition</RootNamespace>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/MedProvenance.Infrastructure/MedProvenance.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

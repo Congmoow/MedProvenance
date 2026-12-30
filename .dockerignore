@@ -16,6 +16,7 @@
 
 # Node / Next.js artifacts
 **/node_modules
+**/.node-home.local
 **/.next
 **/out
 **/dist
