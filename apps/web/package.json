@@ -1,6 +1,6 @@
 {
   "name": "@mvm/web",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "license": "Apache-2.0",
   "description": "Next.js Web Console for the Blockchain-Anchored Medical Imaging Dataset Management and Version Traceability Platform (no client-side wallet/viem dependency; all chain anchoring goes through institutional backend API + signer).",
