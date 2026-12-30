@@ -106,7 +106,7 @@ def trio(ax, series, labels=LABELS):
     ax.legend(loc="upper left", ncols=1)
 
 
-def bars(ax, series, labels=LABELS):
+def bars(ax, series, labels=LABELS, *, value_format=None):
     width = 0.72 / len(series)
     for i, (name, values) in enumerate(series):
         columns = ax.bar(
@@ -119,7 +119,7 @@ def bars(ax, series, labels=LABELS):
         if ax.get_yscale() == "linear":
             ax.bar_label(
                 columns,
-                fmt="%.1f" if max(values) < 100 else "%.0f",
+                fmt=value_format or ("%.1f" if max(values) < 100 else "%.0f"),
                 padding=3,
                 fontsize=8,
                 color=HUES[i],
@@ -476,6 +476,7 @@ def online(data, directory):
             )
         ],
         labels=["H = 1", "H = 10", "H = 100"],
+        value_format="%.1f",
     )
     right.set_title("100K 成员 · 协议材料（MiB，对数轴）", loc="left", pad=13)
     logarithmic(right)

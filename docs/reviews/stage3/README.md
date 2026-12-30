@@ -17,7 +17,22 @@
 | 变更如何归类，标注失效如何处理 | [E2 分类与恢复](e2-restore.md) | [恢复记录](raw/e2.jsonl) · [逐轮结果](tables/diff.csv) · [误报与漏报](tables/classification.csv) |
 | 文件打开、读取和计算分别耗时多少 | [E3 跨语言摘要](e3-hashing.md) | [原定批次](raw/e3.jsonl) · [补测](raw/sensitivity.jsonl) · [分组耗时](tables/hashes.csv) |
 | 故障后会不会重复发布，如何区分缺证与不一致 | [E4 发布与恢复](e4-publication.md) | [发布批次](raw/e4.jsonl) · [独立对照](raw/evidence-controls.jsonl) · [工作流](tables/workflow.csv) · [故障分类](tables/faults.csv) |
+| 历史变长后首次登记需要等多久 | [E4 在线历史](e4-online.md) | [41 个检查点](raw/online.jsonl) · [九组汇总](tables/online.csv) · [205 段计时](tables/online-stages.csv) |
 | 部分证明究竟传了多少字节，撤回后还能否复核 | [E4b 抽检与撤回](e4b-proof-and-withdrawal.md) | [原始记录](raw/e4b.jsonl) · [证明](tables/proofs.csv) · [取包](tables/bundles.csv) · [反查](tables/withdrawal.csv) |
+
+[拟合表](tables/fits.csv)共 314 行，记录规模、分母、波动与残差。[操作表](tables/operations.csv)单列 E1e、E4 和 E4b 的调用次数、失败数与平均耗时，包含演示故障所产生的预期失败。阶段指标存在嵌套，不将调用总时间视作用户等待时间。
+
+## 中断和重试
+
+[中断摘录](raw/failures.jsonl)从各驱动的独立日志提取 4 条允许公开的记录。预期拒绝与进程提前退出分开计数。没有留下完整尝试行的情况另在报告中说明。
+
+| 所在环节 | 已知事实与处理 |
+|---|---|
+| 混合选集试跑 | 试跑因 TypeError 中断。正式组使用已核对过的选集，试跑不进入统计 |
+| 真实 MR 导入 | 首次正式运行遇到连接错误。改为复用回环连接并保持原始幂等键，重启该批次，见 [E1e](e1e-sparse.md) |
+| 四节点恢复 | 第五轮恢复原文后的 FULL 返回 INCOMPLETE，随后单独重跑。原日志未保存故障组件，不倒推具体原因，见 [E4](e4-publication.md) |
+| 关联输入冻结 | 一次登记返回 HTTP 500。原参数重跑成功，独立空结果回归单列，见 [E4b](e4b-proof-and-withdrawal.md) |
+| 其他情况 | [E2](e2-restore.md) 记录临时端口错误。[在线历史](e4-online.md)记录中断后的前缀重建、磁盘预检与续跑。这些情况没有补造失败行或测量时间 |
 
 ## 读数原则
 
