@@ -9,6 +9,7 @@ import time
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from typing import Any
 from urllib.parse import urlencode, urlsplit
@@ -83,16 +84,17 @@ class _Endpoint:
         self._token = token
         self._timeout = timeout
 
-    def request(
-        self, path: str, body: dict | None = None, *, expected: int | None = None
-    ) -> tuple[bytes, dict]:
+    @contextmanager
+    def exchange(
+        self, path: str, body: dict | None, key: str | None
+    ) -> Iterator[http.client.HTTPResponse]:
         token = self._token()
         if not token or any(ch.isspace() for ch in token):
             raise PermissionError("未取得有效访问凭据")
         headers = {"Authorization": "Bearer " + token, "Accept-Encoding": "identity"}
         if body is not None:
             headers.update(
-                {"Content-Type": "application/json", "Idempotency-Key": str(uuid.uuid4())}
+                {"Content-Type": "application/json", "Idempotency-Key": key or str(uuid.uuid4())}
             )
         connection = self._client(self._host, self._port, timeout=self._timeout)
         try:
@@ -103,25 +105,31 @@ class _Endpoint:
                 headers=headers,
             )
             with connection.getresponse() as response:
-                if response.status in (401, 403, 404):
-                    raise PermissionError(f"无权读取固定版本或对象不可见（HTTP {response.status}）")
-                if response.status in (409, 422):
-                    raise IntegrityMismatchError(
-                        f"版本不符、内容已隔离或请求无效（HTTP {response.status}）"
-                    )
-                if response.status != 200:
-                    raise OSError(f"依赖未就绪或响应不可用（HTTP {response.status}）")
-                # 不跟随重定向。数据面只接收完整响应，不接受部分字节。
-                if expected is not None:
-                    if response.length is not None:
-                        require(response.length == expected)
-                    data = response.read(expected + 1)
-                    require(len(data) == expected)
-                else:
-                    data = response.read()
-                return data, {k.lower(): v for k, v in response.getheaders()}
+                yield response
         finally:
             connection.close()
+
+    def request(
+        self, path: str, body: dict | None = None, *, expected: int | None = None
+    ) -> tuple[bytes, dict]:
+        with self.exchange(path, body, None) as response:
+            if response.status in (401, 403, 404):
+                raise PermissionError(f"无权读取固定版本或对象不可见（HTTP {response.status}）")
+            if response.status in (409, 422):
+                raise IntegrityMismatchError(
+                    f"版本不符、内容已隔离或请求无效（HTTP {response.status}）"
+                )
+            if response.status != 200:
+                raise OSError(f"依赖未就绪或响应不可用（HTTP {response.status}）")
+            # 不跟随重定向。数据面只接收完整响应，不接受部分字节。
+            if expected is not None:
+                if response.length is not None:
+                    require(response.length == expected)
+                data = response.read(expected + 1)
+                require(len(data) == expected)
+            else:
+                data = response.read()
+            return data, {k.lower(): v for k, v in response.getheaders()}
 
     def download(self, link: str, expected: int | None = None) -> bytes:
         if not re.fullmatch(r"/api/v1/downloads/[A-Za-z0-9_-]+", link):

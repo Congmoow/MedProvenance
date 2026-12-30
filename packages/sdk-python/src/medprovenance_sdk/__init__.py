@@ -4,8 +4,12 @@ from .dataset import IntegrityMismatchError, ProofCarryingDataset, ProofCarrying
 from .native import FileDigest, NativeError, NativeHashEngine, configured_engine
 from .proof import Member
 from .remote import AuthorizedDataset, ReadStats, SnapshotPin
+from .submission import CommitOutcome, StagedCommit, submit_staged
 
 __all__ = [
+    "CommitOutcome",
+    "StagedCommit",
+    "submit_staged",
     "AuthorizedDataset",
     "Member",
     "ReadStats",

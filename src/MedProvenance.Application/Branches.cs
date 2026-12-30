@@ -170,14 +170,15 @@ public sealed class Branches(PlatformSession db, Workspaces workspaces, History 
             Workspaces.CheckOpen(ws, input.ExpectedWorkspaceLockVersion);
             if (ws.RestoredFromCommitId != null) throw Errors.Conflict(ErrorCodes.RestoreRestartRequired);
             var head = await workspaces.TargetAsync(ws.DatasetId, ws.TargetRefId, true);
-            var before = await SnapshotRows.LoadAsync(db, ws.BaseCommitId);
-            var after = await SnapshotRows.LoadAsync(db, head.TargetCommitId);
-            var staged = await SnapshotRows.LoadStageAsync(db, ws);
             var edits = (await db.ManyAsync<string>("""
                 SELECT jsonb_build_object('object_id',object_id,'change_type',change_type,
                    'before_state',before_state_json,'after_state',after_state_json)::text
                 FROM workspace_changes WHERE workspace_id=@id
                 """, new { id })).Select(CanonicalJson.Decode<Change>).ToArray();
+            // 旧基准仅用于逐项检测编辑冲突，新基准仍需全量校验路径、标注和暂存。
+            var before = await SnapshotRows.LoadAsync(db, ws.BaseCommitId, edits.Select(x => x.ObjectId).ToArray());
+            var after = await SnapshotRows.LoadAsync(db, head.TargetCommitId);
+            var staged = await SnapshotRows.LoadStageAsync(db, ws);
             foreach (var item in edits)
                 if (!Change.Equal(before.GetValueOrDefault(item.ObjectId), after.GetValueOrDefault(item.ObjectId)))
                     throw Errors.Conflict(ErrorCodes.ObjectConflict);
