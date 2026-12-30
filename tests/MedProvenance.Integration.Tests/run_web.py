@@ -183,7 +183,10 @@ def run():
     parser.add_argument("--serve", action="store_true", help="供本机手动查看，按 Ctrl+C 结束")
     parser.add_argument("--chain", action="store_true", help="附加测试链，核对真实发布")
     parser.add_argument("--output", type=Path, help="保存合成数据的验收截图")
+    parser.add_argument("--record", action="store_true", help="录制合成演示并保存分段字幕时间")
     args = parser.parse_args()
+    if args.record and (not args.output or not args.chain or args.serve):
+        parser.error("录制只适用于指定 --chain 和 --output 的自动化合成验收")
     with Stack() as stack:
         stack.start()
         stack.start_temporal()
@@ -227,7 +230,9 @@ def run():
             env=desktop_env,
             check=True,
         )
-        config = dict(data=data, url=url, issuer=stack.issuer, chain=args.chain)
+        config = dict(
+            data=data, url=url, issuer=stack.issuer, chain=args.chain, recording=args.record
+        )
         if args.output:
             args.output.mkdir(parents=True, exist_ok=True)
             config["output"] = str(args.output.resolve())
@@ -238,7 +243,7 @@ def run():
             text=True,
             env={**browser_env(), "PATH": os.environ["PATH"]},
             check=True,
-            timeout=360,
+            timeout=540 if args.record else 360,
         )
     print("Web 与桌面固定版本联合验收通过")
 

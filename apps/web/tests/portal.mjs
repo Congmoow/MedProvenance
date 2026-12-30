@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 
-const {data:d,url,issuer,chain,output,section}=JSON.parse(readFileSync(0,"utf8").replace(/^\uFEFF/,""));
+const {data:d,url,issuer,chain,output,section,recording}=JSON.parse(readFileSync(0,"utf8").replace(/^\uFEFF/,""));
 for(const host of [url,issuer])assert.match(host,/^http:\/\/127\.0\.0\.1:\d+$/);
 const browser=await chromium.launch({args:["--enable-unsafe-swiftshader"]});
 const errors=[];
@@ -388,6 +388,11 @@ try{
     console.log("运行",task.name);
     await task(current);
     await width(current);
+    if(recording && task===evidence){
+      assert(chain&&output);
+      const {recordWalkthrough}=await import("./walkthrough.mjs");
+      await recordWalkthrough(browser,current,{d,btn,go,label,fixed,visible,width,output});
+    }
   }
   assert.deepEqual(errors,[]);
 }catch(error){
