@@ -757,7 +757,9 @@ fn streaming_file_hashing_handles_deep_paths_with_relative_segments() {
     let file_for_write = create_root.join("0210b080-17d5-413f-944a-d405aaf81c47.dcm");
     fs::write(&file_for_write, b"abc").expect("write deep file");
 
-    // Inject `.` and `dummy/..` relative segments + forward slashes into a >260 char path.
+    // Linux 解析 .. 前必须先进入 dummy_rel，Windows 保留原来的长路径规范化用例。
+    #[cfg(not(windows))]
+    fs::create_dir(create_root.join("dummy_rel")).expect("创建相对路径的中间目录");
     let raw_with_rel = format!(
         "{}/./dummy_rel/../0210b080-17d5-413f-944a-d405aaf81c47.dcm",
         nested.to_string_lossy().replace('\\', "/")
