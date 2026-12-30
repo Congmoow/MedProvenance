@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import os
 import tempfile
 from contextlib import closing
@@ -80,7 +81,7 @@ def _geometry(image: Any, other: Any) -> bool:
     )
 
 
-def inspect_file(path: Path, kind: str, targets: list[Path]) -> dict[str, Any]:
+def inspect_file(path: Path | io.BytesIO, kind: str, targets: list[Path]) -> dict[str, Any]:
     issues: set[str] = set()
     frames = 0
     regions = 0
@@ -133,6 +134,8 @@ def inspect_file(path: Path, kind: str, targets: list[Path]) -> dict[str, Any]:
                     ):
                         issues.add("SPATIAL_MISMATCH")
     elif kind == "NIfTI":
+        if not isinstance(path, Path):
+            raise ValueError("NIfTI 需要文件路径")
         image = nib.load(str(path))
         semantic = semantic_digest(nifti_semantic(image.header))
         if (
