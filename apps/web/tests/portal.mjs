@@ -269,9 +269,26 @@ async function display(page){
   for(const i of [0,1,2,3,4,5]){
     await go(page,i);
     await page.locator([".snapshot",".allocation",".screens",".cols2",".proof-path",".impact-map"][i]).first().waitFor();
+    if(i===0)await page.waitForFunction(()=>{
+      const boundary=document.querySelector(".graph-scroll")?.getBoundingClientRect();
+      const node=document.querySelector(".vertex.selected")?.getBoundingClientRect();
+      return boundary&&node&&node.left>=boundary.left-1&&node.right<=boundary.right+1;
+    });
     if(i===2){
       await page.waitForFunction(()=>document.querySelectorAll(".screen img").length===2);
       await page.locator(".screen img").evaluateAll(nodes=>Promise.all(nodes.map(e=>e.decode())));
+    }
+    if(i===2){
+      const row=page.locator(".comparison-head");
+      const base=await row.locator("select").boundingBox();
+      const target=await row.locator("strong").boundingBox();
+      assert(base&&target&&base.y<target.y+target.height&&target.y<base.y+base.height);
+    }
+    if(i===4){
+      const log=page.locator(".verification-history .table-scroll");
+      await log.locator("tbody tr").first().waitFor();
+      assert(await log.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      assert.equal(await log.locator("tbody tr").first().locator("td[data-label]").count(),4);
     }
     await width(page);
     await capture(page,"mobile-"+i);

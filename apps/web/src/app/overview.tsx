@@ -66,13 +66,22 @@ function Graph({scope,chooseRef}:{scope:Scope;chooseRef:(id:string)=>void}) {
         paths.push({id:n.dataset.commit!,d:"M "+a.x+" "+a.y+" C "+turn+" "+a.y+" "+turn+" "+b.y+" "+b.x+" "+b.y,
           color:getComputedStyle(n).getPropertyValue("--lane")});
       });
+      const viewport=el.parentElement;
+      const active=el.querySelector<HTMLElement>(".vertex.selected");
+      if(viewport&&active) {
+        const box=active.getBoundingClientRect();
+        const bounds=viewport.getBoundingClientRect();
+        if(box.left<bounds.left||box.right>bounds.right)
+          viewport.scrollLeft+=box.left-bounds.left-(bounds.width-box.width)/2;
+      }
       draw(paths);
     };
     const observer=new ResizeObserver(render);
     observer.observe(el);
+    if(el.parentElement)observer.observe(el.parentElement);
     render();
     return ()=>observer.disconnect();
-  },[shape]);
+  },[shape,scope.commit.id]);
   if(histories.some(h=>h.isError))return <Status error={histories.find(h=>h.error)?.error}/>;
   const columns=Math.max(3,...rows.map(r=>r.nodes.length+r.offset));
   return <>

@@ -140,10 +140,11 @@ export function Verification({scope:s}:{scope:Scope}) {
       <FileDifferences key={result.id} rows={report.data.files} scope={s}
         select={item=>locate(prev=>({id:result.id,target:item,count:(prev?.count??0)+1}))}/>}
     <ProofPanel key={target?.count??0} scope={s} target={target?.target}/>
-    {!!records.data?.items.length&&<section className="panel"><Heading small title="最近核验"/>
+    {!!records.data?.items.length&&<section className="panel verification-history"><Heading small title="最近核验"/>
       <div className="table-scroll"><table><thead><tr><th>时间</th><th>范围</th><th>信任依据</th><th>状态</th></tr></thead>
-        <tbody>{records.data.items.map(r=><tr key={r.id}><td><Button className="link" onClick={()=>{set(r.verification_scope);pick(r.id);}}>
-          {date(r.started_at)}</Button></td><td>{r.verification_scope}</td><td>{r.trust_basis}</td><td>
+        <tbody>{records.data.items.map(r=><tr key={r.id}><td data-label="时间"><Button className="link" onClick={()=>{set(r.verification_scope);pick(r.id);}}>
+          {date(r.started_at)}</Button></td><td data-label="范围">{r.verification_scope}</td>
+          <td data-label="信任依据">{r.trust_basis}</td><td data-label="状态">
             {result?.id===r.id?result.status:r.status}</td></tr>)}</tbody></table></div></section>}
   </>;
 }

@@ -184,7 +184,10 @@ def run():
     parser.add_argument("--chain", action="store_true", help="附加测试链，核对真实发布")
     parser.add_argument("--output", type=Path, help="保存合成数据的验收截图")
     parser.add_argument("--record", action="store_true", help="录制合成演示并保存分段字幕时间")
+    parser.add_argument("--layout-only", action="store_true", help="只复核受影响的导航、核验与窄屏")
     args = parser.parse_args()
+    if args.layout_only and (args.record or args.serve):
+        parser.error("布局专项不与录制或手动服务共用")
     if args.record and (not args.output or not args.chain or args.serve):
         parser.error("录制只适用于指定 --chain 和 --output 的自动化合成验收")
     with Stack() as stack:
@@ -233,6 +236,8 @@ def run():
         config = dict(
             data=data, url=url, issuer=stack.issuer, chain=args.chain, recording=args.record
         )
+        if args.layout_only:
+            config["section"] = "overview,evidence,display"
         if args.output:
             args.output.mkdir(parents=True, exist_ok=True)
             config["output"] = str(args.output.resolve())
