@@ -89,7 +89,7 @@ def decode(raw, kind):
     return wall()
 
 
-def ingest(stack, group, source, *, review=None):
+def prepare_workspace(stack, group, source):
     transport = LocalTransport(stack.api)
     stack.callback(transport.close)
     c = Client(stack, transport=transport)
@@ -156,6 +156,11 @@ def ingest(stack, group, source, *, review=None):
             print("已登记", len(refs), "/", len(source), flush=True)
     uploaded = wall() - before
     require(len(refs) == len(source), "对象身份不唯一")
+    return c, p, w, version, refs, len(cases), uploaded
+
+
+def ingest(stack, group, source, *, review=None):
+    c, p, w, version, refs, case_count, uploaded = prepare_workspace(stack, group, source)
     t = wall()
     result = post(c, w + "/staging", dict(expected_workspace_lock_version=version, stage_all=True))
     version = result["workspace_lock_version"]
@@ -181,7 +186,7 @@ def ingest(stack, group, source, *, review=None):
         detail["dataset_id"], detail["id"], detail["manifest_digest"], detail["merkle_root"]
     )
     require(
-        detail["entry_count"] == len(refs) and detail["case_shard_count"] == len(cases),
+        detail["entry_count"] == len(refs) and detail["case_shard_count"] == case_count,
         "快照规模偏移",
     )
     pending = stack.db.execute("""SELECT count(*) FROM audit_events
