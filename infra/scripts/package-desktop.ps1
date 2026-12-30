@@ -84,11 +84,12 @@ try {
             if ($item.PSIsContainer -or $item.LinkType -or $item.Extension -notin '.dll','.exe','.json','.txt') {
                 throw '检测到不属于预期运行包的项目。'
             }
-            $id = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes($item.Name.ToLowerInvariant()))).Substring(0,32)
+            $key = 'MedProvenance/Desktop/win-x64/' + $item.Name.ToLowerInvariant()
+            $id = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes($key))).Substring(0,32)
             $bindings.Add("f$id",$item)
             $xml.WriteStartElement('Component',$ns)
             $xml.WriteAttributeString('Id',"c$id")
-            $xml.WriteAttributeString('Guid','*')
+            $xml.WriteAttributeString('Guid',[Guid]::ParseExact($id,'N').ToString('D'))
             $xml.WriteStartElement('File',$ns)
             $xml.WriteAttributeString('Id',"f$id")
             $xml.WriteAttributeString('Source',$item.FullName)
