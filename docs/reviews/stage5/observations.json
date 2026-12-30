@@ -201,6 +201,19 @@
       "total": 4332
     }
   },
+  "mr_inspection": {
+    "revision": "3981db729b57004e95e3c55456678a891a75915b",
+    "inspected": 100000,
+    "passed": 94553,
+    "review": 0,
+    "quarantined": 5447,
+    "frames": 100000,
+    "regions": 5584,
+    "detected": 5447,
+    "declared": 0,
+    "remaining": 0,
+    "semantic_mismatches": 0
+  },
   "evidence": {
     "utc": "2026-12-30T11:28:47.793+00:00",
     "plan_sha256": "23f80601201088cbf26ddc17d90c5d2c09a057c8e439fe074c662b4a866de6c0",
