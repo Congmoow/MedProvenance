@@ -24,7 +24,7 @@ async function width(page){
 }
 async function go(page,i){
   if(await btn(page,"打开导航").isVisible())await btn(page,"打开导航").click();
-  await btn(page,screens[i]).click();
+  await btn(page.locator("aside nav"),screens[i]).click();
   await page.getByRole("heading",{name:screens[i],exact:true}).first().waitFor();
 }
 async function login(role="steward-1"){
