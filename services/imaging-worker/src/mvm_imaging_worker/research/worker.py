@@ -68,10 +68,21 @@ class Job:
         self.source.authorize()
         recipe = self.source.admission.recipe
         config = read_config(self.config, recipe.config_digest)
-        result = recipe.crop(config, self.source.read())
+        _checkpoint()
+        source = self.source.read()
+        _checkpoint()
+        result = recipe.crop(config, source)
         self.source.authorize()
+        _checkpoint()
         self.publish(result)
         return {"sha256": sha(result), "size_bytes": len(result)}
+
+
+def _checkpoint() -> None:
+    if activity.in_activity():
+        activity.heartbeat()
+        if activity.is_cancelled():
+            raise ProcessingError("CANCELLED")
 
 
 class Activities:
@@ -92,13 +103,13 @@ class Activities:
         except PermissionError:
             code = "ACCESS_DENIED"
         except OSError:
-            raise ApplicationError("RETRY_IO", type="RETRY_IO") from None
+            code = "RETRY_IO"
         except (KeyError, ValueError, TypeError):
             code = "RUN_BINDING_MISMATCH"
         except Exception:
             code = "PROCESSOR_FAILURE"
         # 队列历史可能保留很久，禁止透传底层异常、访问凭据和主机路径。
-        raise ApplicationError(code, type=code, non_retryable=True) from None
+        raise ApplicationError(code, type=code, non_retryable=code != "RETRY_IO") from None
 
 
 def _queue(config: ImagingWorkerConfig) -> str:

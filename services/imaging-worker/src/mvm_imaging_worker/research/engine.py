@@ -85,6 +85,7 @@ class Recipe:
             "--pull=never",
             "--platform=linux/amd64",
             "--network=none",
+            "--log-driver=none",
             "--read-only",
             "--user=65534:65534",
             "--cap-drop=ALL",

@@ -169,6 +169,18 @@ def test_claim_is_reauthorized_and_does_not_overwrite(tmp_path):
         job.collect(receipt)
 
 
+def test_cancelled_job_stops_before_download(monkeypatch, tmp_path):
+    job, _, _ = sample(tmp_path)
+    job.config.write_bytes(canonical(CONFIG))
+    calls = []
+    monkeypatch.setattr("temporalio.activity.in_activity", lambda: True)
+    monkeypatch.setattr("temporalio.activity.heartbeat", lambda: calls.append("heartbeat"))
+    monkeypatch.setattr("temporalio.activity.is_cancelled", lambda: True)
+    with pytest.raises(ProcessingError, match="CANCELLED"):
+        job.execute()
+    assert calls == ["heartbeat"] and not job.result_path.exists()
+
+
 def test_task_must_match_admission_and_sanitize_errors(monkeypatch, tmp_path):
     job, _, _ = sample(tmp_path)
     grant = job.source.admission

@@ -15,6 +15,7 @@ class ResearchWorkflow:
             run_id,
             result_type=dict,
             start_to_close_timeout=timedelta(minutes=4),
+            heartbeat_timeout=timedelta(minutes=3),
             schedule_to_close_timeout=timedelta(minutes=14),
             retry_policy=RetryPolicy(initial_interval=timedelta(seconds=1), maximum_attempts=3),
         )
