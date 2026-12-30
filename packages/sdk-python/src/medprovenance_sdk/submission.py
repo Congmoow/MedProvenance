@@ -11,6 +11,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import partial
 
 from .dataset import IntegrityMismatchError
 from .proof import hash_text, identifier, parse, require
@@ -49,11 +50,15 @@ class _Rejected(Exception):
     pass
 
 
-def _call(endpoint: _Endpoint, path: str, body=None, key=None, status=200) -> dict:
+def _call(
+    endpoint: _Endpoint, path: str, body=None, key=None, status=200, *, deadline: float
+) -> dict:
     # 传输应答丢失时仅重发相同载荷与相同键，不将其视作另一次业务提交。
     if body is not None:
         require(bool(key))
     for attempt in range(2):
+        if time.monotonic() >= deadline:
+            raise _Rejected("RESPONSE_UNCONFIRMED")
         try:
             with endpoint.exchange(path, body, key) as response:
                 if response.status in (401, 403, 404):
@@ -86,6 +91,7 @@ def _submit(
     endpoint: _Endpoint, plan: StagedCommit, allow_refresh: bool, timeout: float
 ) -> CommitOutcome:
     limit = time.monotonic() + timeout
+    call = partial(_call, endpoint, deadline=limit)
     path = "/workspaces/" + plan.workspace_id
     revision = plan.lock_version
     jitter = random.Random(uuid.UUID(plan.operation_id).int)
@@ -99,12 +105,12 @@ def _submit(
         return f"{plan.operation_id}-{action}-{revision}"
 
     try:
-        workspace = _call(endpoint, path)
+        workspace = call(path)
         _identity(plan, workspace)
         while time.monotonic() < limit:
             if workspace["lock_version"] != revision or workspace["status"] != "OPEN":
                 return finish("WORKSPACE_MOVED")
-            view = _call(endpoint, path + "/staging/preview")
+            view = call(path + "/staging/preview")
             if (
                 view["workspace_id"] != plan.workspace_id
                 or view["workspace_lock_version"] != revision
@@ -116,10 +122,13 @@ def _submit(
                 if conflicts != {"REF_MOVED"}:
                     return finish("PREVIEW_REJECTED")
             else:
+                if time.monotonic() >= limit:
+                    break
+                request = None
                 submissions += 1
                 payload = dict(message=plan.message, expected_workspace_lock_version=revision)
                 try:
-                    job = _call(endpoint, path + "/commit", payload, key("commit"), 202)
+                    job = call(path + "/commit", payload, key("commit"), 202)
                     request = identifier(job["id"])
                     candidate = identifier(job["candidate_commit_uuid"])
                     while True:
@@ -141,7 +150,7 @@ def _submit(
                         if time.monotonic() >= limit:
                             return finish("RESPONSE_UNCONFIRMED")
                         time.sleep(0.2)
-                        job = _call(endpoint, "/commit-requests/" + request)
+                        job = call("/commit-requests/" + request)
                 except _Rejected as ex:
                     if str(ex) != "REF_MOVED":
                         raise
@@ -152,8 +161,7 @@ def _submit(
             time.sleep((min(50 * 2**refreshes, 1000) + jitter.randrange(51)) / 1000)
             if time.monotonic() >= limit:
                 break
-            workspace = _call(
-                endpoint,
+            workspace = call(
                 path + "/refresh",
                 dict(expected_workspace_lock_version=revision),
                 key("refresh"),
@@ -185,7 +193,9 @@ def submit_staged(
     """每个分支按输入顺序执行，保留每个工作区的独立终态。刷新只能显式启用。"""
     if (
         not api_url.rstrip("/").endswith("/api/v1")
+        or type(workers) is not int
         or not 1 <= workers <= 16
+        or isinstance(timeout, bool)
         or not 0 < timeout <= 86400
     ):
         raise ValueError("API 地址、并发数或等待时间无效")

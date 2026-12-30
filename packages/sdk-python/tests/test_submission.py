@@ -183,3 +183,42 @@ def test_different_refs_overlap_but_each_ref_keeps_order(monkeypatch):
     assert order.index(a.workspace_id) < order.index(b.workspace_id)
     with pytest.raises(ValueError):
         submit_staged(API, lambda: "", [a, a])
+
+
+def test_slow_preview_cannot_start_a_write_after_deadline(monkeypatch):
+    item = plan()
+    ws = Workspace(item)
+    clock = SimpleNamespace(now=0.0, sleep=lambda _: None)
+    clock.monotonic = lambda: clock.now
+
+    def dispatch(path, body, key):
+        reply = ws.dispatch(path, body, key)
+        if path.endswith("/staging/preview"):
+            clock.now = 10
+        return reply
+
+    monkeypatch.setattr(submission, "time", clock)
+    patch(monkeypatch, dispatch)
+    (result,) = submit_staged(API, lambda: "", [item], timeout=2)
+    assert result.status == "RESPONSE_UNCONFIRMED" and not ws.submissions
+
+
+def test_lost_next_attempt_does_not_return_previous_failed_job(monkeypatch):
+    item = plan()
+    ws = Workspace(item)
+    ws.responses = [
+        (202, dict(**ws.job, status="PENDING")),
+        ConnectionResetError(),
+        ConnectionResetError(),
+    ]
+
+    def dispatch(path, body, key):
+        if path.endswith("/refresh"):
+            ws.issue = "REF_MOVED"
+        return ws.dispatch(path, body, key)
+
+    patch(monkeypatch, dispatch)
+    (result,) = submit_staged(API, lambda: "", [item], refresh_disjoint=True)
+    assert result.status == "RESPONSE_UNCONFIRMED" and result.request_id is None
+    assert result.submissions == 2 and result.refreshes == 1
+    assert ws.submissions[0][0] != ws.submissions[1][0] == ws.submissions[2][0]
