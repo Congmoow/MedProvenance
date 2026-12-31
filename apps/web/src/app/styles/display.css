@@ -1,6 +1,6 @@
 /* 显示偏好只改变门户界面。影像暗盒有自己的固定配色。 */
+:root[data-font-size="12"] {font-size:12px;--text-small:11px;--text-ui:12px}
 :root[data-font-size="16"] {font-size:16px;--density:1px}
-:root[data-font-size="18"] {font-size:18px;--density:2px}
 
 :root[data-theme="dark"] {
   color-scheme:dark;
@@ -52,7 +52,7 @@
 [data-theme="dark"] .mismatch {background:#291e26;border-color:#643746}
 [data-theme="dark"] .bad-path {color:#ffafbf}
 [data-theme="dark"] .proof-group {--path:#54d2c2;--path-soft:#1a4144}
-[data-theme="dark"] .proof-group.dataset {--path:#acb5ff;--path-soft:#323856}
+[data-theme="dark"] .proof-group.upper {--path:#acb5ff;--path-soft:#323856}
 [data-theme="dark"] .sibling {border-color:#526178;background:#344253}
 [data-theme="dark"] .traced .sibling {border-color:var(--path);background:var(--path-soft)}
 [data-theme="dark"] .proof-step.active .sibling {background:var(--path)}
@@ -89,63 +89,63 @@
 .preference-option input:focus-visible+.option-body {outline:3px solid color-mix(in srgb,var(--accent) 40%,transparent);outline-offset:3px}
 .preference-option input:checked+.option-body {border-color:var(--accent);background:var(--soft);color:var(--strong);box-shadow:inset 0 0 0 .5px var(--accent)}
 .preference-option input:checked+.option-body .option-check {display:block}
+.preference-option input[value="12"]+.option-body b {font-size:12px}
 .preference-option input[value="14"]+.option-body b {font-size:14px}
 .preference-option input[value="16"]+.option-body b {font-size:16px}
-.preference-option input[value="18"]+.option-body b {font-size:18px}
 .type-example {padding:12px 16px;border-radius:8px;border:1px solid var(--line);background:var(--subtle)}
 .type-example div {display:flex;align-items:center;gap:6px;font-size:var(--text-small);color:var(--muted)}
 .type-example p {margin:5px 0;color:var(--ink);font-size:1rem}
 .type-example code {font-size:var(--text-ui);color:var(--muted)}
 .save-status {margin-top:-7px}
 /* 字号增加时增大控件与行距，避免紧凑布局里的长摘要挤出容器。 */
-:root:not([data-font-size="14"]) .pairs>div {flex-wrap:wrap;row-gap:3px}
-:root:not([data-font-size="14"]) .pairs dd {max-width:100%}
-:root:not([data-font-size="14"]) .pairs:not(.snapshot .pairs) dd {margin-left:auto}
-:root:not([data-font-size="14"]) .pairs:not(.snapshot .pairs) dt {max-width:100%;overflow-wrap:anywhere}
-:root:not([data-font-size="14"]) .section-head {flex-wrap:wrap}
-:root:not([data-font-size="14"]) .segments .btn {min-height:calc(30px + 2 * var(--density))}
-:root:not([data-font-size="14"]) .switcher {width:min(358px,calc(100vw - 24px))}
-:root:not([data-font-size="14"]) .select select {padding-block:5px}
-:root:not([data-font-size="14"]) .notice p {text-wrap:pretty}
-:root:not([data-font-size="14"]) .role-grid .btn {padding-inline:6px}
-:root:not([data-font-size="14"]) .junction {width:24px;height:24px}
+:root[data-font-size="16"] .pairs>div {flex-wrap:wrap;row-gap:3px}
+:root[data-font-size="16"] .pairs dd {max-width:100%}
+:root[data-font-size="16"] .pairs:not(.snapshot .pairs) dd {margin-left:auto}
+:root[data-font-size="16"] .pairs:not(.snapshot .pairs) dt {max-width:100%;overflow-wrap:anywhere}
+:root[data-font-size="16"] .section-head {flex-wrap:wrap}
+:root[data-font-size="16"] .segments .btn {min-height:calc(30px + 2 * var(--density))}
+:root[data-font-size="16"] .switcher {width:min(358px,calc(100vw - 24px))}
+:root[data-font-size="16"] .select select {padding-block:5px}
+:root[data-font-size="16"] .notice p {text-wrap:pretty}
+:root[data-font-size="16"] .role-grid .btn {padding-inline:6px}
+:root[data-font-size="16"] .junction {width:24px;height:24px}
 @media(min-width:981px) {
-  :root:not([data-font-size="14"]) .topbar {gap:6px}
-  :root:not([data-font-size="14"]) .topbar .btn.scenario {font-size:0;gap:0}
-  :root:not([data-font-size="14"]) .sidebar nav button {gap:10px;padding-inline:10px}
-  :root:not([data-font-size="14"]) .compact nav button {padding-inline:0}
+  :root[data-font-size="16"] .topbar {gap:6px}
+  :root[data-font-size="16"] .topbar .btn.scenario {font-size:0;gap:0}
+  :root[data-font-size="16"] .sidebar nav button {gap:10px;padding-inline:10px}
+  :root[data-font-size="16"] .compact nav button {padding-inline:0}
 }
 @media(max-width:960px) {
-  :root:not([data-font-size="14"]) .switch-trigger span,
-  :root:not([data-font-size="14"]) .switch-trigger .icon:last-child {display:none}
-  :root:not([data-font-size="14"]) .switch-trigger {width:36px;padding-inline:0}
+  :root[data-font-size="16"] .switch-trigger span,
+  :root[data-font-size="16"] .switch-trigger .icon:last-child {display:none}
+  :root[data-font-size="16"] .switch-trigger {width:36px;padding-inline:0}
 }
 @media(max-width:760px) {
-  :root:not([data-font-size="14"]) .topbar {min-height:calc(var(--top) + 4 * var(--density))}
-  :root:not([data-font-size="14"]) .top-actions,
-  :root:not([data-font-size="14"]) .context {gap:3px}
-  :root:not([data-font-size="14"]) .crumb {font-size:var(--text-small)}
-  :root:not([data-font-size="14"]) .version-wrap .copy {font-size:var(--text-mini)}
+  :root[data-font-size="16"] .topbar {min-height:calc(var(--top) + 4 * var(--density))}
+  :root[data-font-size="16"] .top-actions,
+  :root[data-font-size="16"] .context {gap:3px}
+  :root[data-font-size="16"] .crumb {font-size:var(--text-small)}
+  :root[data-font-size="16"] .version-wrap .copy {font-size:var(--text-mini)}
 }
 @media(max-width:590px) {
-  :root:not([data-font-size="14"]) .context>.menu-wrap>.crumb {font-size:var(--text-mini)}
-  :root:not([data-font-size="14"]) .topbar .snapshot-key .icon-btn {min-height:25px}
-  :root:not([data-font-size="14"]) .tabs {gap:7px}
-  :root:not([data-font-size="14"]) .tabs .btn {white-space:normal;min-height:56px}
-  :root:not([data-font-size="14"]) .result-tools .segments .btn {flex:1;white-space:normal}
-  :root:not([data-font-size="14"]) .cache-metric {grid-template-columns:100px minmax(25px,1fr) auto}
+  :root[data-font-size="16"] .context>.menu-wrap>.crumb {font-size:var(--text-mini)}
+  :root[data-font-size="16"] .topbar .snapshot-key .icon-btn {min-height:25px}
+  :root[data-font-size="16"] .tabs {gap:7px}
+  :root[data-font-size="16"] .tabs .btn {white-space:normal;min-height:56px}
+  :root[data-font-size="16"] .result-tools .segments .btn {flex:1;white-space:normal}
+  :root[data-font-size="16"] .cache-metric {grid-template-columns:100px minmax(25px,1fr) auto}
 }
 @media(max-width:380px) {
-  :root:not([data-font-size="14"]) .snapshot-key>.icon,
-  :root:not([data-font-size="14"]) .branch-wrap .icon {display:none}
-  :root:not([data-font-size="14"]) .topbar .mobile-only {width:28px}
-  :root:not([data-font-size="14"]) .tabs .btn .icon {display:none}
+  :root[data-font-size="16"] .snapshot-key>.icon,
+  :root[data-font-size="16"] .branch-wrap .icon {display:none}
+  :root[data-font-size="16"] .topbar .mobile-only {width:28px}
+  :root[data-font-size="16"] .tabs .btn .icon {display:none}
 }
 @media(max-width:480px) {
-  :root:not([data-font-size="14"]) .phase {display:grid;grid-template-columns:32px minmax(0,1fr);gap:1px 12px;min-height:66px;text-align:left}
-  :root:not([data-font-size="14"]) .phase-symbol {grid-row:1/3}
-  :root:not([data-font-size="14"]) .phase small {margin-left:0;overflow-wrap:anywhere}
-  :root:not([data-font-size="14"]) .phase:not(:first-child):before {top:-15px;height:30px}
+  :root[data-font-size="16"] .phase {display:grid;grid-template-columns:32px minmax(0,1fr);gap:1px 12px;min-height:66px;text-align:left}
+  :root[data-font-size="16"] .phase-symbol {grid-row:1/3}
+  :root[data-font-size="16"] .phase small {margin-left:0;overflow-wrap:anywhere}
+  :root[data-font-size="16"] .phase:not(:first-child):before {top:-15px;height:30px}
   .preference-options {gap:7px}
   .option-body {font-size:min(var(--text-ui),14px)}
   .option-check {top:4px;right:4px}

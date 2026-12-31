@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { operations } from "@/lib/api-schema";
-import { api, pages, short, waitFor, type Dataset, type Models } from "@/lib/portal";
+import { api, pages, short, waitFor, type Commit, type Dataset, type Models, type Ref } from "@/lib/portal";
 import { Button, Copy, Heading, Icon, Modal, Pairs, Status, Tag } from "./components";
 
 const reviewType = "application/vnd.medprovenance.workspace-review+json";
@@ -16,6 +16,8 @@ type ReviewPreview = operations["previewStaging"]["responses"][200]["content"][t
 type Inspection = ReviewPreview & { w: Models["Workspace"] };
 type Props = {
   dataset: Dataset;
+  branches: Ref[];
+  commits: Commit[];
   show: (message: string) => void;
   start?: string;
   refresh: () => void;
@@ -58,7 +60,7 @@ export function Staging(props: Props) {
   const reload = () => { void records.refetch(); if (selected) void review.refetch(); };
   return <>
     <Heading title="暂存审阅" description={dataset.name + " · 工作区变更"}>
-      <select aria-label="选择工作区" value={selected ?? ""} onChange={e => setWorkspace(e.target.value)}>
+      <select className="workspace-select" aria-label="选择工作区" value={selected ?? ""} onChange={e => setWorkspace(e.target.value)}>
         {!records.data?.length && !selected && <option value="">无可编辑工作区</option>}
         {!own && selected && <option value={selected}>{short(selected)} · 共享工作区</option>}
         {records.data?.map(w => <option value={w.id} key={w.id}>
@@ -124,7 +126,7 @@ function Issue({ bucket, samples, locate }: {
 }
 
 type Filter = { actor?: Actor; layer?: string; object?: string };
-function Review({ dataset, w, preview, samples, own, show, refresh, onCommit, reload }:
+function Review({ dataset, branches, commits, w, preview, samples, own, show, refresh, onCommit, reload }:
   Props & Inspection & { own: boolean; reload: () => void }) {
   const cache = useQueryClient();
   const [filter, setFilter] = useState<Filter>({});
@@ -143,6 +145,8 @@ function Review({ dataset, w, preview, samples, own, show, refresh, onCommit, re
   const cursor = cursors.at(-1);
   const canSubmit = own && w.status === "OPEN" && dataset.status === "ACTIVE";
   const canWrite = canSubmit && !w.restored_from_commit_id;
+  const target = branches.find(r => r.id === w.target_ref_id)?.name;
+  const base = commits.find(c => c.id === w.base_commit_id)?.label;
   const summary = preview.semantic_triage;
   const total = summary?.by_layer.reduce((n, item) => n + item.change_count, 0);
   const layers = summary?.by_layer.map(row => row.source_layer) ?? [];
@@ -249,12 +253,23 @@ function Review({ dataset, w, preview, samples, own, show, refresh, onCommit, re
       <div className="allocation-line">
         <strong>工作区汇总</strong>
         <span>全部变更 <b>{total?.toLocaleString() ?? "—"}</b></span>
-        <span>暂存 <b>{preview.selected_object_count.toLocaleString()}</b></span>
+        <span>已暂存 <b>{preview.selected_object_count.toLocaleString()}</b></span>
         <span>预计成员 <b>{preview.result_entry_count.toLocaleString()}</b></span>
-        <span>工作区 <Copy value={w.id}/></span>
+        <span className="review-context">
+          <Icon name="git-branch" size={16}/>目标 <code title={w.target_ref_id}>{target || short(w.target_ref_id)}</code>
+          · 基准 {w.base_commit_id ? <code title={w.base_commit_id}>{base || short(w.base_commit_id)}</code> : "首次提交"}
+          · 修订 {w.lock_version} <Copy value={w.id}/>
+        </span>
       </div>
-      <p>{summary && <>候选快照共 {summary.subject_count.toLocaleString()} 例，自动通过 {summary.auto_clean_count.toLocaleString()} 份，
-        待复核 {summary.review_required_count.toLocaleString()} 份。</>}筛选只影响下方明细和选择范围。</p>
+      <div className="review-triage">
+        {summary ? <>
+          <span>候选快照 · {summary.subject_count.toLocaleString()} 例</span>
+          <Tag tone="green" icon="circle-check">自动通过 {summary.auto_clean_count.toLocaleString()} 份</Tag>
+          <Tag tone={summary.review_required_count ? "amber" : "slate"} icon="file-search">
+            待复核 {summary.review_required_count.toLocaleString()} 份</Tag>
+        </> : <span>暂无候选快照质检汇总</span>}
+        <small>筛选只影响下方明细和选择范围。</small>
+      </div>
     </section>
     <section className="panel filters review-filters">
       <div><b>变更来源</b>
@@ -324,7 +339,7 @@ function Review({ dataset, w, preview, samples, own, show, refresh, onCommit, re
           </p>}
           <div key={cursor ?? "first"} className="table-scroll bounded" tabIndex={0} role="region" aria-label="变更明细表">
             <table><thead><tr><th>病例与对象</th><th>变化</th><th>来源层</th><th>状态</th></tr></thead>
-              <tbody>{rows.map(item => <tr key={item.id}>
+              <tbody>{rows.map(item => <tr key={item.id} className={whole || checked.has(item.object_id) ? "chosen" : ""}>
                 <td><label className="row"><input type="checkbox"
                   disabled={!canWrite || disabled || (whole && page.data.total_count > pageSize)}
                   checked={whole || checked.has(item.object_id)} onChange={() => toggle(item.object_id)}/>
@@ -332,8 +347,9 @@ function Review({ dataset, w, preview, samples, own, show, refresh, onCommit, re
                 </label></td>
                 <td><Tag tone={item.change_type === "DELETED" ? "red" : "teal"}>{item.change_type}</Tag></td>
                 <td><span>{item.source_layer}</span><small>{item.actor_kind}</small></td>
-                <td>{item.staged_change_revision === null ? "未暂存" :
-                  item.staged_change_revision === item.change_revision ? "已暂存" : "暂存后已修改"}</td>
+                <td>{item.staged_change_revision === null ? <Tag icon="clock">未暂存</Tag> :
+                  item.staged_change_revision === item.change_revision ? <Tag tone="green" icon="check">已暂存</Tag> :
+                  <Tag tone="amber" icon="refresh-alert">暂存后已修改</Tag>}</td>
               </tr>)}</tbody>
             </table>
           </div>
@@ -348,9 +364,9 @@ function Review({ dataset, w, preview, samples, own, show, refresh, onCommit, re
         </>)}
       </div>
     </section>
-    <div className="panel controls">
-      <Tag tone={preview.valid ? "green" : "red"}>{preview.valid ? "预览通过" : "暂不可提交"}</Tag>
-      <Copy value={preview.staging_digest}/>
+    <div className="panel controls review-actions">
+      <Tag tone={preview.valid ? "green" : "red"} icon={preview.valid ? "circle-check" : "ban"}>{preview.valid ? "预览通过" : "暂不可提交"}</Tag>
+      <span className="review-digest">暂存摘要 <Copy value={preview.staging_digest}/></span>
       {canWrite ? <div className="actions">
         {selected > 0 && !allSelected && <Button onClick={clearSelection}>清空选择</Button>}
         <Button disabled={!selected || disabled} onClick={() => update.mutate("undo")}>取消暂存</Button>
@@ -366,8 +382,13 @@ function Review({ dataset, w, preview, samples, own, show, refresh, onCommit, re
       <Button disabled={commit.isPending} onClick={() => dialog(false)}>返回</Button>
       <Button className="primary" disabled={commit.isPending || !message.trim()} onClick={() => commit.mutate()}>
         {commit.isPending ? "提交中…" : "确认提交"}</Button></>}>
-      <Pairs rows={[["目标分支 ID", <Copy key="ref" value={w.target_ref_id}/>], ["冻结修订", w.lock_version],
+      <Pairs rows={[["目标分支", <span key="ref">{target} <Copy value={w.target_ref_id}/></span>],
+        ["工作区基准", w.base_commit_id ? <span key="base">{base} <Copy value={w.base_commit_id}/></span> : "首次提交"],
+        ["冻结修订", w.lock_version],
         ["已暂存对象", preview.selected_object_count], ["删除对象", preview.deleted], ["新版本成员", preview.result_entry_count]]}/>
+      {!!summary?.review_required_count && <div className="notice amber">
+        <Icon name="file-search"/>候选快照有 {summary.review_required_count.toLocaleString()} 份对象待复核。
+      </div>}
       {selected > 0 && <Status>本地勾选不会自动暂存，请核对已暂存对象数。</Status>}
       <label className="field">提交说明<textarea value={message} readOnly={commit.isPending}
         onChange={e => describe(e.target.value)}/></label>

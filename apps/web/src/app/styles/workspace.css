@@ -288,43 +288,43 @@
 
 /* 放大文字后，优先留出分支标签、提交者和完整版本号的空间。 */
 @container dataset (max-width:17em) {
-  :root:not([data-font-size="14"]) .counts {gap:5px}
-  :root:not([data-font-size="14"]) .counts .icon {display:none}
+  :root[data-font-size="16"] .counts {gap:5px}
+  :root[data-font-size="16"] .counts .icon {display:none}
 }
 @container dataset (max-width:12.5em) {
-  :root:not([data-font-size="14"]) .counts {gap:3px 6px}
-  :root:not([data-font-size="14"]) .counts i:last-of-type {display:block;width:100%;height:0}
-  :root:not([data-font-size="14"]) .release-line .icon {display:none}
-  :root:not([data-font-size="14"]) .release-line {flex-wrap:wrap;font-size:var(--text-mini);row-gap:5px}
-  :root:not([data-font-size="14"]) .release-line>span {white-space:nowrap}
-  :root:not([data-font-size="14"]) .dataset-name {font-size:clamp(13px,10cqi,18px)}
+  :root[data-font-size="16"] .counts {gap:3px 6px}
+  :root[data-font-size="16"] .counts i:last-of-type {display:block;width:100%;height:0}
+  :root[data-font-size="16"] .release-line .icon {display:none}
+  :root[data-font-size="16"] .release-line {flex-wrap:wrap;font-size:var(--text-mini);row-gap:5px}
+  :root[data-font-size="16"] .release-line>span {white-space:nowrap}
+  :root[data-font-size="16"] .dataset-name {font-size:clamp(13px,10cqi,18px)}
 }
-:root:not([data-font-size="14"]) .lane {grid-template-columns:calc(94px + 11 * var(--density)) repeat(var(--columns),minmax(0,1fr));min-height:calc(85px + 6 * var(--density))}
-:root:not([data-font-size="14"]) .vertex {height:calc(80px + 6 * var(--density))}
-:root:not([data-font-size="14"]) .vertex .copy {top:calc(48px + 2 * var(--density));line-height:1.15}
-:root:not([data-font-size="14"]) .node-badge {top:calc(32px + 2 * var(--density))}
-:root:not([data-font-size="14"]) .byline {bottom:0;line-height:1.15}
-:root:not([data-font-size="14"]) .snapshot .pairs dt {width:6.3rem}
-:root:not([data-font-size="14"]) .snapshot .pairs dd {text-wrap:pretty}
+:root[data-font-size="16"] .lane {grid-template-columns:calc(94px + 11 * var(--density)) repeat(var(--columns),minmax(0,1fr));min-height:calc(85px + 6 * var(--density))}
+:root[data-font-size="16"] .vertex {height:calc(80px + 6 * var(--density))}
+:root[data-font-size="16"] .vertex .copy {top:calc(48px + 2 * var(--density));line-height:1.15}
+:root[data-font-size="16"] .node-badge {top:calc(32px + 2 * var(--density))}
+:root[data-font-size="16"] .byline {bottom:0;line-height:1.15}
+:root[data-font-size="16"] .snapshot .pairs dt {width:6.3rem}
+:root[data-font-size="16"] .snapshot .pairs dd {text-wrap:pretty}
 @media(min-width:1211px) {
-  :root:not([data-font-size="14"]) .lineage-wrap:not(.wide) {grid-template-columns:minmax(0,1fr) clamp(344px,32%,430px)}
+  :root[data-font-size="16"] .lineage-wrap:not(.wide) {grid-template-columns:minmax(0,1fr) clamp(344px,32%,430px)}
 }
 @media(max-width:1210px) {
-  :root:not([data-font-size="14"]) .lineage-wrap {grid-template-columns:minmax(0,1fr)}
-  :root:not([data-font-size="14"]) .snapshot .pairs {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:5px 18px}
-  :root:not([data-font-size="14"]) .snapshot .pairs .copy {width:auto}
+  :root[data-font-size="16"] .lineage-wrap {grid-template-columns:minmax(0,1fr)}
+  :root[data-font-size="16"] .snapshot .pairs {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:5px 18px}
+  :root[data-font-size="16"] .snapshot .pairs .copy {width:auto}
 }
 @media(max-width:600px) {
-  :root:not([data-font-size="14"]) .snapshot .pairs {display:block}
-  :root:not([data-font-size="14"]) .snapshot .pairs dt {width:5.75rem}
-  :root:not([data-font-size="14"]) .snapshot-links {justify-content:flex-start;gap:8px 15px}
-  :root:not([data-font-size="14"]) .graph {min-width:calc(106px + 99px * var(--columns))}
-  :root:not([data-font-size="14"]) .lane {grid-template-columns:94px repeat(var(--columns),minmax(0,1fr))}
-  :root:not([data-font-size="14"]) .ref-label .icon {display:none}
-  :root:not([data-font-size="14"]) .filters .segments {display:grid;grid-template-columns:repeat(2,1fr)}
+  :root[data-font-size="16"] .snapshot .pairs {display:block}
+  :root[data-font-size="16"] .snapshot .pairs dt {width:5.75rem}
+  :root[data-font-size="16"] .snapshot-links {justify-content:flex-start;gap:8px 15px}
+  :root[data-font-size="16"] .graph {min-width:calc(106px + 99px * var(--columns))}
+  :root[data-font-size="16"] .lane {grid-template-columns:94px repeat(var(--columns),minmax(0,1fr))}
+  :root[data-font-size="16"] .ref-label .icon {display:none}
+  :root[data-font-size="16"] .filters .segments {display:grid;grid-template-columns:repeat(2,1fr)}
 }
 @media(max-width:365px) {
-  :root:not([data-font-size="14"]) .dataset-grid {grid-template-columns:1fr}
-  :root:not([data-font-size="14"]) .preview {height:146px}
-  :root:not([data-font-size="14"]) .snapshot .pairs dt {width:5.4rem}
+  :root[data-font-size="16"] .dataset-grid {grid-template-columns:1fr}
+  :root[data-font-size="16"] .preview {height:146px}
+  :root[data-font-size="16"] .snapshot .pairs dt {width:5.4rem}
 }

@@ -69,7 +69,7 @@
 .proof-terminal.root.reached {color:var(--indigo);background:var(--indigo-bg)}
 .bad .proof-terminal.root.reached {color:var(--red);background:var(--red-bg)}
 .proof-group {--path:#0a8b81;--path-soft:#c6ede7}
-.proof-group.dataset {--path:#6161bf;--path-soft:#dcdefb}
+.proof-group.upper {--path:#6161bf;--path-soft:#dcdefb}
 .group-caption {font-size:var(--text-small);justify-content:center;gap:7px;color:var(--path)}
 .group-caption small {font:var(--text-mini) var(--mono)}
 .step-band {display:grid;grid-template-columns:repeat(var(--steps),1fr);height:100px;position:relative}

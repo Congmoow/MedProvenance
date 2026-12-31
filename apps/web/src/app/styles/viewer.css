@@ -152,9 +152,9 @@ pre {font:var(--text-ui)/1.65 var(--mono);padding:15px;background:var(--hover);b
   .film-head .copy .icon {display:none}
 }
 @media(max-width:590px) {
-  :root:not([data-font-size="14"]) .viewer-heading .row {flex-wrap:wrap}
-  :root:not([data-font-size="14"]) .film-head {padding:7px 4px}
-  :root:not([data-font-size="14"]) .diff-grid .panel:first-child td:first-child {white-space:normal}
-  :root:not([data-font-size="14"]) .diff-grid .pill {white-space:normal;overflow-wrap:anywhere}
-  :root:not([data-font-size="14"]) .diff-grid td:last-child {padding-inline:4px}
+  :root[data-font-size="16"] .viewer-heading .row {flex-wrap:wrap}
+  :root[data-font-size="16"] .film-head {padding:7px 4px}
+  :root[data-font-size="16"] .diff-grid .panel:first-child td:first-child {white-space:normal}
+  :root[data-font-size="16"] .diff-grid .pill {white-space:normal;overflow-wrap:anywhere}
+  :root[data-font-size="16"] .diff-grid td:last-child {padding-inline:4px}
 }

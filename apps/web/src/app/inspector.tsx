@@ -110,7 +110,7 @@ function Film({commit,entry,base=false,mode,scale,frame,windowing,overlay,loadin
             {mask&&<Image unoptimized alt="已核对的分割掩码" className="overlay-mask" src={mask} fill/>}
           </div>
           <span className="film-tl">{short(entry.case_id,12,5)}<br/>{img.modality||img.format}</span>
-          <span className="film-tr">{img.frame_count??1} 帧</span>
+          <span className="film-tr">{img.frame_count??1} 帧<br/>{scale*100}%</span>
           <span className="film-bl">{short(img.sha256)}</span>
         </>}
     </div>
@@ -180,11 +180,11 @@ export function Inspector({scope:s}:{scope:Scope}) {
     {cases.error||old.error||fixed.error?<Status error={cases.error||old.error||fixed.error} again={s.refresh}/>:null}
     <section className={"instrument "+(mode==="slice"?"":"full-mode")}>
       <div className="tools">
-        <div className="segments">
-          <Button aria-pressed={mode==="slice"} onClick={()=>change("slice")}>切片</Button>
-          {image.data?.dicom_json_url&&<Button aria-pressed={mode==="ohif"} onClick={()=>change("ohif")}>
+        <div className="segments" role="group" aria-label="影像显示方式">
+          <Button icon="photo" aria-pressed={mode==="slice"} onClick={()=>change("slice")}>切片</Button>
+          {image.data?.dicom_json_url&&<Button icon="scan" aria-pressed={mode==="ohif"} onClick={()=>change("ohif")}>
             {image.data.rendering==="DICOM_VOLUME"?"OHIF MPR":"OHIF 2D"}</Button>}
-          {image.data?.format==="NIfTI"&&<Button aria-pressed={mode==="volume"} onClick={()=>change("volume")}>NiiVue 3D</Button>}
+          {image.data?.format==="NIfTI"&&<Button icon="cube" aria-pressed={mode==="volume"} onClick={()=>change("volume")}>NiiVue 3D</Button>}
         </div>
         {mode==="slice"&&<select aria-label="窗宽窗位" value={preset} onChange={e=>windowing(e.target.value)}>
           <option value="">自动调窗</option><option value="&width=400&center=40">软组织 400 / 40</option>
@@ -195,10 +195,12 @@ export function Inspector({scope:s}:{scope:Scope}) {
             <option value={e.object_id} key={e.object_id}>{e.relative_path}</option>)}</select>}
         <div className="view-actions">
           {mode==="slice"&&<div className="tool-box">
-            <Button className="quiet icon-btn" icon="zoom-out" aria-label="缩小" onClick={()=>setZoom(Math.max(.5,zoom-.25))}/>
-            <code>{zoom*100}%</code><Button className="quiet icon-btn" icon="zoom-in" aria-label="放大" onClick={()=>setZoom(Math.min(4,zoom+.25))}/>
+            <Button className="quiet icon-btn" icon="zoom-out" aria-label="缩小" disabled={zoom<=.5} onClick={()=>setZoom(Math.max(.5,zoom-.25))}/>
+            <code>{zoom*100}%</code><Button className="quiet icon-btn" icon="zoom-in" aria-label="放大" disabled={zoom>=4} onClick={()=>setZoom(Math.min(4,zoom+.25))}/>
           </div>}
-          {base&&<Button icon="scan" aria-pressed={solo} onClick={()=>focus(!solo)}>{solo?"双版对比":"仅看快照"}</Button>}
+          {mode==="slice"&&<Button className="quiet icon-btn" icon="restore" aria-label="重置缩放和调窗"
+            title="重置缩放和调窗" disabled={zoom===1&&!preset} onClick={()=>{setZoom(1);windowing("");}}/>}
+          {base&&<Button icon={solo?"arrows-diff":"scan"} aria-pressed={solo} onClick={()=>focus(!solo)}>{solo?"双版对比":"仅看快照"}</Button>}
         </div>
       </div>
       <div className={"screens"+(!base||solo?" solo":"")}>
@@ -209,18 +211,18 @@ export function Inspector({scope:s}:{scope:Scope}) {
       </div>
       {mode==="slice"&&<div className="scrubber">
         <span className="sync"><Icon name="link" size={15}/>{byFile?"对象序列":"同步帧"}</span>
-        <Button icon="chevron-left" aria-label="上一帧" disabled={index<=0} className="quiet icon-btn" onClick={()=>selectFrame(index-1)}/>
-        <input type="range" aria-label="滑动切片" min="0" max={length-1} value={index} onChange={e=>selectFrame(Number(e.target.value))}
+        <Button icon="chevron-left" aria-label={byFile?"上一个对象":"上一帧"} disabled={index<=0} className="quiet icon-btn" onClick={()=>selectFrame(index-1)}/>
+        <input type="range" aria-label="滑动切片" disabled={length<=1} aria-valuetext={"第 "+(index+1)+" / "+length+(byFile?" 份":" 帧")} min="0" max={length-1} value={index} onChange={e=>selectFrame(Number(e.target.value))}
           style={{"--progress":(100*index/Math.max(1,length-1))+"%"} as CSSProperties}/>
-        <Button icon="chevron-right" aria-label="下一帧" disabled={index>=length-1} className="quiet icon-btn" onClick={()=>selectFrame(index+1)}/>
-        <code>{index+1} / {length}</code>
+        <Button icon="chevron-right" aria-label={byFile?"下一个对象":"下一帧"} disabled={index>=length-1} className="quiet icon-btn" onClick={()=>selectFrame(index+1)}/>
+        <code>{byFile&&<span className="mobile-only">对象　</span>}{index+1} / {length}</code>
       </div>}
     </section>
     <div className="film-info">
       <select aria-label="选择对象" value={entry?.object_id||""} onChange={e=>load(e.target.value)}>
         {!entry&&<option value="">{file?"该对象仅存在于基准版本":"暂无影像"}</option>}
         {fixed.entries.map(e=><option key={e.object_id} value={e.object_id}>{e.relative_path}</option>)}</select>
-      {entry&&<Copy value={entry.sha256}/>}
+      {entry&&<div className="row"><span>SHA-256</span><Copy value={entry.sha256}/></div>}
     </div>
     {image.data?.qc_status==="REVIEW"&&<Status>此对象的深度质检提示需要复核。请检查配准和来源。</Status>}
     {mask&&mode==="slice"&&(overlay.error?<Status error={overlay.error}/>:
@@ -233,29 +235,31 @@ export function Inspector({scope:s}:{scope:Scope}) {
     <div className="comparison-head"><h2>版本差异</h2>
       <select value={against} aria-label="选择基准版本" onChange={e=>{compare(e.target.value);flip([]);load("");}}>
         <option value="">无基准</option>{s.commits.filter(c=>c.id!==s.commit.id).map(c=>
-          <option key={c.id} value={c.id}>基准版本 · {c.label}</option>)}</select>
+          <option key={c.id} value={c.id}>{c.label} · 基准版本</option>)}</select>
       <Icon name="arrow-right"/><strong>固定快照 · {s.commit.label}</strong>
     </div>
-    {rows.error&&<Status error={rows.error}/>}
-    <div className="diff-grid">
-      <section className="panel"><Heading small title="字节级对象变更" description={base?"第 "+(cursors.length+1)+" 页":undefined}>
+    {rows.error?<Status error={rows.error} again={()=>void rows.refetch()}/>:
+      rows.isLoading?<Status>正在读取版本差异…</Status>:
+      <div className="diff-grid">
+      <section className="panel"><Heading small title="字节级对象变更">
+        {base&&<Tag>{cursor||rows.data?.has_more?"第 "+(cursors.length+1)+" 页 · ":""}{changes.length} 个对象</Tag>}
         {(cursor||rows.data?.has_more)&&<>
           <Button disabled={!cursor} onClick={()=>flip(cursors.slice(0,-1))}>上一页</Button>
           <Button disabled={!rows.data?.next_cursor} onClick={()=>flip([...cursors,rows.data!.next_cursor!])}>下一页</Button>
         </>}</Heading>
         <div className="table-scroll bounded"><table><thead><tr><th>类型</th><th>对象</th></tr></thead><tbody>
-          {changes.map(x=><tr key={x.object_id}><td><Tag tone={x.change_type==="DELETED"?"red":"amber"}>{x.change_type}</Tag></td>
-            <td><button className="link" onClick={()=>{selectCase((x.after_state||x.before_state)!.case_id);load(x.object_id);}}>
-              {(x.after_state||x.before_state)?.relative_path}</button></td></tr>)}
+          {changes.map(x=><tr key={x.object_id} className={x.object_id===selectedId?"chosen":""}><td><Tag tone={x.change_type==="DELETED"?"red":"amber"}>{x.change_type}</Tag></td>
+            <td><button className="link" aria-current={x.object_id===selectedId?true:undefined} onClick={()=>{selectCase((x.after_state||x.before_state)!.case_id);load(x.object_id);}}>
+              {(x.after_state||x.before_state)?.relative_path}<Icon name="chevron-right" size={15}/></button></td></tr>)}
         </tbody></table>{!changes.length&&<p className="pad">{base?"本页没有对象差异。":"请选择对照快照。"}</p>}</div>
       </section>
       <section className="panel"><Heading small title="医学语义差异"/>
-        <div className="table-scroll bounded"><table><thead><tr><th>属性</th><th>基准</th><th>快照</th></tr></thead>
+        <div className="table-scroll bounded"><table><thead><tr><th>属性</th><th>{base?.label||"基准"}</th><th>{s.commit.label}</th></tr></thead>
           <tbody>{tags.map(k=><tr key={k}><td>{k}</td><td>{JSON.stringify(before[k])}</td>
             <td className="changed">{JSON.stringify(after[k])}</td></tr>)}</tbody></table>
           {!tags.length&&<p className="pad">{!base?"请选择对照快照。":!delta&&(cursor||rows.data?.has_more)?
             "此页不包含所选对象的差异，请在变更列表中选择对象。":"当前对象未发现语义字段变化。"}</p>}</div>
       </section>
-    </div>
+    </div>}
   </>;
 }

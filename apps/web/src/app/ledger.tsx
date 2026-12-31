@@ -110,11 +110,13 @@ export function Register({scope:s,close,complete}:{scope:Scope;close:()=>void;co
 }
 
 function InputView({scope:s,trial,input,close}:{scope:Scope;trial:Detail;input:Frozen;close:()=>void}){
+  const version=s.commits.find(c=>c.id===input.dataset_commit_id)?.label;
   const runs=trial.runs.filter(r=>r.experiment_input_id===input.id);
   return <Modal title="实验输入快照" close={close} styleName="large"
     actions={<><Button onClick={close}>返回账本</Button><OpenVersion scope={s} id={input.dataset_commit_id}/></>}>
-    <div className="row"><Tag tone="teal" icon="lock">已冻结</Tag><b>{trial.name}</b><Copy value={trial.id}/></div>
-    <Pairs rows={[["固定版本",<Copy key="id" value={input.dataset_commit_id}/>],["清单摘要",<Copy key="hash" value={input.dataset_manifest_digest}/>],
+    <div className="row"><Tag tone="teal" icon="lock">已冻结</Tag><b className="trial-name">{trial.name}</b><Copy value={trial.id}/></div>
+    <Pairs rows={[["输入 ID",<Copy key="input" value={input.id}/>],
+      ["固定版本",<span key="id">{version} <Copy value={input.dataset_commit_id}/></span>],["清单摘要",<Copy key="hash" value={input.dataset_manifest_digest}/>],
       ["Merkle 根",<Copy key="root" value={input.dataset_merkle_root}/>],["证据包",<Copy key="bundle" value={input.evidence_bundle_digest}/>],
       ["本次重放",<Copy key="replay" value={input.evidence_verification_id}/>],
       ["信任依据",input.release_commitment_digest?<Copy key="anchor" value={input.release_commitment_digest}/>:"登记时本地快照"],
@@ -139,6 +141,7 @@ export function Ledger({scope:s,selected,inspect}:{scope:Scope;selected:string;i
     queryFn:({signal}:{signal:AbortSignal})=>api<Detail>("/experiments/"+t.id,{signal})}))});
   const rows=details.flatMap(q=>!q.error&&q.data?q.data.inputs.filter(x=>x.dataset_id===s.dataset.id)
     .map(input=>({trial:q.data!,input})):[]);
+  const versions=new Map(s.commits.map(c=>[c.id,c.label]));
   const chosen=rows.find(r=>r.input.id===selected);
   const error=trials.error||details.find(q=>q.error)?.error;
   const pending=trials.isPending||details.some(q=>q.isPending);
@@ -149,13 +152,19 @@ export function Ledger({scope:s,selected,inspect}:{scope:Scope;selected:string;i
       </Heading>
       {error?<Status error={error} again={s.refresh}/>:pending?<Status>正在核对输入清单…</Status>:
         !rows.length?<div className="blast-note">本数据集还没有可见的实验输入。</div>:
-        <div className="table-scroll"><table><thead><tr><th>实验 / 模型</th><th>锁定版本</th><th>输入子集</th>
+        <div className="table-scroll"><table><thead><tr><th>实验 / 输入 ID</th><th>锁定版本</th><th>输入子集</th>
           <th>登记人</th><th>实验创建时间</th><th>快照</th></tr></thead>
           <tbody>{rows.map(({trial:t,input:i})=><tr key={i.id}>
-            <td><button className="exp-link" onClick={()=>inspect(i.id)}><b>{short(t.id)}</b><small>{t.name}</small></button></td>
-            <td><Copy value={i.dataset_commit_id}/></td><td>{i.case_list.length} 例 · {i.object_list.length} 份</td>
-            <td>{t.owner_id===s.who.id?s.who.display_name:short(t.owner_id)}</td><td>{date(t.created_at)}</td>
-            <td><Button className="link small" onClick={()=>inspect(i.id)}>查看输入</Button></td>
+            <td data-label="实验 / 输入 ID">
+              <button className="exp-link" title={i.id} onClick={()=>inspect(i.id)}>
+                <b>{t.name}</b><small>{short(i.id,4,6)}</small>
+              </button>
+            </td>
+            <td data-label="锁定版本"><span>{versions.get(i.dataset_commit_id)} <Copy value={i.dataset_commit_id}/></span></td>
+            <td data-label="输入子集">{i.case_list.length} 例 · {i.object_list.length} 份</td>
+            <td data-label="登记人">{t.owner_id===s.who.id?s.who.display_name:short(t.owner_id)}</td>
+            <td data-label="实验创建时间">{date(t.created_at)}</td>
+            <td data-label="快照"><Button icon="file-search" className="link small" onClick={()=>inspect(i.id)}>查看输入</Button></td>
           </tr>)}</tbody></table></div>}
     </section>
     <Status>已冻结实际病例、对象、代码版本与预处理摘要。复现实验还需核对运行环境、权重与随机种子。</Status>

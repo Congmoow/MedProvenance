@@ -38,7 +38,7 @@ function ImpactMap({scope:s,impact:i,inspect}:{scope:Scope;impact:Impact;inspect
         <h3><Icon name="git-commit"/>历史快照<Tag>{i.affected_commits.length}</Tag></h3>
         <h3><Icon name="git-branch"/>分支头<Tag tone="teal">{heads.length}</Tag></h3>
         <h3><Icon name="cube"/>链上存证<Tag tone="indigo">{i.affected_commits.filter(c=>c.released).length}</Tag></h3>
-        <h3><Icon name="flask"/>下游实验<Tag tone="amber">{i.affected_experiments.length}</Tag></h3>
+        <h3><Icon name="flask"/>实验输入<Tag tone="amber">{i.affected_experiments.length}</Tag></h3>
         <div className="impact-start"><Icon name="folder" size={24}/><b title={i.case_id}>{short(i.case_id,8,3)}</b><small>拟撤回 · 1 例</small></div>
         {i.affected_commits.map((c,n)=>{
           const refs=s.branches.filter(r=>r.target_commit_id===c.commit_id&&heads.some(x=>x.ref_id===r.id));
@@ -49,11 +49,12 @@ function ImpactMap({scope:s,impact:i,inspect}:{scope:Scope;impact:Impact;inspect
             <div className="branch-line"/>
             <button className="impact-item commits" onClick={detail}><b>V{c.commit_number}</b><small>{c.object_count} 份</small></button>
             {!!refs.length&&<button className="impact-item refs" onClick={detail}>
-              <b>{short(refs[0].name,6,3)}{refs.length>1?" +"+(refs.length-1):""}</b></button>}
+              <b title={refs.map(r=>r.name).join("、")}>{refs[0].name}{refs.length>1?" +"+(refs.length-1):""}</b></button>}
             {c.released&&<button className="impact-item releases" onClick={detail}><b>REL · V{c.commit_number}</b></button>}
             {!!linked.length&&<button className="impact-item experiments"
+              title={linked.length===1?"实验 "+linked[0].experiment_id+" · 输入 "+linked[0].experiment_input_id:undefined}
               onClick={linked.length===1?()=>inspect(linked[0].experiment_input_id):detail}>
-              <b>{linked.length===1?short(linked[0].experiment_id,6,4):linked.length+" 组输入"}</b>
+              <b>V{c.commit_number} · {linked.length===1?short(linked[0].experiment_input_id,4,6):linked.length+" 组输入"}</b>
               <small>{linked.reduce((n,e)=>n+e.run_ids.length,0)} 次运行</small></button>}
           </div>;
         })}
@@ -66,7 +67,7 @@ function ImpactMap({scope:s,impact:i,inspect}:{scope:Scope;impact:Impact;inspect
         ["仍在分支头",picked.map(r=>r.name).join("、")||"无"],["关联对象",row.object_count+" 份"],
         ["发布承诺",row.release_commitment_digest?<Copy key="anchor" value={row.release_commitment_digest}/>:"未发布"]]}/>
       {trials.map(t=><Button key={t.experiment_input_id} icon="flask" onClick={()=>inspect(t.experiment_input_id)}>
-        {short(t.experiment_id)} · {t.run_ids.length} 次运行 · {t.artifact_count} 份产物</Button>)}
+        输入 {short(t.experiment_input_id,4,6)} · {t.run_ids.length} 次运行 · {t.artifact_count} 份产物</Button>)}
     </Modal>}
   </>;
 }
@@ -104,12 +105,12 @@ function Withdrawal({scope:s,inspect}:{scope:Scope;inspect:(id:string)=>void}){
           {!current&&<option value="">暂无病例</option>}
           {subjects.data?.map(item=><option value={item.id} key={item.id}>{item.subject_code}</option>)}
         </select>
-        <div className="row">{subjects.data?.slice(0,3).map(item=><Button key={item.id} className="small"
-          aria-pressed={item.id===current?.id} title={item.subject_code} onClick={()=>select(item.id)}>{short(item.subject_code,8,3)}</Button>)}</div>
+        {(subjects.data?.length??0)>1&&<div className="row">{subjects.data?.slice(0,3).map(item=><Button key={item.id} className="small"
+          aria-pressed={item.id===current?.id} title={item.subject_code} onClick={()=>select(item.id)}>{short(item.subject_code,8,3)}</Button>)}</div>}
       </div>
       {subjects.error||impact.error?<Status error={subjects.error||impact.error} again={s.refresh}/>:
         subjects.isPending||current&&impact.isPending?<Status>正在反查病例引用…</Status>:
-        impact.data?<ImpactMap scope={s} impact={impact.data} inspect={inspect}/>:<Status>还没有登记病例。</Status>}
+        impact.data?<ImpactMap key={current?.id} scope={s} impact={impact.data} inspect={inspect}/>:<Status>还没有登记病例。</Status>}
     </section>
     {request.data&&<div className="notice green"><Icon name="check"/><div><strong>待复核的清理工作区已创建</strong>
       <p>已暂存 {request.data.removed_object_count} 份删除修订。历史快照仍可审计。</p></div>
@@ -140,7 +141,7 @@ export function Governance({scope:s}:{scope:Scope}){
     <Heading title="合规与实验" description={s.dataset.name+" · "+s.commit.label}>
       {tab===1&&canRegister&&<Button className="primary" icon="lock" onClick={()=>start(true)}>登记实验输入</Button>}
     </Heading>
-    <div className="tabs">{["病例伦理撤回","实验输入冻结账本","划分校验"].map((name,i)=>
+    <div className="tabs governance-tabs" role="group" aria-label="合规与实验视图">{["病例伦理撤回","实验输入冻结账本","划分校验"].map((name,i)=>
       <Button key={name} icon={i===0?"shield-lock":i===1?"flask":"checks"} aria-pressed={tab===i}
         onClick={()=>{set(i);inspect("");}}>{name}</Button>)}</div>
     {tab===0?<Withdrawal scope={s} inspect={open}/>:tab===1?<Ledger scope={s} selected={experiment} inspect={inspect}/>:<SplitCheck scope={s}/>}

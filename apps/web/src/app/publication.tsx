@@ -44,20 +44,32 @@ export function Publication({scope:s}:{scope:Scope}) {
     },
     onSuccess:row=>{track(row.release_request_id);retry.current=null;setDialog(null);s.refresh();s.show("已更新发布请求。");},
   });
-  const passed=released?5:tx?4:job?.commitment_digest?3:job?.status==="RUNNING"?1:1;
+  const commitment=job?.commitment_digest||record?.commitment_digest;
+  const publisher=job?.publisher_address||record?.publisher_address;
+  const operator=job?.published_by_user_id||record?.published_by_user_id;
+  const anchor=job?.anchor_status||record?.anchor_status;
+  const passed=released?steps.length:tx?4:commitment?3:1;
+  const failed=stopped||status==="FAILED";
+  const current=failed?"error":status==="RETRYABLE"?"interrupted":"working";
   return <>
     <Heading title="发布存证" description={s.dataset.name+"  ·  "+s.branch.name+"  ·  "+s.commit.label}>
       <Button icon="refresh" onClick={s.refresh}>刷新对账</Button>
       {canAbandon&&<Button icon="ban" className="danger" onClick={()=>setDialog("abandon")}>永久放弃</Button>}
-      <Button icon="cube" className="primary" disabled={!canSubmit} onClick={()=>setDialog("release")}>
-        {released?"已完成发布":stopped?"此版本不可重发":status==="RETRYABLE"?"等待原请求恢复":record&&record.status!=="FAILED"?"发布处理中":"复核并发布"}
-      </Button>
+      {released?<Button icon="shield-check" className="primary" onClick={()=>s.go(4)}>前往完整性核验</Button>:
+        <Button icon="cube" className={canSubmit?"primary":"locked-action"} disabled={!canSubmit} onClick={()=>setDialog("release")}>
+          {stopped?"此版本不可重发":status==="RETRYABLE"?"等待原请求恢复":status&&status!=="FAILED"?"发布处理中":"复核并发布"}
+        </Button>}
     </Heading>
     {request.error&&<Status error={request.error} again={()=>void request.refetch()}/>}
     <section className="panel">
-      <Heading small title="发布进度"><Tag tone={released?"green":stopped?"red":"slate"}>{status||"未发起"}</Tag></Heading>
+      <Heading small title="发布进度">
+        <div className="row" role="status">
+          {released&&<strong className="release-complete"><Icon name="circle-check-filled"/>已完成发布</strong>}
+          <Tag tone={released?"green":failed?"red":status==="RETRYABLE"?"amber":"slate"}>{status||"未发起"}</Tag>
+        </div>
+      </Heading>
       <div className="pipeline">{steps.map(([label,details,icon],i)=>
-        <div className={"phase "+(i<passed?"done":i===passed&&record?"focused":"idle")} key={label}>
+        <div className={"phase "+(i<passed?"done":i===passed&&status?current:"idle")} key={label}>
           <span className="phase-symbol"><Icon name={i<passed?"check":icon}/></span>
           <strong>{label}</strong><small>{details}</small>
         </div>)}</div>
@@ -71,17 +83,17 @@ export function Publication({scope:s}:{scope:Scope}) {
         <div className="section-body"><Pairs rows={[
           ["Manifest v4",<Copy key="m" value={s.commit.manifest_digest}/>],["Merkle v2",<Copy key="r" value={s.commit.merkle_root}/>],
           ["变更集摘要",<Copy key="c" value={s.commit.changeset_digest}/>],["成员数量",s.commit.entry_count.toLocaleString()+" 份"],
-          ["发布承诺",job?.commitment_digest&&<Copy key="p" value={job.commitment_digest}/>],
+          ["发布承诺",commitment&&<Copy key="p" value={commitment}/>],
           ["发布说明",job?.release_note||"—"],
         ]}/></div>
       </section>
       <section className="panel"><Heading small title="链上回执"><Tag tone={released?"indigo":"slate"} icon="link">
-        {job?.anchor_status||"未锚定"}</Tag></Heading>
+        {anchor||(request.isLoading?"读取中":"未锚定")}</Tag></Heading>
         <div className="section-body">
           {receipt.error&&<Status error={receipt.error} again={()=>void receipt.refetch()}/>}
           <Pairs rows={[
-            ["请求 ID",id&&<Copy key="id" value={id}/>],["机构地址",job?.publisher_address&&<Copy key="a" value={job.publisher_address}/>],
-            ["操作人",job?.published_by_user_id&&<Copy key="u" value={job.published_by_user_id}/>],
+            ["请求 ID",id&&<Copy key="id" value={id}/>],["机构地址",publisher&&<Copy key="a" value={publisher}/>],
+            ["操作人",operator&&<Copy key="u" value={operator}/>],
             ["交易哈希",tx?<Copy key="tx" value={tx}/>:"尚未生成"],["网络 ID",receipt.data?.network_id],
             ["确认区块",receipt.data?.block_number?.toString()],["区块哈希",receipt.data?.block_hash&&<Copy key="b" value={receipt.data.block_hash}/>],
             ["确认时间",receipt.data?.confirmed_at&&date(receipt.data.confirmed_at)]
@@ -89,7 +101,6 @@ export function Publication({scope:s}:{scope:Scope}) {
         </div>
       </section>
     </div>
-    {released&&<div className="actions"><Button icon="shield-check" className="primary" onClick={()=>s.go(4)}>前往完整性核验</Button></div>}
     {dialog&&<Modal title={dialog==="abandon"?"永久放弃发布":"复核并发布 "+s.commit.label} close={()=>setDialog(null)}
       actions={<><Button onClick={()=>setDialog(null)}>取消</Button><Button className={dialog==="abandon"?"danger":"primary"}
         onClick={()=>send.mutate()} disabled={send.isPending||dialog==="abandon"&&!reason.trim()}>
