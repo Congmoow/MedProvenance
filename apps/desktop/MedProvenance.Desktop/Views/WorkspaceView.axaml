@@ -5,7 +5,7 @@
   <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="14" IsEnabled="{Binding Available}">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
       <StackPanel Spacing="5">
-        <TextBlock Text="暂存审阅" FontSize="27" FontWeight="Bold"/>
+        <TextBlock Text="暂存审阅" Classes="title"/>
         <TextBlock Text="{Binding StagingSummary}" IsVisible="{Binding !WorkspacePending}" Classes="muted"/>
         <TextBlock Text="请先打开输入的工作区，或取消切换。" IsVisible="{Binding WorkspacePending}" Classes="muted"/>
       </StackPanel>
@@ -13,52 +13,72 @@
               Command="{Binding AddToWorkspaceCommand}" IsEnabled="{Binding CanWriteWorkspace}"/>
     </Grid>
     <Border Grid.Row="1" Classes="panel" Padding="16,12">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-        <TextBlock Text="工作区" VerticalAlignment="Center" FontWeight="SemiBold"/>
-        <TextBox Grid.Column="1" Text="{Binding WorkId}" Watermark="输入已有工作区 ID，或直接写入新工作区"/>
-        <Button Grid.Column="2" Content="取消切换" IsVisible="{Binding WorkspacePending}" Command="{Binding CancelWorkspaceSwitchCommand}"/>
-        <Button Grid.Column="3" Content="打开或刷新" Command="{Binding OpenWorkspaceCommand}"/>
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+        <Path Data="{StaticResource IconClipboardList}" Classes="symbol" Stroke="#007E79"/>
+        <TextBlock Grid.Column="1" Text="工作区" VerticalAlignment="Center" FontWeight="SemiBold"/>
+        <TextBox Grid.Column="2" Text="{Binding WorkId}" Classes="digest" AutomationProperties.Name="工作区 ID" Watermark="输入已有工作区 ID，或直接写入新工作区"/>
+        <Button Grid.Column="3" Content="取消切换" IsVisible="{Binding WorkspacePending}" Command="{Binding CancelWorkspaceSwitchCommand}"/>
+        <Button Grid.Column="4" Content="打开或刷新" Command="{Binding OpenWorkspaceCommand}"/>
       </Grid>
+    </Border>
+    <Border Grid.Row="2" Classes="panel" IsVisible="{Binding WorkspacePending}">
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+        <Path Classes="symbol" Data="{StaticResource IconLock}" Width="26" Height="28" HorizontalAlignment="Center"/>
+        <TextBlock Text="等待确认工作区" Classes="heading" HorizontalAlignment="Center"/>
+        <TextBlock Text="确认目标前，原工作区的变更和草稿不会被改写。" Classes="muted"/>
+      </StackPanel>
     </Border>
     <Border Grid.Row="2" Classes="panel" ClipToBounds="True" IsVisible="{Binding !WorkspacePending}">
       <Grid RowDefinitions="44,*,Auto">
-        <Grid ColumnDefinitions="*,94,100,120" Background="#F7F9FB" Margin="1">
+        <Grid ColumnDefinitions="*,94,135,137" Background="#F7F9FB" Margin="1">
           <TextBlock Text="相对路径" Classes="muted" Margin="18,0" VerticalAlignment="Center"/>
           <TextBlock Grid.Column="1" Text="类型" Classes="muted" VerticalAlignment="Center"/>
           <TextBlock Grid.Column="2" Text="来源层" Classes="muted" VerticalAlignment="Center"/>
           <TextBlock Grid.Column="3" Text="暂存状态" Classes="muted" VerticalAlignment="Center"/>
         </Grid>
-        <ListBox Grid.Row="1" BorderThickness="0" Background="White" SelectionMode="Multiple,Toggle"
+        <ListBox Grid.Row="1" Classes="rows" AutomationProperties.Name="工作区变更" Margin="0,6" SelectionMode="Multiple,Toggle"
                  ItemsSource="{Binding WorkItems}" SelectedItems="{Binding CheckedItems}"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:WorkItem">
-              <Grid ColumnDefinitions="*,94,100,110" Margin="6,8,0,8">
-                <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}"/>
-                <TextBlock Grid.Column="1" Text="{Binding Kind}" Foreground="#007E79"/>
-                <TextBlock Grid.Column="2" Text="{Binding Source}" Classes="muted"/>
-                <TextBlock Grid.Column="3" Text="{Binding State}" FontWeight="SemiBold" FontSize="13"/>
+              <Grid ColumnDefinitions="Auto,*,94,135,116" Margin="0,2">
+                <Path Classes="symbol" Data="{StaticResource IconFileDescription}" Margin="0,0,10,0"/>
+                <TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0" Text="{Binding Path}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Path}"/>
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding Kind}" Classes="teal"/>
+                <TextBlock Grid.Column="3" VerticalAlignment="Center" Text="{Binding Source}" Classes="caption mono" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Source}"/>
+                <Border Grid.Column="4" Classes="badge" Classes.good="{Binding Staged}" Classes.warning="{Binding NeedsAttention}" HorizontalAlignment="Left">
+                  <TextBlock Text="{Binding State}"/>
+                </Border>
               </Grid>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
-        <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="#DFE5EB" Padding="16,10">
-          <StackPanel Spacing="5">
-            <TextBlock Text="{Binding Validation}" Foreground="#36566F" TextWrapping="Wrap"/>
-            <TextBlock Text="{Binding QualitySummary}" Classes="muted" TextWrapping="Wrap"/>
-          </StackPanel>
+        <StackPanel Grid.Row="1" IsVisible="{Binding EmptyWorkspace}" Spacing="10" VerticalAlignment="Center" HorizontalAlignment="Center">
+          <Path Classes="symbol" Data="{StaticResource IconFiles}" Width="28" Height="30" HorizontalAlignment="Center"/>
+          <TextBlock Text="暂无待审阅的变更" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+          <TextBlock Text="打开工作区或从影像导入页登记文件。" Classes="muted" IsVisible="{Binding !HasWorkspace}"/>
+        </StackPanel>
+        <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="#DFE5EB" Padding="16,10" IsVisible="{Binding HasWorkspace}">
+          <WrapPanel Orientation="Horizontal">
+            <Border Classes="badge" Classes.good="{Binding PreviewPassed}" Classes.failed="{Binding !PreviewPassed}" Margin="0,3,12,3" MaxWidth="375">
+              <TextBlock Text="{Binding Validation}" TextWrapping="Wrap"/>
+            </Border>
+            <Border Classes="badge" Classes.warning="{Binding ReviewRequired}" Margin="0,3">
+              <TextBlock Text="{Binding QualitySummary}" TextWrapping="Wrap"/>
+            </Border>
+          </WrapPanel>
         </Border>
       </Grid>
     </Border>
     <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="9" IsEnabled="{Binding CanStage}">
-      <TextBox Watermark="新的相对路径" Text="{Binding NewPath}"/>
+      <TextBox AutomationProperties.Name="新的相对路径" Watermark="新的相对路径" Text="{Binding NewPath}"/>
       <Button Grid.Column="1" Content="修改路径" Command="{Binding RenameCommand}"/>
       <Button Grid.Column="2" Content="取消暂存" Command="{Binding UnstageSelectedCommand}"/>
-      <Button Grid.Column="3" Content="暂存所选" Command="{Binding StageSelectedCommand}" Classes="primary"/>
+      <Button Grid.Column="3" Content="暂存所选" Command="{Binding StageSelectedCommand}" Classes="secondary"/>
     </Grid>
     <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="9" IsEnabled="{Binding CanStage}">
       <Button Content="刷新基准" Command="{Binding RefreshBaseCommand}"/>
-      <TextBox Grid.Column="1" Watermark="填写提交说明，冻结当前暂存内容" Text="{Binding Message}"/>
+      <TextBox Grid.Column="1" AutomationProperties.Name="提交说明" Watermark="填写提交说明，冻结当前暂存内容" Text="{Binding Message}"/>
       <TextBlock Grid.Column="2" VerticalAlignment="Center" Classes="muted" Text="{Binding CommitStatus}"/>
       <Button Grid.Column="3" Content="提交版本" Command="{Binding CommitCommand}" IsEnabled="{Binding CanCommit}" Classes="primary"/>
     </Grid>

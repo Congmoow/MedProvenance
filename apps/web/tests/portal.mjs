@@ -81,6 +81,13 @@ async function overview(page){
   await page.waitForURL(u=>u.searchParams.get("commit")===d.parent);
   await page.reload();
   await page.locator(".snapshot").getByTitle(d.parent,{exact:true}).waitFor();
+  const card=page.locator(".dataset[aria-pressed=true]");
+  assert.match(await card.locator(".release-line").innerText(),/主分支\s*·\s*V3/);
+  assert.equal(await page.locator(".snapshot .version-label").innerText(),"V2");
+  assert.match(await label(page,"固定快照").locator("option:checked").innerText(),/^V2 · /);
+  await card.click();
+  await btn(page,"main").click();
+  assert.equal(await label(page,"固定快照").inputValue(),d.parent);
   await btn(page,"清单详情").click();
   await visible(page,"scan/phantom.dcm");
   await page.keyboard.press("Escape");
@@ -96,6 +103,8 @@ async function staging(page){
   await go(page,1);
   await visible(page,"预览通过");
   const total=await page.locator(".allocation").innerText();
+  assert.match(total,/待复核/);
+  assert.match(await page.locator(".review-context").innerText(),/基准\s*V3/);
   await btn(page,"展开明细").click();
   await page.locator("tbody tr").nth(1).waitFor();
   assert.equal(await page.locator("tbody tr").count(),2);
@@ -134,6 +143,12 @@ async function frames(page){
   await btn(page,"放大").click();
   await visible(page,"125%");
   await btn(page,"缩小").click();
+  await label(page,"窗宽窗位").selectOption({label:"软组织 400 / 40"});
+  await btn(page,"放大").click();
+  await btn(page,"重置缩放和调窗").click();
+  await page.waitForFunction(()=>[...document.querySelectorAll(".screen img")].every(e=>
+    !e.src.includes("width=400")&&e.parentElement.style.transform==="scale(1)"&&e.complete&&e.naturalWidth));
+  assert(await btn(page,"重置缩放和调窗").isDisabled());
   await capture(page,"inspector");
   await label(page,"选择标注叠加").selectOption(d.mask);
   await page.getByText(/未确认唯一目标/).waitFor({timeout:50000});
@@ -189,6 +204,10 @@ async function evidence(page){
     await visible(page,"已完成发布");
     await page.locator("button[title^='0x']").first().waitFor();
     await capture(page,"publication");
+    await btn(page,"前往完整性核验").click();
+    await visible(page,"浏览器重算一致");
+    assert.equal(await label(page,"固定快照").inputValue(),d.parent);
+    await go(page,3);
     await page.reload();
     await visible(page,"已完成发布");
     await label(page,"固定快照").selectOption(d.commit);
@@ -196,8 +215,16 @@ async function evidence(page){
   }
   await go(page,4);
   await visible(page,"浏览器重算一致");
+  const band=page.locator(".proof-path .proof-step");
+  await band.first().click();
+  assert.equal(await band.first().getAttribute("aria-pressed"),"true");
+  assert.match(await page.locator(".step-detail").innerText(),/兄弟哈希/);
+  await btn(page,"下一处摘要").click();
+  assert.equal(await band.first().getAttribute("aria-pressed"),"false");
   await btn(page,"整病例").click();
   await visible(page,"浏览器重算一致");
+  assert.equal(await page.locator(".proof-size strong").innerText(),"0 B");
+  await page.getByText(/这条路径无需兄弟哈希/).waitFor();
   await btn(page,"发起核验").click();
   await page.locator(".result-head strong").filter({hasText:"PASS"}).waitFor({timeout:45000});
   const job=page.waitForEvent("download");
@@ -250,22 +277,36 @@ async function display(page){
   await btn(page,"用户菜单").click();
   await btn(page,"显示偏好").click();
   await page.getByRole("radio",{name:/深色/}).check();
-  await page.getByRole("radio",{name:/舒适/}).check();
+  const sizes=page.locator('#display-preferences input[name="size"]');
+  assert.deepEqual(await sizes.evaluateAll(r=>r.map(input=>input.value)),["12","14","16"]);
+  assert(await page.getByRole("radio",{name:/标准 14 px/}).isChecked());
+  await page.getByRole("radio",{name:/小号 12 px/}).check();
   await mirror.waitForFunction(()=>document.documentElement.dataset.theme==="dark"&&
-    document.documentElement.dataset.fontSize==="16");
+    document.documentElement.dataset.fontSize==="12"&&getComputedStyle(document.documentElement).fontSize==="12px");
   assert.equal(await label(mirror,"固定快照").inputValue(),d.parent);
   assert.equal(await label(page,"固定快照").inputValue(),d.commit);
   await capture(page,"preferences");
   await page.keyboard.press("Escape");
   await page.reload();
   await page.locator(".snapshot").waitFor();
-  assert.deepEqual(await page.locator("html").evaluate(e=>[e.dataset.theme,e.dataset.fontSize]),["dark","16"]);
+  assert.deepEqual(await page.locator("html").evaluate(e=>[e.dataset.theme,e.dataset.fontSize]),["dark","12"]);
   await capture(page,"dark-overview");
+  const branch=page.locator(".graph .ref-label").filter({hasText:"WORK/review"});
+  await branch.waitFor();
+  assert(await branch.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.setViewportSize({width:768,height:900});
+  assert(await page.locator(".snapshot-key>span").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.setViewportSize(atDesktop);
   await btn(page,"用户菜单").click();
   await btn(page,"显示偏好").click();
-  await page.getByRole("radio",{name:/大号/}).check();
+  await page.getByRole("radio",{name:/大号 16 px/}).check();
+  await mirror.waitForFunction(()=>getComputedStyle(document.documentElement).fontSize==="16px");
   await btn(page,"完成").click();
   await page.setViewportSize({width:390,height:844});
+  await btn(page,"打开导航").click();
+  await page.waitForFunction(()=>document.activeElement.matches("nav [aria-current]")&&document.querySelector(".workspace").inert);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(()=>document.activeElement.getAttribute("aria-label")==="打开导航"&&!document.querySelector(".workspace").inert);
   for(const i of [0,1,2,3,4,5]){
     await go(page,i);
     await page.locator([".snapshot",".allocation",".screens",".cols2",".proof-path",".impact-map"][i]).first().waitFor();
@@ -295,6 +336,13 @@ async function display(page){
     await width(page);
     await capture(page,"mobile-"+i);
   }
+  await btn(page,"实验输入冻结账本").click();
+  await page.locator(".ledger tbody tr").first().waitFor();
+  for(const selector of [".governance-tabs",".ledger .table-scroll"])
+    assert(await page.locator(selector).evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  await btn(page,"查看输入").first().click();
+  await page.getByRole("dialog").getByText("输入 ID",{exact:true}).waitFor();
+  await btn(page,"返回账本").click();
   await page.setViewportSize(atDesktop);
   await btn(page,"用户菜单").click();
   await btn(page,"显示偏好").click();
@@ -303,6 +351,12 @@ async function display(page){
   await page.waitForFunction(()=>document.documentElement.dataset.fontSize==="14");
   await mirror.waitForFunction(()=>document.documentElement.dataset.theme==="light"&&
     document.documentElement.dataset.fontSize==="14");
+  // 旧浏览器里留存的最大档仍对应新版的大号，其他未知值回到标准档。
+  for(const [saved,expected] of [["18","16"],["99","14"]]){
+    await mirror.evaluate(size=>localStorage.setItem("medprovenance.web-portal.display.v1",JSON.stringify({theme:"light",size})),saved);
+    await page.waitForFunction(size=>document.documentElement.dataset.fontSize===size,expected);
+  }
+  await mirror.evaluate(()=>localStorage.removeItem("medprovenance.web-portal.display.v1"));
   await mirror.close();
   console.log("Web 显示偏好通过 · 主题、三档字号、键盘、六视图窄屏");
 }

@@ -5,19 +5,38 @@ main>.panel {min-width:0}
 main a {color:var(--strong);text-decoration:none}
 h1,h2,h3,.page-head p,.subtitle-id,.dataset-name,dd,.profile strong {overflow-wrap:anywhere}
 :focus-visible {outline-offset:3px}
+/* 选择器让整个上下文控件都可点，保留原生下拉和键盘操作。 */
 .context {flex:1}
-.context select {font:inherit;color:inherit;border:0;background:none;appearance:none;text-overflow:ellipsis;max-width:clamp(130px,16vw,280px);outline-offset:3px;min-width:0}
-.context .version-wrap select {font-family:var(--mono);font-size:var(--text-ui)}
-.context option,.context select option {color:var(--ink);background:var(--paper)}
-.context .branch-wrap select {max-width:120px}
-.crumb, .snapshot-key {max-width:100%}
+.context .menu-wrap {max-width:100%}
+.context label {position:relative;max-width:100%;min-height:36px;cursor:pointer}
+.context label:has(select:focus-visible) {outline:2px solid var(--strong);outline-offset:2px}
+.context label>span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.context select {position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.context .menu-wrap:has(select:disabled) {color:var(--muted);opacity:.8}
+.context select:disabled {cursor:default}
+.context option {color:var(--ink);background:var(--paper)}
+.context .dataset-wrap {max-width:clamp(180px,21vw,340px)}
+.context .branch-wrap {max-width:clamp(130px,16vw,230px)}
+.context .version-wrap {max-width:clamp(max(192px,14rem),21vw,320px);flex-shrink:0}
+.context .snapshot-key {font:600 var(--text-ui) var(--mono);padding-inline:10px;gap:7px}
+.context .snapshot-key:hover {background:var(--slate-bg)}
 .login {display:grid;align-content:center;justify-items:center;min-height:100svh}
-.login section {width:min(440px,100%);padding:36px;display:grid;gap:18px}
+.login section {width:min(440px,100%);padding:clamp(22px,5vw,36px);display:grid;gap:24px;box-shadow:0 8px 32px #122f460a}
 .login .brand {padding:0;height:40px;min-height:40px}
-.login .btn {width:max-content}
-.sidebar nav button, .menu-line {text-align:left}
+.login h1 {font-size:calc(1rem + 12px)}
+.login p {margin-top:8px;text-wrap:pretty}
+.login .btn {width:100%;min-height:44px;gap:10px}
+.login small {display:flex;align-items:center;justify-content:center;gap:6px;color:var(--muted)}
+.sidebar nav button,.menu-line {text-align:left}
+.sidebar .profile {gap:8px}
 .sidebar .profile span {min-width:0;text-align:left}
-.sidebar .profile strong {display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.sidebar .profile strong {display:block;line-height:1.3;font-size:var(--text-ui)}
+.sidebar .profile small {margin-top:4px}
+body :is(button,a,input,textarea,select,[tabindex]):focus-visible {outline:2px solid var(--strong)}
+:where(button,a,input,textarea,select,[tabindex]) {scroll-margin-block-start:calc(var(--top) + 12px)}
+@media(max-width:980px) {
+  body:has(.show-nav) {overflow:hidden}
+}
 .empty {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:280px;padding:28px;text-align:center}
 .empty>.icon {color:var(--accent)}
 .table-scroll {max-width:100%;overflow:auto}
@@ -34,10 +53,38 @@ h1,h2,h3,.page-head p,.subtitle-id,.dataset-name,dd,.profile strong {overflow-wr
 .case-strip select {max-width:min(100%,340px)}
 .blast .impact-start,.impact-item,.ledger td,details summary,.controls label {overflow-wrap:anywhere;min-width:0}
 .impact-item {flex-wrap:wrap}
+.impact-item b {min-width:0;overflow-wrap:anywhere}
+.impact-item.refs b {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.impact-item.experiments b {letter-spacing:-.15px}
+.impact-item:focus-visible {z-index:2}
+.case-strip select:only-child {font-family:var(--mono)}
 .impact-scroll {max-height:65vh}
 details summary {cursor:pointer;color:var(--strong);margin-block:6px}
-.ledger .exp-link {text-align:left}
-.ledger .table-scroll table {min-width:850px}
+.ledger {container:ledger / inline-size}
+.ledger .exp-link {display:grid;gap:2px;text-align:left;max-width:100%;overflow-wrap:anywhere}
+.ledger .exp-link b {font-family:var(--sans)}
+.ledger .exp-link small {font-family:var(--mono);color:var(--muted)}
+.ledger .copy {min-height:24px}
+.trial-name {overflow-wrap:anywhere}
+@container ledger (max-width:62rem) {
+  .ledger table,.ledger tbody {display:block;width:100%;min-width:0}
+  .ledger thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .ledger tr {display:grid;gap:7px 16px;padding:14px 16px;border-top:1px solid var(--line)}
+  .ledger tbody td {display:grid;grid-template-columns:7em minmax(0,1fr);align-items:center;padding:0;border:0;
+    white-space:normal;font-size:var(--text-ui);overflow-wrap:anywhere}
+  .ledger td::before {content:attr(data-label);color:var(--muted);font-size:var(--text-small)}
+  .ledger td button {justify-self:start;white-space:normal}
+}
+@container ledger (min-width:42rem) and (max-width:62rem) {
+  .ledger tr {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:590px) {
+  .tabs.governance-tabs {display:grid;grid-template-columns:1fr 1.28fr .8fr;gap:6px}
+  .tabs.governance-tabs .btn {font-size:var(--text-ui);gap:4px;white-space:normal;min-width:0;padding:8px 1px;line-height:1.45}
+  .tabs.governance-tabs .icon {display:none}
+  .governance-tabs .btn:focus-visible {outline-offset:-2px}
+  .impact-item.experiments b::before {content:"输入 "}
+}
 .controls .field {flex:1 1 240px}
 input:not([type]),input[type=text],input[type=search],textarea,select:not(.context select) {
   color:var(--ink);background:var(--paper);padding:8px 11px;border-radius:7px;
@@ -47,10 +94,42 @@ input:not([type]),input[type=text],input[type=search],textarea,select:not(.conte
 .select-inline {max-width:100%;min-width:0}
 .field {display:flex;flex-direction:column;gap:7px}
 .bounded th {position:sticky;top:0;z-index:1}
-.dataset-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 少量数据集并排时，留出摘要空间并让血缘与当前快照进入首屏。 */
+.dataset-name {overflow:hidden;word-break:keep-all;text-wrap:balance;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.card-body {min-width:0}
 .preview img {object-fit:contain}
-.empty-cover {display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:8px;font-size:var(--text-small);color:#9db5c8}
-.preview:has(.empty-cover) {background:#162839}
+.empty-cover {display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:8px;font:var(--text-small) var(--sans);color:var(--muted);text-shadow:none}
+.preview:has(.empty-cover) {background:var(--subtle);border:1px dashed var(--control)}
+.preview:has(.empty-cover) .scan-info strong {background:var(--slate-bg);color:var(--slate);text-shadow:none}
+.preview:has(.empty-cover) .empty-cover {padding-top:14px}
+.dataset .release-line {flex-wrap:wrap;gap:6px}
+.dataset .release-line>span {min-width:0;overflow-wrap:anywhere;white-space:normal}
+.dataset-grid[data-count="1"] {grid-template-columns:1fr}
+@media(min-width:761px) {
+  .dataset-grid[data-count="3"] {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .dataset-grid[data-count="2"] {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dataset-grid:is([data-count="1"],[data-count="2"]) .dataset {flex-direction:row;gap:clamp(12px,1.2vw,20px)}
+  .dataset-grid:is([data-count="1"],[data-count="2"]) .preview {width:36%;max-width:245px;height:auto;min-height:clamp(124px,16vh,168px)}
+  .dataset-grid:is([data-count="1"],[data-count="2"]) .card-body {padding:10px 10px 10px 0;justify-content:center}
+  .dataset-grid:is([data-count="1"],[data-count="2"]) .counts {margin-bottom:0}
+}
+@media(min-width:761px) and (max-width:1160px) {
+  .dataset-grid:not([data-count="1"],[data-count="3"]) {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:591px) {
+  :root .lineage .graph {--branch-width:max(120px,9rem);min-width:calc(32px + var(--branch-width) + 7rem * var(--columns))}
+  :root .graph .lane {grid-template-columns:var(--branch-width) repeat(var(--columns),minmax(0,1fr))}
+}
+.graph .ref-label {min-height:30px}
+.graph .vertex {min-width:0}
+.graph .vertex .copy {padding-block:5px;transform:translate(-50%,-5px)}
+.graph .vertex .node:focus-visible {outline-offset:-2px;border-radius:6px}
+.graph .lane-name {min-width:0}
+.graph .selected .node-tag,.graph .selected .copy {color:var(--strong)}
+.snapshot .version-label {font:600 var(--text-ui) var(--mono);color:var(--strong);margin-left:4px}
+.snapshot .pairs dd .copy {min-height:24px}
+.snapshot .pairs .copy code {white-space:normal;min-width:0}
+.snapshot .pairs time {color:var(--muted)}
 .graph {width:100%}
 .graph .connections {overflow:visible}
 .graph .byline,.graph .ref-label {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -63,15 +142,59 @@ input:not([type]),input[type=text],input[type=search],textarea,select:not(.conte
 .snapshot .pairs dd {min-width:0}
 .snapshot .pairs time {display:inline-block;margin-left:0}
 .snapshot .pairs .copy {min-width:0}
-.proof-path {border-block:1px solid var(--line);display:flex;align-items:center;gap:20px;background:var(--subtle);overflow-x:auto;padding:18px}
-.proof-path>span {display:grid;justify-items:center;gap:8px;font:var(--text-ui) var(--mono);white-space:nowrap}
-.proof-path .trail {display:grid;gap:8px;justify-items:center;flex:auto;color:var(--accent)}
-.trail>div {display:flex;justify-content:space-around;width:100%;gap:6px;background:linear-gradient(currentColor,currentColor) center/100% 1px no-repeat}
-.trail span {background:var(--paper);border:1px solid currentColor;border-radius:50%;display:grid;place-items:center;width:21px;height:21px;font:11px var(--mono)}
-.proof-path .trail:last-of-type {color:var(--indigo)}
-.proof-foot,.result-caption {gap:12px;justify-content:space-between;flex-wrap:wrap}
+/* 结论来自当前核验记录，发布状态只表示当前快照有无锚定。 */
+.release-complete {display:inline-flex;align-items:center;gap:6px;color:var(--green)}
+.verdict {background:none;min-width:0}
+.verdict strong {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.verdict .pill,.verification-history .pill {font-family:var(--mono);overflow-wrap:anywhere;white-space:normal}
+.verification .matrix-cell .icon {color:var(--muted)}
+.verification .matrix-cell .pill .icon {color:inherit}
+.verification .matrix-cell small {color:var(--muted)}
+.verification .copy,.step-detail .copy {min-height:24px}
+.verification-history .chosen {background:var(--soft)}
+.verification-history .chosen .link {font-weight:700}
+.verification-history td:last-child .pill {justify-self:start}
+.proof-group {min-width:0}
+.proof-group .step-band {grid-template-columns:repeat(var(--steps),minmax(30px,1fr));overflow-x:auto;scrollbar-width:thin}
+.proof-step:focus-visible {outline-offset:-2px}
+.proof-terminal[aria-pressed=true] {box-shadow:inset 0 0 0 1px currentColor}
+.proof-terminal small,.group-caption small {color:var(--muted)}
+.proof-direct {display:flex;gap:8px;align-items:center;justify-content:center;color:var(--path);min-height:72px;font-size:var(--text-small)}
+.proof-direct::before,.proof-direct::after {content:"";height:2px;background:var(--path);flex:1}
+.proof-direct span {color:var(--muted)}
+@container proof (min-width:951px) {
+  .proof-direct {height:100px;padding-top:34px}
+}
+@container proof (min-width:600px) and (max-width:950px) {
+  .proof-direct {min-height:63px;padding-top:21px}
+}
+.proof-foot {flex-wrap:nowrap}
+.result-caption {gap:12px;justify-content:space-between;flex-wrap:wrap}
+@container proof (max-width:599px) {
+  .proof-path .proof-direct {min-height:28px}
+  .proof-path .proof-terminal {gap:9px}
+}
 .proof-selection select,.viewer-heading select,.film-info select,.comparison-head select,.tools select {max-width:min(260px,100%)}
 .screen .image-plane {position:absolute;inset:0}
+.instrument .tools .segments .btn {gap:6px}
+.instrument .tools .segments .icon {width:16px;height:16px}
+.instrument .scrubber input:disabled {cursor:default}
+.instrument .screen .film-tr,.instrument .screen .film-tl,.instrument .screen .film-bl {font-size:var(--text-small)}
+.viewer-page .film-info .row {gap:6px}
+.viewer-page .film-info select {font-family:var(--mono)}
+.viewer-page .copy {min-height:24px}
+.viewer-page .diff-grid table {min-width:0;table-layout:fixed}
+.viewer-page .diff-grid .panel:first-child th:first-child {width:8.5em}
+.viewer-page .diff-grid .panel:first-child .link {display:flex;white-space:normal;align-items:center;justify-content:space-between;width:100%;min-height:26px;gap:6px;overflow-wrap:anywhere}
+.viewer-page .diff-grid .chosen td {background:var(--soft);color:var(--strong)}
+@container instrument (max-width:570px) {
+  .instrument .screen .film-tr,.instrument .screen .film-tl,.instrument .screen .film-bl {font-size:var(--text-mini)}
+  .screens:not(.solo) .film-tl,.screens:not(.solo) .film-bl {display:none}
+  .instrument .tools .view-actions {width:100%;justify-content:space-between;gap:3px}
+  .view-actions>.btn:not(.icon-btn) {white-space:normal}
+  .tools .segments {max-width:100%}
+  .tools .segments .btn {white-space:normal}
+}
 .screen .image-plane img {object-fit:contain}
 .screen .overlay-mask {opacity:.55}
 .report-outline,.screen-note {padding:18px;position:relative;white-space:pre-wrap;overflow:auto;height:100%}
@@ -91,40 +214,65 @@ input:not([type]),input[type=text],input[type=search],textarea,select:not(.conte
 @media(max-width:1150px) {
   .context {gap:6px}
   .context .crumb {gap:5px}
-  .context select {max-width:126px}
+  .context .dataset-wrap {max-width:18rem}
+  .top-actions .switch-trigger span {display:none}
+  .top-actions .switch-trigger {width:38px;padding-inline:0}
 }
 @media(max-width:760px) {
   .context .menu-wrap {min-width:0}
-  .context select {max-width:108px}
-  .context .branch-wrap select {max-width:92px}
+  .context .menu-wrap {max-width:34vw}
+  .context .branch-wrap {max-width:20vw}
+  .context .version-wrap {max-width:40vw}
+  .context .snapshot-key {gap:4px;padding-inline:5px;font-size:var(--text-small)}
   .top-actions {flex-shrink:0}
-  .proof-path {flex-direction:column;align-items:stretch;gap:14px}
-  .proof-path .trail {display:flex;flex-direction:column;align-items:center}
+  .result-tools,.result-tools .segments {min-width:0;max-width:100%}
+  .result-tools .segments .btn {white-space:normal;overflow-wrap:anywhere}
   .proof-selection>.row {max-width:100%}
   .proof-selection select,.viewer-heading select,.film-info select,.comparison-head select,.tools select {max-width:100%}
   .image-plane img {max-height:100%}
   .controls .actions {margin-left:0}
 }
 @media(max-width:590px) {
-  .context {grid-template-columns:minmax(0,max-content) minmax(0,1fr)}
-  .context .dataset-wrap select {max-width:100%}
-  .context .branch-wrap select {max-width:72px}
-  .context .version-wrap select {font-size:var(--text-mini)}
-  .snapshot-key {max-width:100%;padding-inline:3px}
-  .top-actions .btn {width:30px;min-height:30px}
+  :root {--top:84px}
+  .topbar {display:grid;grid-template-columns:40px minmax(0,1fr) auto;grid-template-rows:40px 38px;align-content:center;gap:0 4px;padding-inline:8px}
+  .context {display:contents}
+  .topbar>.mobile-only {grid-column:1;grid-row:1}
+  .context .menu-wrap.dataset-wrap {grid-column:2;grid-row:1;max-width:100%}
+  .context .branch-wrap {grid-column:1/3;grid-row:2;max-width:40vw}
+  .context .version-wrap {grid-column:2/4;grid-row:2;justify-self:end;max-width:calc(60vw - 22px)}
+  .context .snapshot-key {min-height:34px;gap:4px;font-size:var(--text-small);padding-inline:7px}
+  .context .snapshot-key>.icon {flex:none}
+  .top-actions {grid-column:3;grid-row:1}
+  .top-actions .btn,:root .workspace .topbar>.mobile-only {width:38px;min-height:38px;margin-right:0}
   .menu-line {white-space:normal}
-  .topbar>.mobile-only {width:29px}
   .page-head .actions {max-width:100%}
-  .proof-path .trail>div {gap:1px}
-  .trail span {width:18px;height:18px}
+  .result-tools {width:100%}
+  .result-tools .segments {flex:1 1 100%}
+  .result-tools .segments .btn {flex:1;flex-direction:column;text-align:center;gap:2px}
+  .result-tools .segments .btn code {font-size:var(--text-mini);letter-spacing:-.35px;white-space:nowrap}
+  .result-tools .segments .btn:last-child {flex:1.5}
+  .result-tools>.btn {width:100%}
   .workspace main {width:100%}
   .instrument .film-author,.film-head .copy {display:none}
+  .viewer-page .film-info select {width:100%}
+  .viewer-page .diff-grid td,.viewer-page .diff-grid th {padding-inline:10px}
+  .viewer-page .film-info .row {max-width:100%}
   .instrument .film-head {justify-content:flex-start;gap:6px}
   .controls {align-items:stretch}
   .viewer-heading,.viewer-heading>.row,.tools,.comparison-head,.film-info {min-width:0;max-width:100%}
 }
 
 /* 大工作区按修订分页。整体数字不随下方的筛选变化。 */
+.review-context,.review-triage,.review-digest {display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.review-context {overflow-wrap:anywhere}
+.review-context code {color:var(--ink);font-weight:600}
+.review-triage {gap:8px 12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--light-line);color:var(--muted);font-size:var(--text-ui)}
+.review-triage small {margin-left:auto;color:var(--muted)}
+.review-triage .pill,.review-changes .pill {white-space:normal;overflow-wrap:anywhere}
+.review-digest {color:var(--muted);font-size:var(--text-ui)}
+.review-digest .copy {color:var(--ink)}
+.review-changes tr.chosen td {background:var(--soft)}
+.review-actions .copy,.review-context .copy {min-height:24px}
 .review-filters > div {min-width:0;max-width:100%}
 .review-filters .btn {overflow-wrap:anywhere;white-space:normal}
 .reasons .review-sample {flex-direction:row;align-items:center;gap:10px}
@@ -135,11 +283,24 @@ input:not([type]),input[type=text],input[type=search],textarea,select:not(.conte
 .review-changes {overflow:hidden}
 .review-changes:not(.clean) .clean-top > button:first-child {color:var(--ink)}
 .review-changes small {color:var(--muted)}
-.stage-rows td small {display:block}
+.stage-rows td small {display:block;word-break:break-all}
+.stage-rows td,.viewer-page .diff-grid :is(td,th) {white-space:normal}
+.stage-rows td .row {flex-wrap:nowrap}
+.stage-rows td .row span {min-width:0;overflow-wrap:anywhere}
+.stage-rows td:first-child {min-width:10em}
+.ledger .exp-link {white-space:normal}
+@media(max-width:680px) {
+  .review-changes .table-scroll table {min-width:0}
+}
 .stage-rows input[type=checkbox] {flex:none}
 .review-hint {display:flex;justify-content:center;align-items:center;gap:6px;color:var(--muted);font-size:var(--text-ui)}
 .stage-rows .review-hint {padding:12px 20px;border-top:1px solid var(--line)}
 @media(max-width:590px) {
+  .page-head .actions:has(.workspace-select) {display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .page-head .workspace-select {grid-column:1/-1;width:100%}
+  .review-triage>:first-child {flex-basis:100%}
+  .review-triage small {margin-left:0}
+  .review-actions .primary {width:100%}
   .review-filters .segments {max-width:100%;row-gap:4px}
   .review-changes .page-row {flex-wrap:wrap;gap:6px}
   .review-hint svg {flex:none}
@@ -150,7 +311,6 @@ input:not([type]),input[type=text],input[type=search],textarea,select:not(.conte
   .review-changes tbody td {padding:0;border:none;min-width:0;max-width:100%;font-size:var(--text-small)}
   .review-changes tbody td:first-child {flex:1 0 100%;font-size:var(--text-ui)}
   .review-changes .stage-rows label {align-items:flex-start}
-  .review-changes .stage-rows label span {min-width:0;overflow-wrap:anywhere}
   .review-changes tbody td:last-child {margin-left:auto}
 }
 
@@ -165,6 +325,10 @@ input:not([type]),input[type=text],input[type=search],textarea,select:not(.conte
   .graph .vertex,.graph .empty-lane {grid-row:2}
   .graph .empty-lane {margin-left:8px;overflow-wrap:anywhere;max-width:calc(100vw - 64px)}
   .graph .byline {max-width:calc(100% - 6px)}
+  :root[data-font-size="16"] .lineage .graph {--lane-height:158px}
+  :root[data-font-size="16"] .graph .vertex {height:110px}
+  :root[data-font-size="16"] .graph .byline {top:74px;white-space:normal;text-wrap:balance;
+    overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
   .comparison-head {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px}
   .comparison-head h2 {grid-column:1 / -1}
   .comparison-head>select {width:100%;min-width:0;font-size:var(--text-small)}

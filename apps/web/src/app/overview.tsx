@@ -5,28 +5,34 @@ import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { api, bytes, date, pages, short, type Dataset, type Scope, type Ref, type Models, type Commit } from "@/lib/portal";
 import { Button, Copy, Heading, Icon, Modal, Pairs, Status, Tag } from "./components";
 
+type ReleaseState="pending"|"error"|"ready";
+
 function Card({data,active,choose}:{data:Dataset;active:boolean;choose:()=>void}) {
   const viewer=useQuery({queryKey:["cover",data.id,data.main_commit_id,data.cover_object_id],
     enabled:!!data.cover_object_id&&!!data.main_commit_id,
     queryFn:({signal})=>api<Models["ViewerSource"]>("/datasets/"+data.id+"/commits/"+data.main_commit_id+
       "/objects/"+data.cover_object_id+"/viewer",{signal}),staleTime:90000});
   const released=data.release_status==="RELEASED";
-  const image=viewer.data?.thumbnail_url;
+  const [failed,fail]=useState("");
+  const image=viewer.isError?undefined:viewer.data?.thumbnail_url;
+  const unavailable=viewer.isError||!!image&&image===failed;
   return <button className="dataset panel" aria-pressed={active} onClick={choose} title={data.description||data.name}>
     <span className="preview">
-      {image?<Image unoptimized src={image} fill alt={data.name+" 影像缩略图"}/>:
-        <span className="empty-cover"><Icon name={viewer.error?"lock-access":"scan"} size={32}/>
-          {viewer.error?"暂不可预览":data.main_commit_id?"无可用缩略图":"等待首次提交"}</span>}
+      {image&&!unavailable?<Image unoptimized src={image} onError={()=>fail(image)} fill alt={data.name+" 影像缩略图"}/>:
+        <span className="empty-cover"><Icon name={unavailable?"lock-access":data.main_commit_id?"scan":"folder"} size={30}/>
+          {unavailable?"暂不可预览":viewer.isLoading?"读取缩略图…":data.main_commit_id?"无可用缩略图":"等待首次提交"}</span>}
       <span className="scan-info"><strong>{viewer.data?.modality||viewer.data?.format||data.data_type}</strong></span>
       {active&&<span className="card-check"><Icon name="circle-check-filled" size={21}/></span>}
     </span>
     <span className="card-body">
       <strong className="dataset-name">{data.name}</strong>
-      <span className="counts"><span><Icon name="folder" size={15}/>{data.case_count?.toLocaleString()} 例</span><i/>
-        <span><Icon name="files" size={15}/>{data.entry_count?.toLocaleString()} 份</span><i/>{bytes(data.total_bytes??0)}</span>
-      <span className="release-line"><span><Icon name="tag" size={15}/>{data.head_label||"暂无版本"}
-        {data.status==="ARCHIVED"?" · 已归档":released?" · 已发布":""}</span>
-        <Tag tone={released?"indigo":"slate"} icon={released?"link":"lock"}>{released?"已存证":data.release_status||"未上链"}</Tag>
+      <span className="counts"><span><Icon name="folder" size={15}/>{data.case_count?.toLocaleString()??"—"} 例</span><i/>
+        <span><Icon name="files" size={15}/>{data.entry_count?.toLocaleString()??"—"} 份</span><i/>{data.total_bytes==null?"—":bytes(data.total_bytes)}</span>
+      <span className="release-line"><span><Icon name="git-branch" size={15}/>
+        {data.main_commit_id?"主分支 · "+(data.head_label||short(data.main_commit_id)):"暂无版本"}
+        {data.status==="ARCHIVED"&&" · 已归档"}</span>
+        {data.main_commit_id&&<Tag tone={released?"indigo":"slate"} icon={released?"link":"lock"}>
+          {released?"已存证":data.release_status||"未上链"}</Tag>}
       </span>
     </span>
   </button>;
@@ -103,7 +109,7 @@ function Graph({scope,chooseRef}:{scope:Scope;chooseRef:(id:string)=>void}) {
                 {released?<Icon name="check" size={12}/>:c.restored_from_commit_id?<Icon name="restore" size={12}/>:null}
               </span>
               <span className="node-tag">{c.label}</span>
-              <span className="byline">{c.creator_display_name||short(c.created_by,3,3)}</span>
+              <span className="byline" title={c.creator_display_name||c.created_by}>{c.creator_display_name||short(c.created_by,3,3)}</span>
             </button><Copy value={c.id} compact/>
           </div>;
         })}
@@ -114,7 +120,7 @@ function Graph({scope,chooseRef}:{scope:Scope;chooseRef:(id:string)=>void}) {
   </>;
 }
 
-function Snapshot({scope}:{scope:Scope}) {
+function Snapshot({scope,releaseState}:{scope:Scope;releaseState:ReleaseState}) {
   const {commit,branch,release,show,refresh,go}=scope;
   const [dialog,open]=useState("");
   const [name,setName]=useState("");
@@ -133,8 +139,9 @@ function Snapshot({scope}:{scope:Scope}) {
   });
   function start(which:string) {write.reset();open(which);}
   return <aside className="panel snapshot">
-    <Heading small title="快照详情">
-      {release?.status==="RELEASED"?<Tag tone="indigo" icon="link">RELEASED</Tag>:<Tag icon="lock">COMMITTED</Tag>}
+    <Heading small title={<>快照详情 <span className="version-label">{commit.label}</span></>}>
+      {releaseState==="pending"?<Tag icon="clock">读取中</Tag>:releaseState==="error"?
+        <Button className="link small" icon="refresh" onClick={refresh}>重试发布查询</Button>:release?.status==="RELEASED"?<Tag tone="indigo" icon="link">RELEASED</Tag>:<Tag icon="lock">COMMITTED</Tag>}
     </Heading>
     <Pairs rows={[
       ["Commit",<Copy key="c" value={commit.id}/>],["分支 Ref",<code key="r">{branch.name}</code>],
@@ -151,8 +158,8 @@ function Snapshot({scope}:{scope:Scope}) {
     <div className="snapshot-links">
       <Button icon="file-description" className="link small" onClick={()=>start("manifest")}>清单详情</Button>
       {canEdit&&<Button icon="restore" className="link small" onClick={()=>start("restore")}>恢复版本</Button>}
-      <Button icon="shield-check" className="link small" onClick={()=>go(release?.status==="RELEASED"?4:3)}>
-        {release?.status==="RELEASED"?"前往核验":"发布存证"}</Button>
+      <Button icon="shield-check" className="link small" disabled={releaseState!=="ready"} onClick={()=>go(release?.status==="RELEASED"?4:3)}>
+        {releaseState!=="ready"?"发布状态":release?.status==="RELEASED"?"前往核验":"发布存证"}</Button>
     </div>
     {canEdit&&<Button icon="git-fork" className="link small new-ref" onClick={()=>start("branch")}>从此快照创建分支</Button>}
     {dialog==="manifest"&&<Manifest scope={scope} close={()=>open("")}/>}
@@ -182,7 +189,8 @@ function Manifest({scope,close}:{scope:Scope;close:()=>void}) {
   </Modal>;
 }
 
-export function Overview({items,selected,scope,select,create,branches,chooseRef}:{
+export function Overview({items,selected,scope,select,create,branches,chooseRef,releaseState}:{
+  releaseState:ReleaseState;
   items:Dataset[];selected:Dataset;scope?:Scope;select:(id:string)=>void;create?:(()=>void);branch?:Ref;branches:Ref[];chooseRef:(id:string)=>void;
 }) {
   const [list,setList]=useState(false);
@@ -193,7 +201,7 @@ export function Overview({items,selected,scope,select,create,branches,chooseRef}
       <Button icon="git-branch" disabled={!scope||scope.commits.length<2} onClick={()=>scope?.go(2)}>版本对比</Button>
       <Button icon="scan-eye" className="primary" disabled={!scope} onClick={()=>scope?.go(2)}>影像检视</Button>
     </Heading>
-    <section className="dataset-grid" aria-label="授权数据集">{items.map(d=>
+    <section className="dataset-grid" data-count={items.length} aria-label="授权数据集">{items.map(d=>
       <Card data={d} key={d.id} active={d.id===selected.id} choose={()=>select(d.id)}/>)}</section>
     {!scope?<section className="panel empty"><h2>该分支尚无版本</h2>
       <p>在桌面工作台导入影像，暂存并提交后即可查看血缘。</p></section>:
@@ -210,7 +218,7 @@ export function Overview({items,selected,scope,select,create,branches,chooseRef}
               <td>{c.creator_display_name||short(c.created_by)}</td><td>{c.message}</td></tr>)}</tbody></table></div>:
             <Graph scope={scope} chooseRef={chooseRef}/>}
         </section>
-        {!wide&&<Snapshot scope={scope}/>}
+        {!wide&&<Snapshot scope={scope} releaseState={releaseState}/>}
       </div>}
   </>;
 }

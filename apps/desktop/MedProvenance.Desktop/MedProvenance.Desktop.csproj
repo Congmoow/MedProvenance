@@ -3,11 +3,17 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>MedProvenance.Desktop</RootNamespace>
     <AssemblyName>MedProvenance.Desktop</AssemblyName>
+    <AssemblyTitle>MedProvenance</AssemblyTitle>
+    <Product>MedProvenance</Product>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/MedProvenance.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
   <ItemGroup>
+    <AvaloniaResource Include="Assets/MedProvenance.ico"/>
+    <None Include="..\..\web\public\NOTICE.txt" Link="PortalAssets-NOTICE.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
     <ProjectReference Include="..\..\..\src\MedProvenance.Protocol\MedProvenance.Protocol.csproj" />
     <ProjectReference Include="..\..\..\src\MedProvenance.Imaging\MedProvenance.Imaging.csproj" />
     <ProjectReference Include="..\..\..\src\MedProvenance.Chain\MedProvenance.Chain.csproj" />

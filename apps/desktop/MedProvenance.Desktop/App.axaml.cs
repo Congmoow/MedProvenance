@@ -14,7 +14,10 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new MainWindow
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var fontSizePath = string.IsNullOrEmpty(home) ? null :
+                Path.Combine(home, "MedProvenance", "Preferences", "desktop-font-size.txt");
+            desktop.MainWindow = new MainWindow(fontSizePath)
             {
                 DataContext = new MainWindowViewModel(),
             };

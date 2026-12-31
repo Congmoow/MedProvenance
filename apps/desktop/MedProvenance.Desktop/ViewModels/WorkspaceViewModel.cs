@@ -7,8 +7,19 @@ using MedProvenance.Protocol;
 
 namespace MedProvenance.Desktop.ViewModels;
 
-public sealed record WorkItem(Guid Id, string Path, string Kind, string Source, string State, ObjectState? After)
+public enum StagingState { Unstaged, Staged, Modified, Retained }
+
+public sealed record WorkItem(Guid Id, string Path, string Kind, string Source, StagingState Stage, ObjectState? After)
 {
+    public bool Staged => Stage == StagingState.Staged;
+    public bool NeedsAttention => Stage is StagingState.Modified or StagingState.Retained;
+    public string State => Stage switch
+    {
+        StagingState.Staged => "已暂存",
+        StagingState.Modified => "暂存后有修改",
+        StagingState.Retained => "仍在暂存",
+        _ => "未暂存"
+    };
     public override string ToString() => Path;
 }
 
@@ -17,7 +28,6 @@ public sealed partial class MainWindowViewModel
     private Guid? _workspace;
     private long _revision;
     private bool _workspaceOpen;
-    private bool _previewValid;
     private sealed record CommitDraft(long Revision, string Message, string? RetryKey, string? RetryBody);
     private readonly Dictionary<Guid, CommitDraft> _drafts = [];
     private readonly Dictionary<Guid, ObjectState> _pending = new();
@@ -45,20 +55,26 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private string _stagingSummary = "登记影像后，将本次变化写入工作区。";
     [ObservableProperty] private string _validation = "";
     [ObservableProperty] private string _qualitySummary = "";
+    [ObservableProperty] private bool _reviewRequired;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCommit))] private bool _previewPassed;
     [ObservableProperty] private string _newPath = "";
     [ObservableProperty] private string _workId = "";
-    [ObservableProperty] private IReadOnlyList<WorkItem> _workItems = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(EmptyWorkspace))]
+    private IReadOnlyList<WorkItem> _workItems = [];
+    public bool EmptyWorkspace => WorkItems.Count == 0;
+    public bool HasWorkspace => _workspace.HasValue;
     public bool WorkspacePending => _workspace is { } id
         ? !Guid.TryParse(WorkId, out var input) || input != id
         : !string.IsNullOrWhiteSpace(WorkId);
     public bool CanStage => _workspaceOpen && !WorkspacePending;
-    public bool CanCommit => CanStage && _previewValid && !string.IsNullOrWhiteSpace(Message);
+    public bool CanCommit => CanStage && PreviewPassed && !string.IsNullOrWhiteSpace(Message);
     public bool CanWriteWorkspace => Connected && _pending.Count > 0 && !WorkspacePending && (_workspace == null || _workspaceOpen);
     public ObservableCollection<WorkItem> CheckedItems { get; } = [];
 
     private void UpdateWorkspaceControls()
     {
         OnPropertyChanged(nameof(WorkspacePending));
+        OnPropertyChanged(nameof(HasWorkspace));
         OnPropertyChanged(nameof(CanStage));
         OnPropertyChanged(nameof(CanCommit));
         OnPropertyChanged(nameof(CanWriteWorkspace));
@@ -98,7 +114,7 @@ public sealed partial class MainWindowViewModel
     {
         _workspace = null;
         _revision = 0;
-        _workspaceOpen = _previewValid = false;
+        _workspaceOpen = false;
         _drafts.Clear();
         _pending.Clear();
         CheckedItems.Clear();
@@ -108,6 +124,7 @@ public sealed partial class MainWindowViewModel
         RefName = "main";
         BaseLabel = "未打开工作区";
         Validation = "";
+        PreviewPassed = ReviewRequired = false;
         QualitySummary = "";
         StagingSummary = "登记影像后，将本次变化写入工作区。";
         ResetHistory();
@@ -153,8 +170,8 @@ public sealed partial class MainWindowViewModel
             var after = row.GetProperty("after_state").Deserialize<ObjectState?>(CanonicalJson.Options);
             var before = row.GetProperty("before_state").Deserialize<ObjectState?>(CanonicalJson.Options);
             var id = row.GetProperty("object_id").GetGuid();
-            var status = !selected.TryGetValue(id, out var revision) ? "未暂存" :
-                revision == row.GetProperty("change_revision").GetInt64() ? "已暂存" : "暂存后有修改";
+            var status = !selected.TryGetValue(id, out var revision) ? StagingState.Unstaged :
+                revision == row.GetProperty("change_revision").GetInt64() ? StagingState.Staged : StagingState.Modified;
             var kind = row.GetProperty("change_type").GetString() switch
             {
                 "ADDED" => "新增",
@@ -172,7 +189,7 @@ public sealed partial class MainWindowViewModel
             if (current.Contains(id)) continue;
             var state = row.GetProperty("staged_state").Deserialize<ObjectState?>(CanonicalJson.Options)
                 ?? row.GetProperty("before_state").Deserialize<ObjectState>(CanonicalJson.Options)!;
-            changes.Add(new WorkItem(id, state.RelativePath, "已撤销", "—", "仍在暂存", null));
+            changes.Add(new WorkItem(id, state.RelativePath, "已撤销", "—", StagingState.Retained, null));
         }
         var summary = $"{rows.Count:N0} 项修改    ·    暂存 {selected.Count:N0} 项    ·    快照预计 {preview.GetProperty("result_entry_count").GetInt32():N0} 份";
         var quality = preview.TryGetProperty("semantic_triage", out var triage) && triage.ValueKind == JsonValueKind.Object
@@ -187,7 +204,8 @@ public sealed partial class MainWindowViewModel
         SwitchWorkspaceDraft(workspaceId, lockVersion);
         _workspace = workspaceId;
         _workspaceOpen = open;
-        _previewValid = valid;
+        PreviewPassed = valid;
+        ReviewRequired = triage.ValueKind == JsonValueKind.Object && triage.GetProperty("review_required_count").GetInt32() > 0;
         _revision = lockVersion;
         WorkId = workspaceId.ToString();
         RefName = branch ?? RefName;

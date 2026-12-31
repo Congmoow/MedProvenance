@@ -4,13 +4,15 @@ import { Button, Icon, Modal } from "./components";
 
 const settingsKey = "medprovenance.web-portal.display.v1";
 const themes = [["light","浅色","sun"],["dark","深色","moon"],["system","跟随系统","device-desktop"]] as const;
-const sizes = [["14","标准"],["16","舒适"],["18","大号"]] as const;
+const sizes = [["12","小号"],["14","标准"],["16","大号"]] as const;
 const defaults = { theme:"light", size:"14" };
 function read() {
   try {
     const values=JSON.parse(localStorage.getItem(settingsKey)||"{}");
-    return { theme: themes.some(t=>t[0]===values?.theme)?String(values.theme):"light",
-      size:sizes.some(s=>s[0]===values?.size)?String(values.size):"14" };
+    // 旧版的大号为 18 px，沿用最大档。其他已支持的数值保持原样。
+    const size=values?.size==="18"?"16":values?.size;
+    return { theme: themes.some(t=>t[0]===values?.theme)?String(values.theme):defaults.theme,
+      size:sizes.some(s=>s[0]===size)?String(size):defaults.size };
   } catch {return defaults;}
 }
 

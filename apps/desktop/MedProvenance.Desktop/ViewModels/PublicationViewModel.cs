@@ -13,6 +13,29 @@ public sealed partial class MainWindowViewModel
     private const string VerificationPrompt = "选择证据重放或全量核验。";
     [ObservableProperty] private string _releaseNote = "";
     [ObservableProperty] private string _releaseDetails = "从版本历史选择需要正式发布的快照。";
+    [ObservableProperty] private IReadOnlyList<SnapshotField> _receipt = [];
+    [ObservableProperty] private bool _published;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VerificationPassed)), NotifyPropertyChangedFor(nameof(VerificationFailed)),
+        NotifyPropertyChangedFor(nameof(VerificationTitle))]
+    private string _verificationState = "";
+    public bool VerificationPassed => VerificationState == "PASS";
+    public bool VerificationFailed => VerificationState is not ("" or "RUNNING" or "PASS" or "EXPORTED");
+    public string VerificationTitle => VerificationState switch
+    {
+        "PASS" => FullScope ? "全量核验通过" : "证据重放通过",
+        "RUNNING" => "正在核对",
+        "EXPORTED" => "证据已导出",
+        "INCOMPLETE" => "核验不完整",
+        "FILE_MISMATCH" => "文件字节不一致",
+        "MANIFEST_MISMATCH" => "清单不一致",
+        "CHANGESET_MISMATCH" => "变更集不一致",
+        "EVIDENCE_MISMATCH" => "证据不一致",
+        "MERKLE_MISMATCH" => "根摘要不一致",
+        "CHAIN_MISMATCH" => "链上承诺不一致",
+        "ERROR" => "本次操作未完成",
+        "" => "等待核验",
+        _ => "核验未通过"
+    };
     [ObservableProperty] private string _verifyDetails = VerificationPrompt;
     [ObservableProperty] private string _evidenceDirectory = "";
     [ObservableProperty] private string _localImages = "";
@@ -27,26 +50,44 @@ public sealed partial class MainWindowViewModel
 
     partial void ResetPublication()
     {
-        ReleaseDetails = "尚未读取发布状态。";
-        VerifyDetails = VerificationPrompt;
+        Published = SelectedVersion?.HasRelease == true;
+        Receipt = [];
+        ReleaseDetails = Published ? "版本历史显示已发布。读取发布记录可查看链上回执。" :
+            HasSnapshot ? "尚未读取发布状态。" : "从版本历史选择需要正式发布的快照。";
+        ResetVerification();
         _releaseKey = null;
         _frozenNote = null;
         _releaseTarget = null;
         ReleaseNote = "";
     }
 
-    private static string ReleaseText(JsonElement row) =>
-        $"发布状态   {row.GetProperty("status").GetString()}\n\n机构地址\n{row.GetProperty("publisher_address").GetString()}\n\n" +
-        $"承诺摘要\n{row.GetProperty("commitment_digest").GetString() ?? "等待复核"}\n\n" +
-        $"交易哈希\n{row.GetProperty("tx_hash").GetString() ?? "等待签名"}";
+    private void ShowReceipt(JsonElement row)
+    {
+        var status = row.GetProperty("status").GetString();
+        var commitment = row.GetProperty("commitment_digest").GetString();
+        var tx = row.GetProperty("tx_hash").GetString();
+        Receipt =
+        [
+            new("机构地址", row.GetProperty("publisher_address").GetString()!, true),
+            new("承诺摘要", commitment ?? "等待复核", commitment != null),
+            new("交易哈希", tx ?? "等待签名", tx != null),
+            new("锚定状态", row.GetProperty("anchor_status").GetString() ?? "未锚定")
+        ];
+        Published = status == "RELEASED";
+        ReleaseDetails = Published ? "已确认发布 · RELEASED" : $"发布状态 · {status}";
+    }
+
+    [RelayCommand]
+    private void OpenVerification() => Section = 4;
 
     [RelayCommand]
     private Task ReadRelease() => Run(async ct =>
     {
         ReleaseDetails = "正在读取发布记录…";
+        Receipt = [];
         var (item, _) = SelectionForHistory();
         var result = await Api.GetAsync($"datasets/{DatasetId}/commits/{item.Id}/release", ct);
-        ReleaseDetails = ReleaseText(result);
+        ShowReceipt(result);
         Status = "已读取当前快照的发布记录。";
     }, reason => ReleaseDetails = reason.StartsWith("NOT_FOUND", StringComparison.Ordinal)
         ? "未取得该快照的发布记录。快照可能尚未发布，或当前账号无权查看。"
@@ -56,6 +97,7 @@ public sealed partial class MainWindowViewModel
     private Task Publish() => Run(async ct =>
     {
         ReleaseDetails = "正在复核发布请求…";
+        Receipt = [];
         var (item, _) = SelectionForHistory();
         if (_releaseTarget != item.Id || _frozenNote != ReleaseNote)
         {
@@ -69,7 +111,7 @@ public sealed partial class MainWindowViewModel
             if (_job?.Token == ct && !ct.IsCancellationRequested) ReleaseDetails = s;
         });
         var result = await service.ReleaseAsync(_releaseKey!, _frozenNote, progress, ct);
-        ReleaseDetails = ReleaseText(result);
+        ShowReceipt(result);
         Status = "链上确认与回执对账已完成。";
     }, reason => ReleaseDetails = $"发布操作未完成，请读取发布记录确认最终状态。\n{reason}");
 
@@ -78,6 +120,7 @@ public sealed partial class MainWindowViewModel
 
     private void ResetVerification()
     {
+        VerificationState = "";
         VerifyDetails = VerificationPrompt;
         ClearIdleStatus();
     }
@@ -94,13 +137,18 @@ public sealed partial class MainWindowViewModel
     private Task RunVerification(string context, Func<CancellationToken, Task<string>> operation) =>
         Run(async ct =>
         {
-            Status = $"正在{context}…";
+            VerificationState = "RUNNING";
+            Status = $"正在处理 · {context}…";
             VerifyDetails = Status;
             ct.ThrowIfCancellationRequested();
             var details = await operation(ct);
             ct.ThrowIfCancellationRequested();
             VerifyDetails = details;
-        }, reason => VerifyDetails = $"{context} 未完成\n{reason}");
+        }, reason =>
+        {
+            VerificationState = "ERROR";
+            VerifyDetails = $"{context} 未完成\n{reason}";
+        });
 
     [RelayCommand]
     private Task VerifyOnline() => RunVerification($"在线核验 · {SelectedLabel} · {VerificationScope} · {TrustBasis}", async ct =>
@@ -116,6 +164,7 @@ public sealed partial class MainWindowViewModel
         foreach (var issue in result.GetProperty("evidence_issues").EnumerateArray().Take(12))
             details += $"\n{issue.GetProperty("component").GetString()} · {issue.GetProperty("reason").GetString()} · " +
                 issue.GetProperty("message").GetString();
+        VerificationState = result.GetProperty("status").GetString() ?? "ERROR";
         Status = "已取得核验报告。";
         return details;
     });
@@ -137,6 +186,7 @@ public sealed partial class MainWindowViewModel
         var material = await service.ExportAsync(EvidenceDirectory, settings, ct);
         EvidenceDirectory = material.Directory;
         AnchorPin = material.AnchorPin;
+        VerificationState = "EXPORTED";
         Status = "已导出 evidence.zip 和独立的 anchor.json。";
         return $"快照 {item.Label} · {item.Id:D} 的证据已独立重放通过。请通过可信渠道另存锚定文件摘要。";
     });
@@ -165,6 +215,7 @@ public sealed partial class MainWindowViewModel
         else lines.Add("未执行影像文件核对，读取文件 0 份。");
         if (result.EvidenceIssue != null) lines.Add(result.EvidenceIssue.Message);
         lines.AddRange(result.Differences.Select(x => $"{x.ObjectId:D}    {x.IssueCode}"));
+        VerificationState = result.Status;
         Status = "离线核验结束。";
         return string.Join("\n", lines);
     });

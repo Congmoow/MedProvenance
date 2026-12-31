@@ -9,7 +9,7 @@ public sealed record BranchChoice(Guid Id, string Name, Guid? Head, long Version
 }
 
 public sealed record VersionChoice(Guid Id, string Label, string Message, string Digest, string Root,
-    long Count, long Cases, Guid? Parent, Guid? Restored)
+    long Count, long Cases, Guid? Parent, Guid? Restored, bool HasRelease = false)
 {
     public string Short => Id.ToString()[..8] + "…" + Id.ToString()[^6..];
     public override string ToString() => $"{Label}  ·  {Short}   {Message}";
@@ -29,8 +29,12 @@ public sealed partial class MainWindowViewModel
     private IReadOnlyList<VersionChoice> _comparisonOptions = [];
     public bool HasComparisons => ComparisonOptions.Count > 0;
     [ObservableProperty] private IReadOnlyList<BranchChoice> _branches = [];
-    [ObservableProperty] private IReadOnlyList<VersionChoice> _versions = [];
-    [ObservableProperty] private IReadOnlyList<string> _differences = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HistorySummary)), NotifyPropertyChangedFor(nameof(HasVersions))]
+    private IReadOnlyList<VersionChoice> _versions = [];
+    public bool HasVersions => Versions.Count > 0;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasDifferences))] private IReadOnlyList<string> _differences = [];
+    public bool HasDifferences => Differences.Count > 0;
+    [ObservableProperty] private string _comparisonHint = "选择两个版本后可比较差异。";
     public bool HasSnapshot => SelectedVersion != null;
     public bool CanCreateWorkspace => HistoryRef is { State: "ACTIVE" };
     private string SnapshotHint => HistoryRef is { Head: null }
@@ -76,6 +80,9 @@ public sealed partial class MainWindowViewModel
 
     private void NotifySnapshotChanged()
     {
+        OnPropertyChanged(nameof(HistoryDetails));
+        OnPropertyChanged(nameof(SnapshotSummary));
+        OnPropertyChanged(nameof(HistorySummary));
         OnPropertyChanged(nameof(HeaderSnapshot));
         OnPropertyChanged(nameof(HeaderSnapshotHint));
         OnPropertyChanged(nameof(SelectedLabel));
@@ -103,6 +110,7 @@ public sealed partial class MainWindowViewModel
     partial void OnComparisonChanged(VersionChoice? value)
     {
         Differences = [];
+        UpdateComparisonHint();
         ClearIdleStatus();
     }
 
@@ -110,7 +118,12 @@ public sealed partial class MainWindowViewModel
     {
         ComparisonOptions = selected == null ? [] : Versions.Where(v => v.Id != selected.Id).ToArray();
         Comparison = ComparisonOptions.FirstOrDefault(v => v.Id == selected?.Parent);
+        UpdateComparisonHint();
     }
+
+    private void UpdateComparisonHint() => ComparisonHint = CanCompare
+        ? $"从 {Comparison!.Label} 到 {SelectedVersion!.Label}，点击「比较差异」查看对象变化。"
+        : "选择两个版本后可比较差异。";
 
     private async Task LoadHistory(CancellationToken ct, Guid? prefer = null, Guid? selected = null)
     {
@@ -129,7 +142,8 @@ public sealed partial class MainWindowViewModel
             row.GetProperty("merkle_root").GetString()!, row.GetProperty("entry_count").GetInt64(),
             row.GetProperty("case_shard_count").GetInt64(),
             Guid.TryParse(row.GetProperty("parent_commit_id").GetString(), out var p) ? p : null,
-            Guid.TryParse(row.GetProperty("restored_from_commit_id").GetString(), out var r) ? r : null)).ToArray();
+            Guid.TryParse(row.GetProperty("restored_from_commit_id").GetString(), out var r) ? r : null,
+            row.TryGetProperty("has_release", out var release) && release.ValueKind == System.Text.Json.JsonValueKind.True)).ToArray();
         var target = Versions.FirstOrDefault(x => x.Id == selected) ?? Versions.FirstOrDefault();
         if (SelectedVersion == target) UpdateComparison(target);
         else SelectedVersion = target;
@@ -213,6 +227,7 @@ public sealed partial class MainWindowViewModel
             return $"{x.GetProperty("change_type").GetString()}    {text}    {string.Join(" · ", tags)}";
         }).ToArray();
         Status = $"{Comparison.Label} → {version.Label}   ·   {Differences.Count} 项变化";
+        if (!HasDifferences) ComparisonHint = "两个版本没有对象变化。";
     });
 
     [RelayCommand]

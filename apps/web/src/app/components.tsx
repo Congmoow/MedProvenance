@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from "react";
+import { useEffect, useRef, useState, type ReactNode, type ComponentPropsWithRef } from "react";
 import glyphs from "@/lib/glyphs.json";
 import { reason, short } from "@/lib/portal";
 
@@ -11,7 +11,7 @@ export function Icon({name,size=18}:{name:IconName;size?:number}) {
     {glyphs[name].map(d=><path key={d} d={d}/>)}
   </svg>;
 }
-type ActionProps=ButtonHTMLAttributes<HTMLButtonElement> & {icon?:IconName};
+type ActionProps=ComponentPropsWithRef<"button"> & {icon?:IconName};
 export function Button({icon,children,className="",type="button",...props}:ActionProps) {
   return <button type={type} className={"btn "+className} {...props}>{icon&&<Icon name={icon}/>}{children}</button>;
 }

@@ -95,8 +95,15 @@ def run():
         print("仅使用合成数据。结束后清理本轮数据库、对象存储和临时凭据。", flush=True)
         if args.desktop:
             project = ROOT / "apps/desktop/MedProvenance.Desktop"
+            # Windows 直接启动带品牌图标的应用宿主，避免任务栏按 dotnet.exe 归组。
+            binary = project / "bin/Release/net10.0"
+            command = (
+                [str(binary / "MedProvenance.Desktop.exe")]
+                if os.name == "nt"
+                else ["dotnet", str(binary / "MedProvenance.Desktop.dll")]
+            )
             subprocess.run(
-                ["dotnet", "bin/Release/net10.0/MedProvenance.Desktop.dll"],
+                command,
                 cwd=project,
                 env=desktop_env,
                 check=True,

@@ -1,0 +1,66 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:MedProvenance.Desktop.Views"
+             x:Class="MedProvenance.Desktop.Views.DisplayPreferences"
+             AutomationProperties.Name="显示偏好" KeyboardNavigation.TabNavigation="Cycle">
+  <Panel>
+    <Border Background="#59132136" PointerPressed="DismissBackdrop"/>
+    <Border Classes="panel" Width="462" Padding="22,16,22,20" HorizontalAlignment="Center" VerticalAlignment="Center"
+            BoxShadow="0 14 42 0 #26102134,0 3 10 0 #12102134">
+      <StackPanel Spacing="18">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <Path Classes="symbol" Data="{StaticResource IconDeviceDesktopCog}" Stroke="#006D69" Width="21" Height="21"/>
+          <TextBlock Grid.Column="1" Text="显示偏好" Classes="heading"/>
+          <Button x:Name="ClosePreferences" Grid.Column="2" Classes="quiet" Click="Dismiss"
+                  AutomationProperties.Name="关闭显示偏好" ToolTip.Tip="关闭">
+            <Path Classes="symbol" Data="{StaticResource IconX}" Width="13" Height="13"/>
+          </Button>
+        </Grid>
+        <Border Height="1" Background="#DFE5EB" Margin="-22,0"/>
+        <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Classes="symbol" Data="{StaticResource IconTextSize}"/>
+            <TextBlock Text="正文字号" FontWeight="SemiBold"/>
+          </StackPanel>
+          <ListBox x:Name="TextSizes" Classes="sizePicker" SelectionMode="AlwaysSelected" AutomationProperties.Name="正文字号"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate><UniformGrid Rows="1" Columns="3"/></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="views:TextSizeChoice">
+                <Grid Height="78">
+                  <StackPanel Spacing="5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Label}" FontSize="{Binding Size}" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    <TextBlock Text="{Binding UnitLabel}" FontSize="12" HorizontalAlignment="Center"/>
+                  </StackPanel>
+                  <Path Classes="choiceCheck" Data="{StaticResource IconCircleCheckFilled}" Fill="#007E79"
+                        Stretch="Uniform" Width="15" Height="15" Margin="0,7,7,0" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </StackPanel>
+        <Border Background="#F6F8FA" BorderBrush="#DFE5EB" BorderThickness="1" CornerRadius="8" Padding="14,12">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="muted" Text="文字预览"/>
+            <TextBlock x:Name="Preview" Text="版本快照已冻结，支持完整性核验。"/>
+            <TextBlock Classes="mono" Text="Aa Bb Cc · 0123456789"/>
+          </StackPanel>
+        </Border>
+        <TextBlock x:Name="SaveStatus" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        <Border Height="1" Background="#DFE5EB" Margin="-22,0"/>
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <Button x:Name="ResetSize" Classes="quiet" Click="RestoreDefault" AutomationProperties.Name="恢复默认">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Path Classes="symbol" Data="{StaticResource IconRestore}" Width="15" Height="15"/>
+              <TextBlock Text="恢复默认"/>
+            </StackPanel>
+          </Button>
+          <Button x:Name="Done" Grid.Column="2" Classes="primary" Content="完成" MinWidth="82"
+                  HorizontalContentAlignment="Center" Click="Dismiss"/>
+        </Grid>
+      </StackPanel>
+    </Border>
+  </Panel>
+</UserControl>
