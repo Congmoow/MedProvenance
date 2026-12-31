@@ -89,6 +89,10 @@ pwsh -NoProfile -File infra/scripts/package-desktop.ps1 -Wix (Join-Path $tools '
 
 ## 4. 拉取请求与版本标记
 
-[GitHub Actions](../.github/workflows/ci.yml)在开发分支与主分支推送、面向主分支的 PR 上运行，仓库权限限于读取。工作流在 Ubuntu 上检查冻结协议、Rust、Python、Web、Compose 与 Solidity，在 Windows 上构建并测试 .NET 和桌面端。只使用合成输入、公开依赖和随库冻结向量。CI 不能代替受权样本的真实像素检查或业务联调。
+Web 门户和 Avalonia 桌面端的前端改动统一使用长期分支 `feat/ui-polish`。每轮开始前先同步最新的 `main`，完成后从该分支向 `main` 提交 PR。合并后保留 `feat/ui-polish`，下一轮继续使用。
+
+[GitHub Actions](../.github/workflows/ci.yml) 会在创建或更新目标为 `main` 的 PR 时运行，也会在推送到 `main` 或 `feat/development-roadmap` 时运行。单独推送到 `feat/ui-polish` 不会触发推送检查，需查看对应 PR 上的检查结果。
+
+工作流使用只读仓库权限，在 Ubuntu 上检查冻结协议、Rust、Python、Web、Compose 与 Solidity，在 Windows 上构建并测试 .NET 和桌面端。只使用合成输入、公开依赖和随库冻结向量。CI 不能代替受权样本的真实像素检查或业务联调。
 
 以当前 PR 实际提交的所有检查成功为合并前提。合入后核对主分支的真实提交，再在该提交上建立 `v1.0.0`。安装包、真实样片、原始实验目录和私密测试身份不纳入源码历史。
