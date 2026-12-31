@@ -7,7 +7,8 @@
       <TextBlock Text="版本历史" FontSize="27" FontWeight="Bold"/>
       <ComboBox Grid.Column="1" Width="158" SelectedItem="{Binding HistoryRef}" ItemsSource="{Binding Branches}" PlaceholderText="目标分支"/>
       <Button Grid.Column="2" Content="载入历史" Command="{Binding ViewHistoryCommand}"/>
-      <Button Grid.Column="3" Classes="primary" Content="新建工作区" Command="{Binding NewWorkspaceCommand}"/>
+      <Button Grid.Column="3" Classes="primary" Content="新建工作区" Command="{Binding NewWorkspaceCommand}"
+              IsEnabled="{Binding CanCreateWorkspace}"/>
     </Grid>
     <Grid Grid.Row="1" ColumnDefinitions="6*,5*" ColumnSpacing="14">
       <Border Classes="panel" Padding="14">
@@ -29,7 +30,8 @@
             </ListBox.ItemTemplate>
           </ListBox>
           <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <ComboBox HorizontalAlignment="Stretch" SelectedItem="{Binding Comparison}" ItemsSource="{Binding Versions}" PlaceholderText="对照版本"/>
+            <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding ComparisonOptions}" SelectedItem="{Binding Comparison}"
+                      IsEnabled="{Binding HasComparisons}" PlaceholderText="选择对照版本"/>
             <Button Grid.Column="1" Content="比较差异" Command="{Binding CompareCommand}"/>
           </Grid>
           <ListBox Grid.Row="3" ItemsSource="{Binding Differences}" Background="White" BorderThickness="0"/>
@@ -41,11 +43,11 @@
           <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
             <SelectableTextBlock Text="{Binding SnapshotInfo}" TextWrapping="Wrap" FontSize="13"/>
           </ScrollViewer>
-          <Button Grid.Row="2" Content="创建恢复工作区" Command="{Binding RestoreCommand}"/>
+          <Button Grid.Row="2" Content="创建恢复工作区" Command="{Binding RestoreCommand}" IsEnabled="{Binding HasSnapshot}"/>
         </Grid>
       </Border>
     </Grid>
-    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsEnabled="{Binding HasSnapshot}">
       <TextBox Watermark="新的 WORK 分支名称" Text="{Binding BranchName}"/>
       <Button Grid.Column="1" Content="从所选快照创建分支" Command="{Binding CreateBranchCommand}"/>
     </Grid>

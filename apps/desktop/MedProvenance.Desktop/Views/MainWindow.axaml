@@ -126,12 +126,13 @@
         <ComboBox Width="190" PlaceholderText="选择数据集" ItemsSource="{Binding Datasets}" BorderThickness="0"
                   SelectedItem="{Binding Dataset}" IsEnabled="{Binding Connected}" VerticalAlignment="Center"/>
         <TextBlock Grid.Column="1" Text="›" Classes="muted" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="2" FontFamily="Consolas" Text="{Binding RefName}" MaxWidth="130" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="2" FontFamily="Consolas" Text="{Binding HeaderBranch}" ToolTip.Tip="{Binding HeaderBranch}"
+                   MaxWidth="130" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
         <TextBlock Grid.Column="3" Text="›" Classes="muted" VerticalAlignment="Center"/>
         <Border Grid.Column="4" Background="#F3F6F8" CornerRadius="6" Padding="12,6" HorizontalAlignment="Left" VerticalAlignment="Center">
-          <TextBlock Text="{Binding BaseLabel}" FontSize="13"/>
+          <TextBlock Text="{Binding HeaderSnapshot}" ToolTip.Tip="{Binding HeaderSnapshotHint}" FontSize="13" TextTrimming="CharacterEllipsis"/>
         </Border>
-        <Button Grid.Column="5" Content="连接服务" Classes="primary" Command="{Binding ConnectCommand}" VerticalAlignment="Center"/>
+        <Button Grid.Column="5" Content="{Binding ConnectLabel}" Classes="primary" Command="{Binding ConnectCommand}" VerticalAlignment="Center"/>
       </Grid>
     </Border>
     <Grid Grid.Row="1" Grid.Column="1" Margin="24">
@@ -220,7 +221,7 @@
           <TextBlock Text="发布存证" FontSize="27" FontWeight="Bold"/>
           <TextBlock Text="{Binding SelectedLabel}" Classes="muted"/>
           <Border Classes="panel" Padding="20">
-            <StackPanel Spacing="14">
+            <StackPanel Spacing="14" IsEnabled="{Binding HasSnapshot}">
               <TextBlock Text="发布前复核" FontSize="17" FontWeight="SemiBold"/>
               <TextBlock Classes="muted" Text="发布服务将重新读取目标文件，并核对冻结清单、版本根与直接父版本。" TextWrapping="Wrap"/>
               <TextBox Watermark="发布说明，仅保存于链下" Text="{Binding ReleaseNote}"/>
@@ -244,7 +245,7 @@
               <Grid ColumnDefinitions="*,*,Auto">
                 <CheckBox IsChecked="{Binding FullScope}" Content="全量核对文件字节"/>
                 <CheckBox Grid.Column="1" IsChecked="{Binding UseChain}" Content="在线比对链上锚定"/>
-                <Button Grid.Column="2" Content="发起在线核验" Classes="primary" Command="{Binding VerifyOnlineCommand}"/>
+                <Button Grid.Column="2" Content="发起在线核验" Classes="primary" Command="{Binding VerifyOnlineCommand}" IsEnabled="{Binding HasSnapshot}"/>
               </Grid>
               <TextBlock Text="取消全量检查时仅重放证据，结果不能证明当前影像字节完整。" Classes="muted"/>
               <SelectableTextBlock Text="{Binding VerifyDetails}" TextWrapping="Wrap"/>
@@ -260,7 +261,7 @@
               <TextBox Text="{Binding AnchorPin}" Watermark="带外固定的 anchor.json SHA-256"/>
               <TextBox Text="{Binding LocalImages}" Watermark="完整性检查使用的本地影像根目录"/>
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <Button Command="{Binding SaveEvidenceCommand}" Content="在线核对并导出"/>
+                <Button Command="{Binding SaveEvidenceCommand}" Content="在线核对并导出" IsEnabled="{Binding HasSnapshot}"/>
                 <Button Command="{Binding VerifyOfflineCommand}" Classes="primary" Content="运行离线核验"/>
               </StackPanel>
             </StackPanel>

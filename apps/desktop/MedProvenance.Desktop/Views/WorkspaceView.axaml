@@ -6,20 +6,22 @@
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
       <StackPanel Spacing="5">
         <TextBlock Text="暂存审阅" FontSize="27" FontWeight="Bold"/>
-        <TextBlock Text="{Binding StagingSummary}" Classes="muted"/>
+        <TextBlock Text="{Binding StagingSummary}" IsVisible="{Binding !WorkspacePending}" Classes="muted"/>
+        <TextBlock Text="请先打开输入的工作区，或取消切换。" IsVisible="{Binding WorkspacePending}" Classes="muted"/>
       </StackPanel>
       <Button Grid.Column="1" Classes="primary" Content="写入工作区" VerticalAlignment="Center"
-              Command="{Binding AddToWorkspaceCommand}" IsEnabled="{Binding Connected}"/>
+              Command="{Binding AddToWorkspaceCommand}" IsEnabled="{Binding CanWriteWorkspace}"/>
     </Grid>
     <Border Grid.Row="1" Classes="panel" Padding="16,12">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
         <TextBlock Text="工作区" VerticalAlignment="Center" FontWeight="SemiBold"/>
         <TextBox Grid.Column="1" Text="{Binding WorkId}" Watermark="输入已有工作区 ID，或直接写入新工作区"/>
-        <Button Grid.Column="2" Content="打开或刷新" Command="{Binding OpenWorkspaceCommand}"/>
+        <Button Grid.Column="2" Content="取消切换" IsVisible="{Binding WorkspacePending}" Command="{Binding CancelWorkspaceSwitchCommand}"/>
+        <Button Grid.Column="3" Content="打开或刷新" Command="{Binding OpenWorkspaceCommand}"/>
       </Grid>
     </Border>
-    <Border Grid.Row="2" Classes="panel" ClipToBounds="True">
-      <Grid RowDefinitions="44,*,48">
+    <Border Grid.Row="2" Classes="panel" ClipToBounds="True" IsVisible="{Binding !WorkspacePending}">
+      <Grid RowDefinitions="44,*,Auto">
         <Grid ColumnDefinitions="*,94,100,120" Background="#F7F9FB" Margin="1">
           <TextBlock Text="相对路径" Classes="muted" Margin="18,0" VerticalAlignment="Center"/>
           <TextBlock Grid.Column="1" Text="类型" Classes="muted" VerticalAlignment="Center"/>
@@ -40,8 +42,11 @@
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
-        <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="#DFE5EB" Padding="16,0">
-          <TextBlock Text="{Binding Validation}" Foreground="#36566F" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="#DFE5EB" Padding="16,10">
+          <StackPanel Spacing="5">
+            <TextBlock Text="{Binding Validation}" Foreground="#36566F" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding QualitySummary}" Classes="muted" TextWrapping="Wrap"/>
+          </StackPanel>
         </Border>
       </Grid>
     </Border>
@@ -55,7 +60,7 @@
       <Button Content="刷新基准" Command="{Binding RefreshBaseCommand}"/>
       <TextBox Grid.Column="1" Watermark="填写提交说明，冻结当前暂存内容" Text="{Binding Message}"/>
       <TextBlock Grid.Column="2" VerticalAlignment="Center" Classes="muted" Text="{Binding CommitStatus}"/>
-      <Button Grid.Column="3" Content="提交版本" Command="{Binding CommitCommand}" Classes="primary"/>
+      <Button Grid.Column="3" Content="提交版本" Command="{Binding CommitCommand}" IsEnabled="{Binding CanCommit}" Classes="primary"/>
     </Grid>
   </Grid>
 </UserControl>

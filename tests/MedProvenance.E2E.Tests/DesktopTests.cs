@@ -152,6 +152,27 @@ public sealed class DesktopTests
                 await vm.StageSelectedCommand.ExecuteAsync(null);
                 Assert.True(vm.WorkItems.Count(x => x.State == "已暂存") == 1, vm.Status);
                 Assert.StartsWith("预览通过", vm.Validation);
+                var original = vm.WorkId;
+                vm.Message = "保留这份草稿";
+                Assert.True(vm.CanCommit);
+                vm.WorkId = Guid.CreateVersion7().ToString();
+                await vm.OpenWorkspaceCommand.ExecuteAsync(null);
+                Assert.True(vm.WorkspacePending);
+                Assert.False(vm.CanCommit);
+                Assert.False(vm.CanStage);
+                vm.CancelWorkspaceSwitchCommand.Execute(null);
+                Assert.Equal(original, vm.WorkId);
+                Assert.Equal("保留这份草稿", vm.Message);
+                Assert.True(vm.CanCommit);
+                Assert.Contains("待复核", vm.QualitySummary);
+                await vm.ViewHistoryCommand.ExecuteAsync(null);
+                await vm.NewWorkspaceCommand.ExecuteAsync(null);
+                Assert.NotEqual(original, vm.WorkId);
+                Assert.Empty(vm.Message);
+                vm.WorkId = original;
+                await vm.OpenWorkspaceCommand.ExecuteAsync(null);
+                Assert.Equal("保留这份草稿", vm.Message);
+                Assert.True(vm.CanCommit);
             }
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => window.UpdateLayout(),
                 Avalonia.Threading.DispatcherPriority.Background);
@@ -201,6 +222,19 @@ public sealed class DesktopTests
                     await vm.SaveEvidenceCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(60));
                     Assert.True(vm.AnchorPin.Length == 64, vm.Status);
                     await File.WriteAllTextAsync(Path.Combine(export, "pin.txt"), vm.AnchorPin);
+
+                    // 在未发布的根版本重放另一份证据，随后在线核验必须单独报告本次失败。
+                    Assert.NotNull(vm.SelectedVersion);
+                    var published = vm.SelectedVersion.Id;
+                    vm.SelectedVersion = root;
+                    vm.FullScope = false;
+                    await vm.VerifyOfflineCommand.ExecuteAsync(null);
+                    Assert.StartsWith("PASS", vm.VerifyDetails);
+                    Assert.Contains(published.ToString(), vm.VerifyDetails);
+                    await vm.VerifyOnlineCommand.ExecuteAsync(null).WaitAsync(TimeSpan.FromSeconds(60));
+                    Assert.DoesNotContain("PASS", vm.VerifyDetails);
+                    Assert.Contains(root.Id.ToString(), vm.VerifyDetails);
+                    Assert.Contains("NOT_FOUND", vm.VerifyDetails);
                 }
             }
         }

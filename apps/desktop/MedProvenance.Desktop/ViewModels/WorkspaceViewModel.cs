@@ -16,36 +16,102 @@ public sealed partial class MainWindowViewModel
 {
     private Guid? _workspace;
     private long _revision;
+    private bool _workspaceOpen;
+    private bool _previewValid;
+    private sealed record CommitDraft(long Revision, string Message, string? RetryKey, string? RetryBody);
+    private readonly Dictionary<Guid, CommitDraft> _drafts = [];
     private readonly Dictionary<Guid, ObjectState> _pending = new();
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ImportVisible)), NotifyPropertyChangedFor(nameof(StagingVisible)),
         NotifyPropertyChangedFor(nameof(HistoryVisible)), NotifyPropertyChangedFor(nameof(ReleaseVisible)),
-        NotifyPropertyChangedFor(nameof(VerifyVisible))]
+        NotifyPropertyChangedFor(nameof(VerifyVisible)), NotifyPropertyChangedFor(nameof(HeaderBranch)),
+        NotifyPropertyChangedFor(nameof(HeaderSnapshot)), NotifyPropertyChangedFor(nameof(HeaderSnapshotHint))]
     private int _section;
     public bool ImportVisible => Section == 0;
     public bool StagingVisible => Section == 1;
-    [ObservableProperty] private string _refName = "main";
-    [ObservableProperty] private string _baseLabel = "未选择快照";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HeaderBranch))] private string _refName = "main";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HeaderSnapshot)), NotifyPropertyChangedFor(nameof(HeaderSnapshotHint))]
+    private string _baseLabel = "未打开工作区";
+
+    // 查看历史快照不能改变工作区的写入分支或基准。
+    private bool UsesWorkspace => ImportVisible || StagingVisible;
+    public string HeaderBranch => UsesWorkspace ? RefName : HistoryRef?.Name ?? RefName;
+    public string HeaderSnapshot => UsesWorkspace ? WorkspaceLabel :
+        SelectedVersion is { } version ? $"快照 {version.Label} · {version.Short}" :
+        HistoryRef is { Head: null } ? "暂无快照" : "未选择快照";
+    public string HeaderSnapshotHint => UsesWorkspace ? WorkspaceLabel : SelectedLabel;
+    private string WorkspaceLabel => WorkspacePending ? "工作区待确认" : BaseLabel;
+
+    partial void OnSectionChanged(int value) => ClearIdleStatus();
     [ObservableProperty] private string _stagingSummary = "登记影像后，将本次变化写入工作区。";
     [ObservableProperty] private string _validation = "";
+    [ObservableProperty] private string _qualitySummary = "";
     [ObservableProperty] private string _newPath = "";
     [ObservableProperty] private string _workId = "";
     [ObservableProperty] private IReadOnlyList<WorkItem> _workItems = [];
-    [ObservableProperty] private bool _canStage;
+    public bool WorkspacePending => _workspace is { } id
+        ? !Guid.TryParse(WorkId, out var input) || input != id
+        : !string.IsNullOrWhiteSpace(WorkId);
+    public bool CanStage => _workspaceOpen && !WorkspacePending;
+    public bool CanCommit => CanStage && _previewValid && !string.IsNullOrWhiteSpace(Message);
+    public bool CanWriteWorkspace => Connected && _pending.Count > 0 && !WorkspacePending && (_workspace == null || _workspaceOpen);
     public ObservableCollection<WorkItem> CheckedItems { get; } = [];
+
+    private void UpdateWorkspaceControls()
+    {
+        OnPropertyChanged(nameof(WorkspacePending));
+        OnPropertyChanged(nameof(CanStage));
+        OnPropertyChanged(nameof(CanCommit));
+        OnPropertyChanged(nameof(CanWriteWorkspace));
+        OnPropertyChanged(nameof(HeaderSnapshot));
+        OnPropertyChanged(nameof(HeaderSnapshotHint));
+    }
+
+    partial void OnWorkIdChanged(string value)
+    {
+        ClearIdleStatus();
+        UpdateWorkspaceControls();
+    }
+
+    [RelayCommand]
+    private void CancelWorkspaceSwitch() => WorkId = _workspace?.ToString() ?? "";
+
+    private void RequireWorkspaceTarget()
+    {
+        if (WorkspacePending) throw new InvalidOperationException("请先打开输入的工作区，或取消切换。");
+        if (_workspace != null && !_workspaceOpen) throw new InvalidOperationException("当前工作区不可编辑，请刷新工作区。");
+    }
+
+    // 仅在本次数据集会话内保留未提交说明。不同修订不得沿用旧说明或重试键。
+    private void SwitchWorkspaceDraft(Guid next, long revision)
+    {
+        if (_workspace == next) return;
+        if (_workspace is { } previous && !string.IsNullOrWhiteSpace(Message))
+            _drafts[previous] = new(_revision, Message, _retryKey, _retryBody);
+        var draft = _drafts.Remove(next, out var saved) && saved.Revision == revision ? saved : null;
+        Message = draft?.Message ?? "";
+        _retryKey = draft?.RetryKey;
+        _retryBody = draft?.RetryBody;
+        NewPath = "";
+    }
 
     partial void ResetWorkspace()
     {
         _workspace = null;
         _revision = 0;
+        _workspaceOpen = _previewValid = false;
+        _drafts.Clear();
         _pending.Clear();
+        CheckedItems.Clear();
         WorkItems = [];
+        NewPath = "";
         WorkId = "";
         RefName = "main";
-        BaseLabel = "未选择快照";
+        BaseLabel = "未打开工作区";
         Validation = "";
+        QualitySummary = "";
         StagingSummary = "登记影像后，将本次变化写入工作区。";
-        CanStage = false;
         ResetHistory();
+        UpdateWorkspaceControls();
     }
     partial void ResetHistory();
 
@@ -53,23 +119,33 @@ public sealed partial class MainWindowViewModel
     {
         foreach (var item in Registered.Values) _pending.TryAdd(item.ObjectId, item);
         StagingSummary = $"{_pending.Count:N0} 份本地登记可写入工作区。";
+        OnPropertyChanged(nameof(CanWriteWorkspace));
         Section = 1;
     }
 
-    private async Task LoadWorkspace(CancellationToken ct)
+    private async Task LoadWorkspace(CancellationToken ct, Guid? requested = null, string? branch = null)
     {
-        if (_workspace == null) throw new InvalidOperationException("请先创建或打开工作区。");
-        var path = $"workspaces/{_workspace}";
+        var workspaceId = requested ?? _workspace ?? throw new InvalidOperationException("请先创建或打开工作区。");
+        var path = $"workspaces/{workspaceId}";
         var workspace = await Api.GetAsync(path, ct);
-        if (workspace.GetProperty("dataset_id").GetGuid() != DatasetId)
+        if (workspace.GetProperty("id").GetGuid() != workspaceId || workspace.GetProperty("dataset_id").GetGuid() != DatasetId)
             throw new InvalidOperationException("工作区不属于当前数据集。");
-        WorkId = _workspace.Value.ToString();
-        _revision = workspace.GetProperty("lock_version").GetInt64();
+        if (requested != null && branch == null)
+        {
+            var refs = await Api.ListAsync($"datasets/{DatasetId}/refs", ct);
+            branch = refs.Single(x => x.GetProperty("id").GetGuid() == workspace.GetProperty("target_ref_id").GetGuid())
+                .GetProperty("name").GetString()!;
+        }
+        var lockVersion = workspace.GetProperty("lock_version").GetInt64();
         var commit = workspace.GetProperty("base_commit_id").GetString();
-        BaseLabel = commit == null ? "空基准" : commit[..8] + "…" + commit[^4..];
         var rows = await Api.ListAsync(path + "/changes", ct);
         var stage = await Api.GetAsync(path + "/staging", ct);
         var preview = await Api.GetAsync(path + "/staging/preview", ct);
+        if (stage.GetProperty("workspace_id").GetGuid() != workspaceId || preview.GetProperty("workspace_id").GetGuid() != workspaceId ||
+            stage.GetProperty("workspace_lock_version").GetInt64() != lockVersion ||
+            preview.GetProperty("workspace_lock_version").GetInt64() != lockVersion ||
+            stage.GetProperty("staging_digest").GetString() != preview.GetProperty("staging_digest").GetString())
+            throw new InvalidOperationException("读取期间工作区已变化，请重新打开或刷新。");
         var selected = stage.GetProperty("items").EnumerateArray()
             .ToDictionary(x => x.GetProperty("object_id").GetGuid(), x => x.GetProperty("source_change_revision").GetInt64());
         var changes = rows.Select(row =>
@@ -98,47 +174,61 @@ public sealed partial class MainWindowViewModel
                 ?? row.GetProperty("before_state").Deserialize<ObjectState>(CanonicalJson.Options)!;
             changes.Add(new WorkItem(id, state.RelativePath, "已撤销", "—", "仍在暂存", null));
         }
-        CheckedItems.Clear();
-        WorkItems = changes;
-        CanStage = workspace.GetProperty("status").GetString() == "OPEN";
-        StagingSummary = $"{rows.Count:N0} 项修改    ·    暂存 {selected.Count:N0} 项    ·    快照预计 {preview.GetProperty("result_entry_count").GetInt32():N0} 份";
-        Validation = preview.GetProperty("valid").GetBoolean()
+        var summary = $"{rows.Count:N0} 项修改    ·    暂存 {selected.Count:N0} 项    ·    快照预计 {preview.GetProperty("result_entry_count").GetInt32():N0} 份";
+        var quality = preview.TryGetProperty("semantic_triage", out var triage) && triage.ValueKind == JsonValueKind.Object
+            ? $"候选快照质检   ·   自动通过 {triage.GetProperty("auto_clean_count").GetInt32():N0} 份，待复核 {triage.GetProperty("review_required_count").GetInt32():N0} 份（含未完成深度检查）"
+            : "未取得质检汇总。预览通过不代表深度检查已完成。";
+        var valid = preview.GetProperty("valid").GetBoolean();
+        var open = workspace.GetProperty("status").GetString() == "OPEN";
+        var validation = valid
             ? "预览通过   ·   " + preview.GetProperty("staging_digest").GetString()![..16]
             : string.Join("，", preview.GetProperty("conflicts").EnumerateArray().Select(x => x.GetProperty("message").GetString()));
+        // 详情、暂存与预览均属于同一修订后，才能替换当前写入目标。
+        SwitchWorkspaceDraft(workspaceId, lockVersion);
+        _workspace = workspaceId;
+        _workspaceOpen = open;
+        _previewValid = valid;
+        _revision = lockVersion;
+        WorkId = workspaceId.ToString();
+        RefName = branch ?? RefName;
+        BaseLabel = commit == null ? "工作区基准 · 空" : $"工作区基准 · {commit[..8]}…{commit[^6..]}";
+        CommitStatus = "";
+        CheckedItems.Clear();
+        WorkItems = changes;
+        StagingSummary = summary;
+        QualitySummary = quality;
+        Validation = validation;
+        UpdateWorkspaceControls();
         Status = $"工作区修订 {_revision}    ·    {WorkId}";
     }
 
     [RelayCommand]
     private Task OpenWorkspace() => Run(async ct =>
     {
-        if (!Guid.TryParse(WorkId, out var id)) throw new InvalidOperationException("请输入工作区 ID。");
-        var doc = await Api.GetAsync($"workspaces/{id}", ct);
-        if (doc.GetProperty("dataset_id").GetGuid() != DatasetId) throw new InvalidOperationException("工作区与数据集不一致。");
-        var refs = await Api.ListAsync($"datasets/{DatasetId}/refs", ct);
-        RefName = refs.Single(x => x.GetProperty("id").GetGuid() == doc.GetProperty("target_ref_id").GetGuid())
-            .GetProperty("name").GetString()!;
-        _workspace = id;
-        await LoadWorkspace(ct);
+        if (!Guid.TryParse(WorkId, out var id)) throw new InvalidOperationException("请输入有效的工作区 ID。");
+        await LoadWorkspace(ct, id);
     });
 
-    private async Task StartWorkspace(CancellationToken ct)
+    private async Task StartWorkspace(CancellationToken ct, string branch)
     {
         var refs = await Api.ListAsync($"datasets/{DatasetId}/refs", ct);
-        var head = refs.Single(r => r.GetProperty("name").GetString() == RefName);
+        var head = refs.Single(r => r.GetProperty("name").GetString() == branch);
         var result = await Api.PostAsync($"datasets/{DatasetId}/workspaces", new
         {
             target_ref_id = head.GetProperty("id"),
             base_commit_id = head.GetProperty("target_commit_id")
         }, ct);
-        _workspace = result.GetProperty("id").GetGuid();
-        _revision = result.GetProperty("lock_version").GetInt64();
-        WorkId = _workspace.Value.ToString();
+        var id = result.GetProperty("id").GetGuid();
+        WorkId = id.ToString();
+        await LoadWorkspace(ct, id, branch);
     }
 
     [RelayCommand]
     private Task AddToWorkspace() => Run(async ct =>
     {
-        if (_workspace == null) await StartWorkspace(ct);
+        RequireWorkspaceTarget();
+        if (_pending.Count == 0) throw new InvalidOperationException("没有待写入的影像。");
+        if (_workspace == null) await StartWorkspace(ct, RefName);
         foreach (var batch in _pending.Values.ToArray().Chunk(1000))
         {
             var result = await Api.PostAsync($"workspaces/{_workspace}/changes:batch", new
@@ -153,6 +243,7 @@ public sealed partial class MainWindowViewModel
             }, ct);
             _revision = result.GetProperty("workspace_lock_version").GetInt64();
             foreach (var item in batch) _pending.Remove(item.ObjectId);
+            OnPropertyChanged(nameof(CanWriteWorkspace));
         }
         await LoadWorkspace(ct);
     });
@@ -163,6 +254,7 @@ public sealed partial class MainWindowViewModel
     private Task UnstageSelected() => SetStage(false);
     private Task SetStage(bool stage) => Run(async ct =>
     {
+        RequireWorkspaceTarget();
         if (CheckedItems.Count == 0) throw new InvalidOperationException("请先选中一项或多项变化。");
         foreach (var batch in CheckedItems.ToArray().Chunk(1000))
         {
@@ -179,6 +271,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private Task Rename() => Run(async ct =>
     {
+        RequireWorkspaceTarget();
         if (CheckedItems.Count != 1 || CheckedItems[0].After is not { } state || string.IsNullOrWhiteSpace(NewPath))
             throw new InvalidOperationException("请选择一个有效对象并填写新的相对路径。");
         await Api.PostAsync($"workspaces/{_workspace}/changes", new

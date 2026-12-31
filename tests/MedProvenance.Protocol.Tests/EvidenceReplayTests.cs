@@ -136,6 +136,29 @@ public sealed class EvidenceReplayTests
         }
     }
 
+    private sealed class InterruptedRead : MemoryStream
+    {
+        public override bool CanSeek => false;
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+            => ValueTask.FromException<int>(new IOException("读取中断"));
+    }
+
+    [Theory]
+    [InlineData("UNREACHABLE")]
+    [InlineData("ACCESS_DENIED")]
+    public async Task FailedReadsDoNotCountAsCheckedFiles(string reason)
+    {
+        var package = History();
+        var replay = await package.Read(package.Bundle.ManifestDigest);
+        var result = await Evidence.CheckFilesWithCountsAsync(replay, _ => reason == "ACCESS_DENIED"
+            ? throw new UnauthorizedAccessException()
+            : Task.FromResult<Stream>(new InterruptedRead()));
+        Assert.Equal(0, result.CheckedFiles);
+        var issue = Assert.Single(result.Differences);
+        Assert.Equal(reason, issue.IssueCode);
+        Assert.Null(issue.ActualSha256);
+    }
+
     [Fact]
     public async Task SeekableStreamChecksTheEntireFile()
     {
