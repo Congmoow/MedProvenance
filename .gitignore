@@ -27,6 +27,7 @@ apps/web/src/lib/api-schema.d.ts
 npm-debug.log*
 pnpm-debug.log*
 yarn-debug.log*
+.playwright-mcp/
 
 # .NET / Avalonia
 bin/
