@@ -3,7 +3,7 @@
   <Package Name="MedProvenance" Manufacturer="MedProvenance" Language="2052" Codepage="936"
            Version="$(var.ProductVersion)" Scope="perUser" InstallerVersion="500" Compressed="yes"
            UpgradeCode="D03A579B-DD18-4BB6-A231-634D78252072">
-    <SummaryInformation Description="MedProvenance 科研工作台" Codepage="936" />
+    <SummaryInformation Description="MedProvenance" Codepage="936" />
     <MajorUpgrade DowngradeErrorMessage="本机已经安装了更新版本的 MedProvenance。" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <StandardDirectory Id="LocalAppDataFolder">
@@ -11,7 +11,7 @@
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
       <Component Id="StartMenu" Guid="D4709190-4735-46A6-8E87-3ECB0A27FC7B">
-        <Shortcut Id="DesktopMenu" Name="MedProvenance" Description="医学影像科研工作台"
+        <Shortcut Id="DesktopMenu" Name="MedProvenance" Description="MedProvenance"
                   Target="[INSTALLFOLDER]MedProvenance.Desktop.exe" WorkingDirectory="INSTALLFOLDER" />
         <RegistryValue Root="HKCU" Key="Software\MedProvenance\Desktop"
                        Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />

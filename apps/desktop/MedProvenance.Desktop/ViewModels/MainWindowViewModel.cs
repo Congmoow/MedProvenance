@@ -24,7 +24,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, string[]> _bindings = [];
     private ImportPlan _batch = new();
     private int _previewVersion;
-    private LocalFile? _mask;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMask))] private LocalFile? _mask;
+    public bool HasMask => Mask != null;
     [ObservableProperty] private bool _dicomMaskActive;
     [ObservableProperty] private bool _allowReindex;
     [ObservableProperty] private IReadOnlyList<string> _segmentOptions = [];
@@ -32,7 +33,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void ResetOverlay()
     {
-        _mask = null;
+        Mask = null;
         DicomMaskActive = false;
         AllowReindex = false;
         SegmentIndex = 0;
@@ -41,45 +42,60 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnSegmentIndexChanged(int value)
     {
-        if (_mask != null) _ = PreviewAsync(Frame - 1);
+        if (HasMask) _ = PreviewAsync(Frame - 1);
     }
 
     partial void OnAllowReindexChanged(bool value)
     {
-        if (_mask != null) _ = PreviewAsync(Frame - 1);
+        if (HasMask) _ = PreviewAsync(Frame - 1);
     }
     [ObservableProperty] private string _apiAddress = Environment.GetEnvironmentVariable("MVM_API_URL") ?? "http://127.0.0.1:8000/api/v1/";
     [ObservableProperty] private string _name = "";
     [ObservableProperty] private string _identity = "未连接";
     [ObservableProperty] private string _status = "可先在本地选择影像目录。导入前请连接服务。";
     [ObservableProperty] private string _summary = "未选择目录";
-    [ObservableProperty] private string _folder = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(FolderName))] private string _folder = "";
+    public string FolderName => Folder.Length == 0 ? "本地文件" : new DirectoryInfo(Folder).Name;
     [ObservableProperty] private string _previewTitle = "本地快检";
     [ObservableProperty] private string _previewCaption = "选中左侧影像可查看切片";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowOutline))] private string _outline = "";
     public bool ShowOutline => Outline.Length != 0;
     [ObservableProperty] private bool _available = true;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ConnectLabel)), NotifyPropertyChangedFor(nameof(CanWriteWorkspace))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ConnectLabel)), NotifyPropertyChangedFor(nameof(CanWriteWorkspace)),
+        NotifyPropertyChangedFor(nameof(CanImport)), NotifyPropertyChangedFor(nameof(CanImportSelection))]
     private bool _connected;
     public string ConnectLabel => Connected ? "重新连接" : "连接服务";
     [ObservableProperty] private DatasetChoice? _dataset;
     [ObservableProperty] private LocalFile? _current;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Empty))] private IReadOnlyList<LocalFile> _files = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Empty)), NotifyPropertyChangedFor(nameof(CanImport)),
+        NotifyPropertyChangedFor(nameof(CanImportSelection))]
+    private IReadOnlyList<LocalFile> _files = [];
     public bool Empty => Files.Count == 0;
+    public bool CanImport => Connected && Dataset != null && !Empty;
+    public bool CanImportSelection => CanImport && Selection.Count > 0;
     [ObservableProperty] private Bitmap? _image;
-    [ObservableProperty] private int _frame = 1;
-    [ObservableProperty] private int _frameCount = 1;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanPrevious)), NotifyPropertyChangedFor(nameof(CanNext))]
+    private int _frame = 1;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanNext))] private int _frameCount = 1;
+    public bool CanPrevious => Frame > 1;
+    public bool CanNext => Frame < FrameCount;
     [ObservableProperty] private string _windowWidth = "";
     [ObservableProperty] private string _windowCenter = "";
     [ObservableProperty] private string _imported = "尚未登记影像";
     public ObservableCollection<DatasetChoice> Datasets { get; } = [];
     public ObservableCollection<LocalFile> Selection { get; } = [];
+    public MainWindowViewModel()
+    {
+        Selection.CollectionChanged += (_, _) => OnPropertyChanged(nameof(CanImportSelection));
+    }
     public Dictionary<string, ObjectState> Registered { get; } = [];
     private PortalClient Api => _client ?? throw new InvalidOperationException("请先连接服务。");
     private Guid DatasetId => Dataset?.Id ?? throw new InvalidOperationException("请选择数据集。");
 
     partial void OnDatasetChanged(DatasetChoice? value)
     {
+        OnPropertyChanged(nameof(CanImport));
+        OnPropertyChanged(nameof(CanImportSelection));
         ClearIdleStatus();
         Registered.Clear();
         Imported = "尚未登记影像";
@@ -213,7 +229,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             SegmentIndex = 0;
             DicomMaskActive = true;
         }
-        _mask = masks[0];
+        Mask = masks[0];
         Status = $"已绑定 {frames.Length} 份目标影像。仅在切片对应关系与空间信息明确时叠加。";
         _ = PreviewAsync(Frame - 1);
     }
@@ -250,7 +266,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (item == null) return;
         double? center = double.TryParse(WindowCenter, out var c) ? c : null;
         double? width = double.TryParse(WindowWidth, out var w) && w > 0 ? w : null;
-        var mask = _mask;
+        var mask = Mask;
         var allowReindex = DicomMaskActive && AllowReindex;
         ushort? segment = mask != null && SegmentIndex > 0 && SegmentIndex <= mask.SegmentNumbers.Length
             ? mask.SegmentNumbers[SegmentIndex - 1] : null;

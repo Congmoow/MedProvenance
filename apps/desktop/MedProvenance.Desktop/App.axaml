@@ -1,8 +1,17 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="MedProvenance.Desktop.App"
-             RequestedThemeVariant="Default">
+             Name="MedProvenance" RequestedThemeVariant="Default">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="/Views/PortalAssets.axaml"/>
+      </ResourceDictionary.MergedDictionaries>
+      <Color x:Key="SystemAccentColor">#007E79</Color>
+    </ResourceDictionary>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
+    <StyleInclude Source="/Views/WorkbenchStyles.axaml"/>
   </Application.Styles>
 </Application>

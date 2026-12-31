@@ -5,264 +5,390 @@
         xmlns:services="using:MedProvenance.Desktop.Services"
         x:Class="MedProvenance.Desktop.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="MedProvenance · 科研工作台" Background="#F6F8FA" RequestedThemeVariant="Light"
+        Title="MedProvenance" ExtendClientAreaToDecorationsHint="{OnPlatform Windows=True, Default=False}"
+        ExtendClientAreaChromeHints="NoChrome" ExtendClientAreaTitleBarHeightHint="64"
+        Icon="/Assets/MedProvenance.ico" Background="#F6F8FA" RequestedThemeVariant="Light"
         FontFamily="Microsoft YaHei UI, Inter, sans-serif" Foreground="#152236"
         Width="1270" Height="850" MinWidth="980" MinHeight="670">
-  <Window.Styles>
-    <Style Selector="Button">
-      <Setter Property="CornerRadius" Value="6"/>
-      <Setter Property="Padding" Value="14,9"/>
-      <Setter Property="FontSize" Value="13"/>
-      <Setter Property="Background" Value="#E9EFF6"/>
-      <Setter Property="Foreground" Value="#213C59"/>
-    </Style>
-    <Style Selector="Button.primary">
-      <Setter Property="Background" Value="#007E79"/>
-      <Setter Property="Foreground" Value="White"/>
-    </Style>
-    <Style Selector="TextBox">
-      <Setter Property="Background" Value="#FFFFFF"/>
-      <Setter Property="CornerRadius" Value="6"/>
-      <Setter Property="BorderBrush" Value="#D7DFE9"/>
-      <Setter Property="FontSize" Value="13"/>
-    </Style>
-    <Style Selector="TextBlock.muted">
-      <Setter Property="Foreground" Value="#58677A"/>
-      <Setter Property="FontSize" Value="13"/>
-    </Style>
-    <Style Selector="Border.panel">
-      <Setter Property="CornerRadius" Value="12"/>
-      <Setter Property="BorderBrush" Value="#DFE5EB"/>
-      <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Background" Value="White"/>
-    </Style>
-  </Window.Styles>
-  <Grid ColumnDefinitions="225,*" RowDefinitions="64,*,42">
-    <Border Grid.RowSpan="3" Background="White" BorderBrush="#DFE5EB" BorderThickness="0,0,1,0" Padding="13,0">
-      <Grid RowDefinitions="64,Auto,*,Auto">
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
-          <Viewbox Width="34" Height="34">
-            <Canvas Width="36" Height="32">
-              <Path Fill="#1478BF" Data="M1 23L18 16L35 23L18 30Z"/>
-              <Path Fill="#04A3BC" Data="M1 16L18 9L35 16L18 23Z"/>
-              <Path Fill="#03B6A1" Data="M1 9L18 2L35 9L18 16Z"/>
-            </Canvas>
-          </Viewbox>
-          <TextBlock Text="MedProvenance" FontSize="18" FontWeight="Bold" VerticalAlignment="Center"/>
-        </StackPanel>
-        <ListBox Grid.Row="1" Margin="0,12,0,18" BorderThickness="0" Background="White" SelectedIndex="{Binding Section, Mode=TwoWay}">
-          <ListBox.Styles>
-            <Style Selector="ListBoxItem">
-              <Setter Property="Padding" Value="14,12"/>
-              <Setter Property="CornerRadius" Value="8"/>
-              <Setter Property="Margin" Value="0,2"/>
-              <Setter Property="FontSize" Value="15"/>
-            </Style>
-            <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-              <Setter Property="Background" Value="#E3F5F2"/>
-              <Setter Property="Foreground" Value="#006D69"/>
-              <Setter Property="CornerRadius" Value="8"/>
-            </Style>
-          </ListBox.Styles>
-          <ListBoxItem>
-            <StackPanel Orientation="Horizontal" Spacing="14">
-              <PathIcon Width="17" Height="17" Data="M2 2H22V22H2ZM4 4V17L9 12L13 16L16 13L20 17V4Z" />
+  <Window.DataTemplates>
+    <DataTemplate DataType="{x:Type vm:SnapshotField}">
+      <Border Classes="rule" Padding="0,5">
+        <Grid ColumnDefinitions="100,*,Auto" ColumnSpacing="7" MinHeight="26">
+          <TextBlock Text="{Binding Label}" Classes="muted" VerticalAlignment="Center"/>
+          <SelectableTextBlock Grid.Column="1" Text="{Binding Display}" ToolTip.Tip="{Binding Value}"
+                               Classes.mono="{Binding Identifier}" FontSize="{DynamicResource ControlTextSize}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+          <Button Grid.Column="2" IsVisible="{Binding Identifier}" Classes="quiet" AutomationProperties.Name="{Binding CopyName}"
+                  ToolTip.Tip="{Binding CopyName}" Click="CopyField">
+            <Path Classes="symbol" Width="14" Height="14" Data="{StaticResource IconCopy}"/>
+          </Button>
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </Window.DataTemplates>
+  <Grid ColumnDefinitions="236,*" RowDefinitions="64,*,38" Margin="{Binding $parent[Window].OffScreenMargin}">
+    <!-- 把标题栏中的交互区域留给控件，空白和品牌区域留给 Windows 拖动、双击和系统菜单。 -->
+    <Border x:Name="TitleStrip" Grid.ColumnSpan="2" Background="White" BorderBrush="#DFE5EB"
+            BorderThickness="0,0,0,1" Win32Properties.NonClientHitTestResult="Caption">
+      <Grid ColumnDefinitions="236,*,Auto,Auto">
+        <Border BorderBrush="#D7E1E9" BorderThickness="0,0,1,0" Margin="0,14,0,14" Padding="17,0,11,0">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
+            <Image Source="{StaticResource PortalLogo}" Width="36" Height="34" Stretch="Uniform"/>
+            <TextBlock Text="MedProvenance" FontSize="19" FontWeight="Bold" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Border>
+        <Grid x:Name="WorkspaceContext" Grid.Column="1" ColumnSpacing="8" HorizontalAlignment="Left"
+              Margin="18,0,10,0" IsEnabled="{Binding Available}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="3*" MinWidth="138" MaxWidth="198"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="2*" MinWidth="76" MaxWidth="133"/>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="4*" MinWidth="176" MaxWidth="270"/>
+          </Grid.ColumnDefinitions>
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
+            <Path x:Name="DatasetIcon" Classes="symbol" Data="{StaticResource IconDatabase}"/>
+            <ComboBox x:Name="DatasetPicker" Grid.Column="1" PlaceholderText="选择数据集" ItemsSource="{Binding Datasets}"
+                      MinWidth="0" HorizontalAlignment="Stretch" BorderThickness="0"
+                      AutomationProperties.Name="选择数据集" ToolTip.Tip="{Binding Dataset}"
+                      SelectedItem="{Binding Dataset}" IsEnabled="{Binding Connected}" VerticalAlignment="Center"
+                      Win32Properties.NonClientHitTestResult="Client">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:DatasetChoice">
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+          <Path x:Name="DatasetDivider" Grid.Column="1" Classes="symbol" Width="8" Height="12" Stroke="#8191A4" Data="{StaticResource IconChevronRight}"/>
+          <Grid Grid.Column="2" ColumnDefinitions="Auto,*" ColumnSpacing="7">
+            <Path Classes="symbol" Data="{StaticResource IconGitBranch}"/>
+            <TextBlock Grid.Column="1" Classes="mono" FontWeight="SemiBold" Text="{Binding HeaderBranch}" ToolTip.Tip="{Binding HeaderBranch}"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+          </Grid>
+          <Path Grid.Column="3" Classes="symbol" Width="8" Height="12" Stroke="#8191A4" Data="{StaticResource IconChevronRight}"/>
+          <Border x:Name="SnapshotContext" Grid.Column="4" Background="#F0F4F7" CornerRadius="6" Padding="9,7"
+                  HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip.Tip="{Binding HeaderSnapshotHint}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+              <Path Classes="symbol" Data="{StaticResource IconLock}" Width="13" Height="14"/>
+              <TextBlock Grid.Column="1" Text="{Binding HeaderSnapshot}" Classes="mono" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+            </Grid>
+          </Border>
+        </Grid>
+        <Button x:Name="ConnectButton" Grid.Column="2" Margin="6,0,20,0" Content="{Binding ConnectLabel}"
+                Classes.primary="{Binding !Connected}" Command="{Binding ConnectCommand}" VerticalAlignment="Center"
+                IsEnabled="{Binding Available}" Win32Properties.NonClientHitTestResult="Client"/>
+        <CaptionButtons x:Name="WindowButtons" Grid.Column="3" MaxHeight="63" Height="63" VerticalAlignment="Center"
+                        Foreground="#152236" Win32Properties.NonClientHitTestResult="Client"/>
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Grid.RowSpan="2" Background="White" BorderBrush="#DFE5EB" BorderThickness="0,0,1,0" Padding="12,0">
+      <Grid RowDefinitions="Auto,*,Auto,Auto">
+        <ListBox Grid.Row="0" Classes="rows nav" Margin="0,12,0,10" SelectedIndex="{Binding Section, Mode=TwoWay}"
+                 AutomationProperties.Name="主导航">
+          <ListBoxItem AutomationProperties.Name="影像导入">
+            <StackPanel Orientation="Horizontal" Spacing="13">
+              <Path Classes="symbol" Data="{StaticResource IconPhoto}"/>
               <TextBlock Text="影像导入"/>
             </StackPanel>
           </ListBoxItem>
-          <ListBoxItem>
-            <StackPanel Orientation="Horizontal" Spacing="14">
-              <PathIcon Width="17" Height="17" Data="M4 3H9V1H15V3H20V23H4ZM6 5V21H18V5H15V7H9V5ZM8 10H16V12H8ZM8 15H16V17H8Z"/>
+          <ListBoxItem AutomationProperties.Name="暂存审阅">
+            <StackPanel Orientation="Horizontal" Spacing="13">
+              <Path Classes="symbol" Data="{StaticResource IconClipboardList}"/>
               <TextBlock Text="暂存审阅"/>
             </StackPanel>
           </ListBoxItem>
-          <ListBoxItem>
-            <StackPanel Orientation="Horizontal" Spacing="14">
-              <PathIcon Width="17" Height="17" Data="M2 3H8V9H6V12H17V10H15V4H21V10H19V14H6V16H8V22H2V16H4V9H2Z"/>
+          <ListBoxItem AutomationProperties.Name="版本历史">
+            <StackPanel Orientation="Horizontal" Spacing="13">
+              <Path Classes="symbol" Data="{StaticResource IconGitBranch}"/>
               <TextBlock Text="版本历史"/>
             </StackPanel>
           </ListBoxItem>
-          <ListBoxItem>
-            <StackPanel Orientation="Horizontal" Spacing="14">
-              <PathIcon Width="17" Height="17" Data="M2 6L12 1L22 6V18L12 23L2 18ZM5 6L12 10L19 6L12 3ZM4 8V17L11 20V12ZM20 8L13 12V20L20 17Z"/>
+          <ListBoxItem AutomationProperties.Name="发布存证">
+            <StackPanel Orientation="Horizontal" Spacing="13">
+              <Path Classes="symbol" Data="{StaticResource IconCube}"/>
               <TextBlock Text="发布存证"/>
             </StackPanel>
           </ListBoxItem>
-          <ListBoxItem>
-            <StackPanel Orientation="Horizontal" Spacing="14">
-              <PathIcon Width="17" Height="17" Data="M12 1L22 5V12Q21 20 12 23Q3 20 2 12V5ZM12 3L4 7V12Q5 18 12 21Q19 18 20 12V7ZM6 12L8 10L11 13L16 8L18 10L11 17Z"/>
+          <ListBoxItem AutomationProperties.Name="完整性核验">
+            <StackPanel Orientation="Horizontal" Spacing="13">
+              <Path Classes="symbol" Data="{StaticResource IconShieldCheck}"/>
               <TextBlock Text="完整性核验"/>
             </StackPanel>
           </ListBoxItem>
         </ListBox>
-        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="DatasetForm" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="10" Margin="6,0" IsEnabled="{Binding Available}">
-            <TextBlock Classes="muted" Text="数据集"/>
-            <TextBox Text="{Binding Name}" Watermark="新数据集名称" MaxLength="200"/>
+            <Border Height="1" Margin="0,1,0,6" Background="#E4EAF0"/>
+            <TextBlock Text="新建数据集" FontSize="{DynamicResource ControlTextSize}" FontWeight="SemiBold"/>
+            <TextBox Text="{Binding Name}" Watermark="输入数据集名称" AutomationProperties.Name="新数据集名称" MaxLength="200"/>
             <Button Content="创建数据集" Command="{Binding CreateDatasetCommand}" IsEnabled="{Binding Connected}"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
-            <Border Height="1" Margin="0,6" Background="#E9EDF2"/>
-            <TextBlock Text="{Binding Imported}" FontWeight="SemiBold"/>
-            <TextBlock Classes="muted" Text="{Binding Folder}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis"/>
-            <TextBlock Classes="muted" Text="API 地址"/>
-            <TextBox Text="{Binding ApiAddress}" ToolTip.Tip="{Binding ApiAddress}"/>
           </StackPanel>
         </ScrollViewer>
-        <Border Grid.Row="3" BorderBrush="#DFE5EB" BorderThickness="0,1,0,0" Padding="6,16">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-            <Border Background="#D9F3EF" CornerRadius="20" Width="36" Height="36">
-              <TextBlock Text="MP" Foreground="#006D69" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold"/>
+        <StackPanel x:Name="ServerPanel" Grid.Row="2" Spacing="8" Classes="server"
+                    Classes.menuOpen="{Binding #ProfileButton.Flyout.IsOpen}">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="API 地址" Classes="muted" VerticalAlignment="Center"/>
+            <Border Grid.Column="1" Classes="badge good" IsVisible="{Binding Connected}">
+              <TextBlock Text="已连接" IsVisible="{Binding Connected}"/>
             </Border>
-            <StackPanel Grid.Column="1">
-              <TextBlock Text="{Binding Identity}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-              <TextBlock Classes="muted" Text="桌面科研工作台"/>
-            </StackPanel>
           </Grid>
-        </Border>
-      </Grid>
-    </Border>
-    <Border Grid.Column="1" Background="White" BorderBrush="#DFE5EB" BorderThickness="0,0,0,1" Padding="24,0">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="14" IsEnabled="{Binding Available}">
-        <ComboBox Width="190" PlaceholderText="选择数据集" ItemsSource="{Binding Datasets}" BorderThickness="0"
-                  SelectedItem="{Binding Dataset}" IsEnabled="{Binding Connected}" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="1" Text="›" Classes="muted" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="2" FontFamily="Consolas" Text="{Binding HeaderBranch}" ToolTip.Tip="{Binding HeaderBranch}"
-                   MaxWidth="130" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="3" Text="›" Classes="muted" VerticalAlignment="Center"/>
-        <Border Grid.Column="4" Background="#F3F6F8" CornerRadius="6" Padding="12,6" HorizontalAlignment="Left" VerticalAlignment="Center">
-          <TextBlock Text="{Binding HeaderSnapshot}" ToolTip.Tip="{Binding HeaderSnapshotHint}" FontSize="13" TextTrimming="CharacterEllipsis"/>
-        </Border>
-        <Button Grid.Column="5" Content="{Binding ConnectLabel}" Classes="primary" Command="{Binding ConnectCommand}" VerticalAlignment="Center"/>
-      </Grid>
-    </Border>
-    <Grid Grid.Row="1" Grid.Column="1" Margin="24">
-      <Grid IsVisible="{Binding ImportVisible}">
-          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14" Margin="0">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <StackPanel Spacing="3">
-                <TextBlock Text="影像导入" FontSize="27" FontWeight="Bold"/>
-                <TextBlock Text="{Binding Summary}" Classes="muted"/>
-              </StackPanel>
-              <Button Grid.Column="1" Content="选择目录" Click="ChooseFolder" IsEnabled="{Binding Available}" VerticalAlignment="Center"/>
-            </Grid>
-            <Grid Grid.Row="1" ColumnDefinitions="5*,6*" ColumnSpacing="14">
-              <Border Classes="panel" ClipToBounds="True">
-                <Grid RowDefinitions="42,*,Auto">
-                  <Grid ColumnDefinitions="*,Auto" Background="#F8FAFD">
-                    <TextBlock Margin="14,0" Classes="muted" Text="文件与类型" VerticalAlignment="Center"/>
-                    <TextBlock Margin="14,0" Grid.Column="1" Classes="muted" Text="SHA-256" VerticalAlignment="Center"/>
+          <TextBox IsEnabled="{Binding Available}" Text="{Binding ApiAddress}" ToolTip.Tip="{Binding ApiAddress}" AutomationProperties.Name="API 地址" FontSize="{DynamicResource CaptionTextSize}"/>
+        </StackPanel>
+        <Border Grid.Row="3" BorderBrush="#DFE5EB" BorderThickness="0,1,0,0" Padding="0,7">
+          <Button x:Name="ProfileButton" Classes="profile" AutomationProperties.Name="用户菜单"
+                  ToolTip.Tip="用户菜单 · 显示偏好" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+            <Button.Flyout>
+              <Flyout Placement="TopEdgeAlignedLeft" FlyoutPresenterClasses="profileMenu">
+                <Button x:Name="DisplayMenuItem" Classes="profile" Width="198" HorizontalContentAlignment="Stretch"
+                        AutomationProperties.Name="显示偏好" Click="OpenPreferences">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                    <Path Classes="symbol" Data="{StaticResource IconDeviceDesktopCog}" Stroke="#006D69"/>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <TextBlock Text="显示偏好" FontWeight="SemiBold"/>
+                      <TextBlock x:Name="SizeSummary" Classes="caption"/>
+                    </StackPanel>
+                    <Path Grid.Column="2" Classes="symbol" Width="7" Height="12" Data="{StaticResource IconChevronRight}"/>
                   </Grid>
-                  <ListBox Grid.Row="1" Background="White" ItemsSource="{Binding Files}" SelectedItem="{Binding Current, Mode=TwoWay}"
-                           SelectedItems="{Binding Selection}" SelectionMode="Multiple" BorderThickness="0"
-                           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.ItemTemplate>
-                      <DataTemplate x:DataType="services:LocalFile">
-                        <Grid ColumnDefinitions="*,Auto" Margin="4,5" ColumnSpacing="8">
-                          <StackPanel Spacing="3">
-                            <TextBlock FontSize="13" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RelativePath}"/>
-                            <TextBlock FontSize="11" Foreground="#55728C" Text="{Binding Detail}"/>
-                          </StackPanel>
-                          <TextBlock Grid.Column="1" FontFamily="Consolas" FontSize="12" VerticalAlignment="Center"
-                                     Text="{Binding ShortHash}" ToolTip.Tip="{Binding Hash}"/>
-                        </Grid>
-                      </DataTemplate>
-                    </ListBox.ItemTemplate>
-                  </ListBox>
-                  <TextBlock Grid.Row="1" IsVisible="{Binding Empty}" Text="选择 DICOM 或 NIfTI 目录"
-                             Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                  <Border Grid.Row="2" BorderBrush="#E4EBF2" BorderThickness="0,1,0,0" Padding="14,10">
-                    <TextBlock Classes="muted" Text="{Binding Selection.Count, StringFormat='已选择 {0} 份'}"/>
-                  </Border>
+                </Button>
+              </Flyout>
+            </Button.Flyout>
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+              <Border Background="#E3F5F2" CornerRadius="19" Width="36" Height="36">
+                <Path Classes="symbol" Stroke="#006D69" Data="{StaticResource IconDeviceDesktop}"/>
+              </Border>
+              <TextBlock Grid.Column="1" Text="{Binding Identity}" ToolTip.Tip="{Binding Identity}" FontWeight="SemiBold"
+                         Classes="ui" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+              <Path Grid.Column="2" Classes="symbol" Width="12" Height="7" Data="{StaticResource IconChevronUp}"/>
+            </Grid>
+          </Button>
+        </Border>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="1" Grid.Column="1" Margin="23,20,23,18">
+      <Grid IsVisible="{Binding ImportVisible}" RowDefinitions="Auto,*,Auto" RowSpacing="16">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="title" Text="影像导入"/>
+            <TextBlock Classes="muted" Text="{Binding Summary}" IsVisible="{Binding !Empty}"/>
+            <TextBlock Classes="muted" Text="从本地目录检查影像与标注，确认后登记到数据集。" IsVisible="{Binding Empty}" TextWrapping="Wrap"/>
+          </StackPanel>
+          <Button Grid.Column="1" Content="选择目录" Click="ChooseFolder" IsEnabled="{Binding Available}"
+                  IsVisible="{Binding !Empty}" VerticalAlignment="Center"/>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="5*,6*" ColumnSpacing="16">
+          <Border Classes="panel" ClipToBounds="True">
+            <Grid RowDefinitions="52,*,44">
+              <Border Classes="rule" Padding="16,0">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <Path Classes="symbol" Data="{StaticResource IconFolder}" Stroke="#007E79"/>
+                  <TextBlock Grid.Column="1" Classes="heading" Text="{Binding FolderName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Folder}"/>
+                  <TextBlock Grid.Column="2" Classes="caption" Text="SHA-256" VerticalAlignment="Center"/>
                 </Grid>
               </Border>
-              <Border Grid.Column="1" Background="#0B1725" CornerRadius="10" Padding="14">
-                <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10">
-                  <TextBlock Foreground="#F3F7FD" Text="{Binding PreviewTitle}" TextTrimming="CharacterEllipsis"/>
-                  <Border Grid.Row="1" Background="#06101B" CornerRadius="4" ClipToBounds="True">
-                    <Grid>
-                      <PathIcon Width="54" Height="54" Foreground="#2B465D" IsVisible="{Binding Empty}"
-                          Data="M2 2H9V4H4V9H2ZM15 2H22V9H20V4H15ZM2 15H4V20H9V22H2ZM20 15H22V22H15V20H20ZM11 7H13V11H17V13H13V17H11V13H7V11H11Z"/>
-                      <Image Source="{Binding Image}" Stretch="Uniform"/>
-                      <ScrollViewer IsVisible="{Binding ShowOutline}">
-                        <TextBlock Margin="14" Text="{Binding Outline}" Foreground="#B0E1E2" TextWrapping="Wrap"/>
-                      </ScrollViewer>
+              <ListBox Grid.Row="1" Classes="rows" Margin="0,6" ItemsSource="{Binding Files}" SelectedItem="{Binding Current, Mode=TwoWay}"
+                       SelectedItems="{Binding Selection}" SelectionMode="Multiple" AutomationProperties.Name="本地影像文件">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="services:LocalFile">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="0,3">
+                      <Path Classes="symbol" Data="{StaticResource IconFileDescription}"/>
+                      <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock FontWeight="SemiBold" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RelativePath}"/>
+                        <TextBlock Classes="caption" Text="{Binding Detail}"/>
+                      </StackPanel>
+                      <TextBlock Grid.Column="2" Classes="mono" VerticalAlignment="Center" Text="{Binding ShortHash}" ToolTip.Tip="{Binding Hash}"/>
                     </Grid>
-                  </Border>
-                  <TextBlock Grid.Row="2" HorizontalAlignment="Center" Foreground="#C1D5E7" FontSize="12"
-                             Text="{Binding PreviewCaption}" TextWrapping="Wrap"/>
-                  <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*,*,Auto" ColumnSpacing="6">
-                    <Button Content="‹" ToolTip.Tip="上一帧" Command="{Binding PreviousCommand}"/>
-                    <Button Grid.Column="1" Content="›" ToolTip.Tip="下一帧" Command="{Binding NextCommand}"/>
-                    <TextBox Grid.Column="2" Watermark="窗宽" Text="{Binding WindowWidth}"/>
-                    <TextBox Grid.Column="3" Watermark="窗位" Text="{Binding WindowCenter}"/>
-                    <Button Grid.Column="4" Content="调窗" Command="{Binding AdjustCommand}"/>
-                  </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <StackPanel Grid.Row="1" Spacing="10" IsVisible="{Binding Empty}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border Background="#E3F5F2" Width="56" Height="56" CornerRadius="16" HorizontalAlignment="Center" Margin="0,0,0,5">
+                  <Path Classes="symbol" Width="27" Height="25" Data="{StaticResource IconFolder}" Stroke="#007E79"/>
+                </Border>
+                <TextBlock Text="选择本地影像目录" Classes="heading" HorizontalAlignment="Center"/>
+                <TextBlock Text="支持 DICOM 和 NIfTI 文件" Classes="muted" HorizontalAlignment="Center"/>
+                <Button Content="选择目录" Classes="primary" HorizontalAlignment="Center" Margin="0,8,0,0"
+                        IsEnabled="{Binding Available}" Click="ChooseFolder"/>
+              </StackPanel>
+              <Border Grid.Row="2" BorderBrush="#E4EAF0" BorderThickness="0,1,0,0" Padding="16,0">
+                <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+                  <TextBlock Classes="muted" Text="{Binding Selection.Count, StringFormat='已选择 {0} 份'}"/>
+                  <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Imported}"/>
                 </Grid>
               </Border>
             </Grid>
-            <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="8" IsEnabled="{Binding Available}">
-              <Button Content="确认标注目标" Command="{Binding BindTargetsCommand}"/>
-              <Button Grid.Column="1" Content="关闭叠加" Command="{Binding ClearMaskCommand}"/>
-              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" IsVisible="{Binding DicomMaskActive}">
-                <ComboBox Width="132" ItemsSource="{Binding SegmentOptions}" SelectedIndex="{Binding SegmentIndex}"
-                          AutomationProperties.Name="预览分割段" ToolTip.Tip="同一切片有多段时明确选择要查看的分割段"/>
-                <CheckBox Content="核对网格后重排" IsChecked="{Binding AllowReindex}"
-                          ToolTip.Tip="仅对能逐像素对应的网格重排行列。只影响本地预览，不改变原文。"/>
-              </StackPanel>
-              <Button Grid.Column="3" Content="导入全部" Command="{Binding ImportAllCommand}" IsEnabled="{Binding Connected}"/>
-              <Button Grid.Column="4" Content="导入所选" Classes="primary" Command="{Binding ImportSelectedCommand}" IsEnabled="{Binding Connected}"/>
+          </Border>
+          <Border Grid.Column="1" Classes="viewer" Background="#141D27" CornerRadius="12" ClipToBounds="True">
+            <Grid RowDefinitions="52,*,Auto,Auto">
+              <Grid Margin="16,0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                <Path Classes="symbol" Stroke="#60D6C6" Data="{StaticResource IconScanEye}"/>
+                <TextBlock Grid.Column="1" Text="{Binding PreviewTitle}" Foreground="#F2F7FA" FontWeight="SemiBold"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="2" Text="本地预览" Classes="caption" VerticalAlignment="Center"/>
+              </Grid>
+              <Border Grid.Row="1" Background="#060B11" ClipToBounds="True">
+                <Grid>
+                  <StackPanel Spacing="16" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding Empty}">
+                    <Path Classes="symbol" Width="46" Height="46" Stroke="#628095" StrokeThickness="2" Data="{StaticResource IconScan}"/>
+                    <TextBlock Text="选中影像后在此预览" Foreground="#A3B6C5"/>
+                  </StackPanel>
+                  <Image Source="{Binding Image}" Stretch="Uniform"/>
+                  <ScrollViewer IsVisible="{Binding ShowOutline}">
+                    <TextBlock Margin="14" Text="{Binding Outline}" Foreground="#B0E1E2" TextWrapping="Wrap"/>
+                  </ScrollViewer>
+                </Grid>
+              </Border>
+              <TextBlock Grid.Row="2" Margin="14,10,14,0" IsVisible="{Binding !Empty}" HorizontalAlignment="Center"
+                         Classes="caption" Text="{Binding PreviewCaption}" TextWrapping="Wrap"/>
+              <Grid Grid.Row="3" Margin="13,10,13,13" ColumnDefinitions="Auto,Auto,*,*,Auto" ColumnSpacing="8" IsEnabled="{Binding !Empty}">
+                <Button ToolTip.Tip="上一帧" Command="{Binding PreviousCommand}" IsEnabled="{Binding CanPrevious}" AutomationProperties.Name="上一帧">
+                  <Path Classes="symbol" Width="10" Height="14" Data="{StaticResource IconChevronLeft}"/>
+                </Button>
+                <Button Grid.Column="1" ToolTip.Tip="下一帧" Command="{Binding NextCommand}" IsEnabled="{Binding CanNext}" AutomationProperties.Name="下一帧">
+                  <Path Classes="symbol" Width="10" Height="14" Data="{StaticResource IconChevronRight}"/>
+                </Button>
+                <TextBox Grid.Column="2" Text="{Binding WindowWidth}" AutomationProperties.Name="窗宽">
+                  <TextBox.InnerLeftContent><TextBlock Text="窗宽" Classes="caption" Margin="8,0,0,0" VerticalAlignment="Center"/></TextBox.InnerLeftContent>
+                </TextBox>
+                <TextBox Grid.Column="3" Text="{Binding WindowCenter}" AutomationProperties.Name="窗位">
+                  <TextBox.InnerLeftContent><TextBlock Text="窗位" Classes="caption" Margin="8,0,0,0" VerticalAlignment="Center"/></TextBox.InnerLeftContent>
+                </TextBox>
+                <Button Grid.Column="4" Content="调窗" Command="{Binding AdjustCommand}"/>
+              </Grid>
             </Grid>
+          </Border>
+        </Grid>
+        <StackPanel Grid.Row="2" Spacing="10" IsEnabled="{Binding Available}">
+          <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding DicomMaskActive}">
+            <ComboBox Width="150" ItemsSource="{Binding SegmentOptions}" SelectedIndex="{Binding SegmentIndex}"
+                      AutomationProperties.Name="预览分割段" ToolTip.Tip="同一切片有多段时明确选择要查看的分割段"/>
+            <CheckBox Content="核对网格后重排" IsChecked="{Binding AllowReindex}"
+                      ToolTip.Tip="仅对能逐像素对应的网格重排行列。只影响本地预览，不改变原文。"/>
+          </StackPanel>
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="9">
+            <Button Content="确认标注目标" Command="{Binding BindTargetsCommand}" IsEnabled="{Binding !Empty}"/>
+            <Button Grid.Column="1" Content="关闭叠加" Command="{Binding ClearMaskCommand}" IsEnabled="{Binding HasMask}"/>
+            <Button Grid.Column="3" Content="导入全部" Command="{Binding ImportAllCommand}" IsEnabled="{Binding CanImport}"/>
+            <Button Grid.Column="4" Content="导入所选" Classes="primary" Command="{Binding ImportSelectedCommand}" IsEnabled="{Binding CanImportSelection}"/>
           </Grid>
+        </StackPanel>
       </Grid>
       <views:WorkspaceView IsVisible="{Binding StagingVisible}"/>
       <views:HistoryView IsVisible="{Binding HistoryVisible}"/>
       <ScrollViewer IsVisible="{Binding ReleaseVisible}" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="16" IsEnabled="{Binding Available}">
-          <TextBlock Text="发布存证" FontSize="27" FontWeight="Bold"/>
-          <TextBlock Text="{Binding SelectedLabel}" Classes="muted"/>
-          <Border Classes="panel" Padding="20">
-            <StackPanel Spacing="14" IsEnabled="{Binding HasSnapshot}">
-              <TextBlock Text="发布前复核" FontSize="17" FontWeight="SemiBold"/>
-              <TextBlock Classes="muted" Text="发布服务将重新读取目标文件，并核对冻结清单、版本根与直接父版本。" TextWrapping="Wrap"/>
-              <TextBox Watermark="发布说明，仅保存于链下" Text="{Binding ReleaseNote}"/>
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <Button Classes="primary" Content="复核并发布" Command="{Binding PublishCommand}"/>
-                <Button Content="读取发布记录" Command="{Binding ReadReleaseCommand}"/>
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="4">
+              <TextBlock Text="发布存证" Classes="title"/>
+              <TextBlock Text="{Binding SelectedLabel}" Classes="muted" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Button Grid.Column="1" Classes="primary" Content="前往完整性核验" IsVisible="{Binding Published}"
+                    Command="{Binding OpenVerificationCommand}" VerticalAlignment="Center"/>
+          </Grid>
+          <Border Classes="panel" Padding="20" IsVisible="{Binding !Published}">
+            <StackPanel Spacing="13" IsEnabled="{Binding HasSnapshot}">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Classes="symbol" Data="{StaticResource IconShieldCheck}" Stroke="#007E79"/>
+                <TextBlock Text="发布前复核" Classes="heading"/>
               </StackPanel>
+              <TextBlock Classes="muted" Text="发布服务将重新读取目标文件，核对冻结清单、版本根与直接父版本。" TextWrapping="Wrap"/>
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <TextBlock Classes="muted" Text="发布说明" VerticalAlignment="Center"/>
+                <TextBox Grid.Column="1" Watermark="可选，仅保存在链下" AutomationProperties.Name="发布说明" Text="{Binding ReleaseNote}"/>
+                <Button Grid.Column="2" Classes="primary" Content="复核并发布" Command="{Binding PublishCommand}"/>
+              </Grid>
             </StackPanel>
           </Border>
-          <Border Classes="panel" Padding="20">
-            <SelectableTextBlock Text="{Binding ReleaseDetails}" TextWrapping="Wrap"/>
-          </Border>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+            <Border Classes="panel" Padding="18,0,18,16">
+              <Grid RowDefinitions="56,Auto">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                  <Path Classes="symbol" Data="{StaticResource IconFileCheck}" Stroke="#007E79"/>
+                  <TextBlock Grid.Column="1" Text="冻结内容" Classes="heading"/>
+                  <Border Grid.Column="2" Classes="badge" IsVisible="{Binding HasSnapshot}"><TextBlock Text="{Binding SnapshotSummary}"/></Border>
+                </Grid>
+                <ItemsControl Grid.Row="1" ItemsSource="{Binding HistoryDetails}"/>
+              </Grid>
+            </Border>
+            <Border Grid.Column="1" Classes="panel" Padding="18,0,18,16">
+              <StackPanel Spacing="6">
+                <Grid Height="56" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                  <Path Classes="symbol" Data="{StaticResource IconCube}" Stroke="#4B51B6"/>
+                  <TextBlock Grid.Column="1" Classes="heading" Text="发布记录"/>
+                  <Button Grid.Column="2" Classes="compact" Content="读取发布记录" IsEnabled="{Binding HasSnapshot}" Command="{Binding ReadReleaseCommand}"/>
+                </Grid>
+                <Border Classes="badge" Classes.anchor="{Binding Published}" Padding="12,10">
+                  <TextBlock Text="{Binding ReleaseDetails}" TextWrapping="Wrap"/>
+                </Border>
+                <ItemsControl ItemsSource="{Binding Receipt}"/>
+                <TextBlock Margin="0,8" Text="发布确认后可独立核验完整历史与文件内容。" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Published}"/>
+              </StackPanel>
+            </Border>
+          </Grid>
         </StackPanel>
       </ScrollViewer>
       <ScrollViewer IsVisible="{Binding VerifyVisible}" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="14" IsEnabled="{Binding Available}">
-          <TextBlock Text="完整性核验" FontSize="27" FontWeight="Bold"/>
-          <TextBlock Text="{Binding SelectedLabel}" Classes="muted"/>
-          <Border Classes="panel" Padding="16">
-            <StackPanel Spacing="10">
-              <Grid ColumnDefinitions="*,*,Auto">
-                <CheckBox IsChecked="{Binding FullScope}" Content="全量核对文件字节"/>
-                <CheckBox Grid.Column="1" IsChecked="{Binding UseChain}" Content="在线比对链上锚定"/>
-                <Button Grid.Column="2" Content="发起在线核验" Classes="primary" Command="{Binding VerifyOnlineCommand}" IsEnabled="{Binding HasSnapshot}"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="完整性核验" Classes="title"/>
+              <TextBlock Text="{Binding SelectedLabel}" Classes="muted" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Button Grid.Column="1" Content="发起在线核验" Classes="primary" Command="{Binding VerifyOnlineCommand}"
+                    VerticalAlignment="Center" IsEnabled="{Binding HasSnapshot}"/>
+          </Grid>
+          <Border Classes="panel" Padding="18,12">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="Auto,*,*" ColumnSpacing="26">
+                <TextBlock Classes="heading" Text="核验范围"/>
+                <CheckBox Grid.Column="1" IsChecked="{Binding FullScope}" Content="全量核对文件字节"/>
+                <CheckBox Grid.Column="2" IsChecked="{Binding UseChain}" Content="在线比对链上锚定"/>
               </Grid>
-              <TextBlock Text="取消全量检查时仅重放证据，结果不能证明当前影像字节完整。" Classes="muted"/>
-              <SelectableTextBlock Text="{Binding VerifyDetails}" TextWrapping="Wrap"/>
+              <TextBlock Text="取消全量检查后只重放证据，无法证明当前影像字节完整。" Classes="muted" TextWrapping="Wrap"/>
             </StackPanel>
           </Border>
-          <Border Classes="panel" Padding="16">
-            <StackPanel Spacing="9">
-              <TextBlock Text="独立离线核验" FontWeight="SemiBold" FontSize="17"/>
-              <TextBlock Text="使用可信渠道取得的信任根与锚定文件摘要。离线读取不访问业务数据库。" Classes="muted" TextWrapping="Wrap"/>
-              <TextBox Text="{Binding TrustPath}" Watermark="信任根 trust-root.json 路径"/>
-              <TextBox Text="{Binding TrustPin}" Watermark="带外固定的信任根 SHA-256"/>
-              <TextBox Text="{Binding EvidenceDirectory}" Watermark="导出目录，或包含 evidence.zip 与 anchor.json 的目录"/>
-              <TextBox Text="{Binding AnchorPin}" Watermark="带外固定的 anchor.json SHA-256"/>
-              <TextBox Text="{Binding LocalImages}" Watermark="完整性检查使用的本地影像根目录"/>
+          <Border Classes="panel" Padding="18,15">
+            <StackPanel Spacing="10">
               <StackPanel Orientation="Horizontal" Spacing="10">
+                <Path Classes="symbol" Data="{StaticResource IconFingerprint}"/>
+                <TextBlock Classes="heading" Text="核验结果"/>
+                <Border Classes="badge" Classes.good="{Binding VerificationPassed}" Classes.failed="{Binding VerificationFailed}">
+                  <TextBlock Text="{Binding VerificationTitle}"/>
+                </Border>
+              </StackPanel>
+              <SelectableTextBlock Text="{Binding VerifyDetails}" TextWrapping="Wrap" FontSize="{DynamicResource ControlTextSize}" LineHeight="22" Foreground="#354A60"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="panel" Padding="18,14">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Classes="symbol" Data="{StaticResource IconShieldCheck}" Stroke="#007E79"/>
+                <TextBlock Text="独立离线核验" Classes="heading"/>
+              </StackPanel>
+              <TextBlock Text="使用可信渠道取得的文件和摘要。离线核验不访问业务数据库。" Classes="muted" TextWrapping="Wrap"/>
+              <Grid ColumnDefinitions="106,*" ColumnSpacing="12">
+                <TextBlock Text="信任根文件" Classes="muted" VerticalAlignment="Center"/>
+                <TextBox Grid.Column="1" Text="{Binding TrustPath}" Watermark="trust-root.json 的完整路径" AutomationProperties.Name="信任根文件"/>
+              </Grid>
+              <Grid ColumnDefinitions="106,*" ColumnSpacing="12">
+                <TextBlock Text="信任根摘要" Classes="muted" VerticalAlignment="Center"/>
+                <TextBox Grid.Column="1" Text="{Binding TrustPin}" Watermark="独立固定的 SHA-256" AutomationProperties.Name="信任根摘要" Classes="digest"/>
+              </Grid>
+              <Grid ColumnDefinitions="106,*" ColumnSpacing="12">
+                <TextBlock Text="证据目录" Classes="muted" VerticalAlignment="Center"/>
+                <TextBox Grid.Column="1" Text="{Binding EvidenceDirectory}" Watermark="导出目录，或包含 evidence.zip 与 anchor.json 的目录" AutomationProperties.Name="证据目录"/>
+              </Grid>
+              <Grid ColumnDefinitions="106,*" ColumnSpacing="12">
+                <TextBlock Text="锚定文件摘要" Classes="muted" VerticalAlignment="Center"/>
+                <TextBox Grid.Column="1" Text="{Binding AnchorPin}" Watermark="独立固定的 anchor.json SHA-256" AutomationProperties.Name="锚定文件摘要" Classes="digest"/>
+              </Grid>
+              <Grid ColumnDefinitions="106,*" ColumnSpacing="12">
+                <TextBlock Text="本地影像目录" Classes="muted" VerticalAlignment="Center"/>
+                <TextBox Grid.Column="1" Text="{Binding LocalImages}" Watermark="全量核验所需的影像根目录" AutomationProperties.Name="本地影像目录"/>
+              </Grid>
+              <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right" Margin="0,2,0,0">
                 <Button Command="{Binding SaveEvidenceCommand}" Content="在线核对并导出" IsEnabled="{Binding HasSnapshot}"/>
-                <Button Command="{Binding VerifyOfflineCommand}" Classes="primary" Content="运行离线核验"/>
+                <Button Command="{Binding VerifyOfflineCommand}" Classes="secondary" Content="运行离线核验"/>
               </StackPanel>
             </StackPanel>
           </Border>
@@ -271,10 +397,12 @@
     </Grid>
     <Border Grid.Column="1" Grid.Row="2" Padding="24,0" Background="White" BorderBrush="#DFE5EB" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
-        <TextBlock Text="{Binding Status}" Foreground="#35546C" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="2" Text="仅供科研" Classes="muted" VerticalAlignment="Center"/>
+        <TextBlock ToolTip.Tip="{Binding Status}" Text="{Binding Status}" Foreground="#35546C" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="2" Text="科研用途 · 非临床诊断" Classes="muted" VerticalAlignment="Center"/>
         <Button Grid.Column="1" Padding="12,5" IsVisible="{Binding !Available}" Content="取消" Command="{Binding CancelCommand}"/>
       </Grid>
     </Border>
+    <views:DisplayPreferences x:Name="Preferences" Grid.RowSpan="3" Grid.ColumnSpan="2" IsVisible="False"
+                              Win32Properties.NonClientHitTestResult="Client"/>
   </Grid>
 </Window>

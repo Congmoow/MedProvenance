@@ -88,6 +88,61 @@ public sealed class DesktopContextTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public void PublishedSnapshotShowsVerificationAndKeepsCompleteIdentifiers()
+    {
+        using var vm = new MainWindowViewModel { Section = 3 };
+        var first = Version("V1");
+        var released = Version("V2") with
+        {
+            HasRelease = true, Parent = first.Id, Restored = first.Id,
+            Digest = new string('a', 64), Root = new string('b', 64)
+        };
+        vm.Versions = [released, first];
+        vm.SelectedVersion = released;
+        var window = new MainWindow { DataContext = vm, Width = 980, Height = 670 };
+        try
+        {
+            window.Show();
+            bool Visible(string name) => window.GetVisualDescendants().OfType<Button>()
+                .Any(b => b.IsEffectivelyVisible && b.Content as string == name);
+            Assert.True(vm.Published);
+            Assert.True(Visible("前往完整性核验"));
+            Assert.False(Visible("复核并发布"));
+            Assert.Empty(vm.Receipt);
+            Assert.Contains("读取发布记录", vm.ReleaseDetails);
+            Assert.Equal(first.Id.ToString(), vm.HistoryDetails.Single(f => f.Label == "恢复来源").Value);
+            var field = vm.HistoryDetails.Single(f => f.Label == "Manifest v4");
+            Assert.Equal(released.Digest, field.Value);
+            Assert.Contains("…", field.Display);
+            Assert.Equal("复制完整Manifest v4", field.CopyName);
+            vm.OpenVerificationCommand.Execute(null);
+            Assert.True(vm.VerifyVisible);
+            Assert.Same(released, vm.SelectedVersion);
+            vm.Section = 3;
+            vm.SelectedVersion = first;
+            window.UpdateLayout();
+            Assert.False(vm.Published);
+            Assert.True(Visible("复核并发布"));
+            Assert.False(Visible("前往完整性核验"));
+            Assert.DoesNotContain(vm.HistoryDetails, f => f.Label == "恢复来源");
+        }
+        finally { window.Close(); }
+    }
+
+    [Theory]
+    [InlineData(StagingState.Unstaged, "未暂存", false, false)]
+    [InlineData(StagingState.Staged, "已暂存", true, false)]
+    [InlineData(StagingState.Modified, "暂存后有修改", false, true)]
+    [InlineData(StagingState.Retained, "仍在暂存", false, true)]
+    public void StagingBadgesKeepTextAndRevisionStateTogether(StagingState stage, string text, bool staged, bool attention)
+    {
+        var row = new WorkItem(Guid.CreateVersion7(), "scan/phantom.dcm", "移动", "raw-imaging", stage, null);
+        Assert.Equal(text, row.State);
+        Assert.Equal(staged, row.Staged);
+        Assert.Equal(attention, row.NeedsAttention);
+    }
+
     [Fact]
     public void ChangingContextInvalidatesPriorResultsAndStatus()
     {
@@ -138,8 +193,10 @@ public sealed class DesktopContextTests
         vm.Versions = [head, middle, first];
         vm.SelectedVersion = head;
         Assert.Same(middle, vm.Comparison);
+        Assert.Contains("从 V3 到 V6", vm.ComparisonHint);
         vm.SelectedVersion = middle;
         Assert.Same(first, vm.Comparison);
+        Assert.Contains("从 V1 到 V3", vm.ComparisonHint);
         Assert.DoesNotContain(middle, vm.ComparisonOptions);
         Assert.True(vm.CompareCommand.CanExecute(null));
         vm.Comparison = middle;
@@ -151,6 +208,7 @@ public sealed class DesktopContextTests
         Assert.True(vm.CompareCommand.CanExecute(null));
         vm.SelectedVersion = null;
         Assert.False(vm.HasComparisons);
+        Assert.DoesNotContain("V1", vm.ComparisonHint);
         Assert.False(vm.CompareCommand.CanExecute(null));
     }
 

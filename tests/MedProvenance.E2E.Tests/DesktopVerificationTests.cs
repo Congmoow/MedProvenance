@@ -146,9 +146,13 @@ public sealed class DesktopVerificationTests : IDisposable
         await vm.VerifyOfflineCommand.ExecuteAsync(null);
         Assert.StartsWith("PASS", vm.VerifyDetails);
         Assert.Contains("离线", vm.VerifyDetails);
+        Assert.True(vm.VerificationPassed);
+        Assert.Equal("证据重放通过", vm.VerificationTitle);
         Assert.Contains(_commit.ToString(), vm.VerifyDetails);
         Assert.Contains("V6", vm.VerifyDetails);
         vm.FullScope = true;
+        Assert.Equal("等待核验", vm.VerificationTitle);
+        Assert.False(vm.VerificationPassed);
         Assert.DoesNotContain("PASS", vm.VerifyDetails);
         vm.FullScope = false;
         await vm.VerifyOfflineCommand.ExecuteAsync(null);
@@ -173,6 +177,8 @@ public sealed class DesktopVerificationTests : IDisposable
             Assert.StartsWith("PASS", panel.Text);
             await vm.VerifyOnlineCommand.ExecuteAsync(null);
             Assert.DoesNotContain("PASS", panel.Text);
+            Assert.True(vm.VerificationFailed);
+            Assert.False(vm.VerificationPassed);
             Assert.Contains(vm.Status, panel.Text);
             Capture("failure");
 
