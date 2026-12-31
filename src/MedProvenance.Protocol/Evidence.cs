@@ -143,16 +143,24 @@ public static class Evidence
     }
 
     public static async Task<FileDifference[]> CheckFilesAsync(ReplayResult proof, Func<ManifestEntry, Task<Stream>> open,
-        CancellationToken ct = default)
+        CancellationToken ct = default) => (await CheckFilesWithCountsAsync(proof, open, ct)).Differences;
+
+    public static async Task<(int CheckedFiles, FileDifference[] Differences)> CheckFilesWithCountsAsync(
+        ReplayResult proof, Func<ManifestEntry, Task<Stream>> open, CancellationToken ct = default)
     {
         var issues = new List<FileDifference>();
+        var checkedFiles = 0;
         foreach (var item in proof.Snapshot.Shards.SelectMany(s => s.Entries))
         {
             ct.ThrowIfCancellationRequested();
             try
             {
-                await using var file = await open(item);
-                var (actual, size) = await ReadFileAsync(file, ct);
+                string actual;
+                long size;
+                await using (var file = await open(item))
+                    (actual, size) = await ReadFileAsync(file, ct);
+                // 完整读回才计数。摘要或长度不符的文件也已经读完。
+                checkedFiles++;
                 if (item.Sha256 != actual || size != item.SizeBytes)
                     issues.Add(new(item.ObjectId, "FILE_MISMATCH", item.Sha256, actual));
             }
@@ -167,6 +175,6 @@ public static class Evidence
                 issues.Add(new(item.ObjectId, code, item.Sha256, null));
             }
         }
-        return issues.ToArray();
+        return (checkedFiles, issues.ToArray());
     }
 }

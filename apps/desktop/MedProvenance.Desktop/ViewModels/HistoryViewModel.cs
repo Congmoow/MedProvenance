@@ -18,15 +18,31 @@ public sealed record VersionChoice(Guid Id, string Label, string Message, string
 public sealed partial class MainWindowViewModel
 {
     public bool HistoryVisible => Section == 2;
-    [ObservableProperty] private string _message = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCommit))] private string _message = "";
     [ObservableProperty] private string _branchName = "";
-    [ObservableProperty] private BranchChoice? _historyRef;
-    [ObservableProperty] private VersionChoice? _selectedVersion;
-    [ObservableProperty] private VersionChoice? _comparison;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HeaderBranch)), NotifyPropertyChangedFor(nameof(CanCreateWorkspace))]
+    private BranchChoice? _historyRef;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSnapshot)), NotifyCanExecuteChangedFor(nameof(CompareCommand))]
+    private VersionChoice? _selectedVersion;
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(CompareCommand))] private VersionChoice? _comparison;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasComparisons))]
+    private IReadOnlyList<VersionChoice> _comparisonOptions = [];
+    public bool HasComparisons => ComparisonOptions.Count > 0;
     [ObservableProperty] private IReadOnlyList<BranchChoice> _branches = [];
     [ObservableProperty] private IReadOnlyList<VersionChoice> _versions = [];
     [ObservableProperty] private IReadOnlyList<string> _differences = [];
-    [ObservableProperty] private string _snapshotInfo = "载入分支历史并选择一个快照。";
+    public bool HasSnapshot => SelectedVersion != null;
+    public bool CanCreateWorkspace => HistoryRef is { State: "ACTIVE" };
+    private string SnapshotHint => HistoryRef is { Head: null }
+        ? "当前分支暂无版本，请在暂存审阅中完成首次提交。"
+        : "请在版本历史中载入分支并选择快照。";
+    public string SelectedLabel => SelectedVersion is { } version ? $"{version.Label}   ·   {version.Id:D}" : SnapshotHint;
+    public string SnapshotInfo => SelectedVersion is { } value
+        ? $"{value.Label}   ·   {value.Count:N0} 份文件   ·   {value.Cases:N0} 个病例分片\n\n" +
+          $"Commit\n{value.Id:D}\n\n父版本\n{value.Parent?.ToString() ?? "根版本"}\n\n" +
+          (value.Restored == null ? "" : $"恢复来源\n{value.Restored:D}\n\n") +
+          $"Manifest v4\n{value.Digest}\n\nMerkle v2\n{value.Root}"
+        : SnapshotHint;
     [ObservableProperty] private string _commitStatus = "";
     private string? _retryKey;
     private string? _retryBody;
@@ -51,26 +67,55 @@ public sealed partial class MainWindowViewModel
 
     partial void OnSelectedVersionChanged(VersionChoice? value)
     {
+        ClearIdleStatus();
         Differences = [];
+        UpdateComparison(value);
         ResetPublication();
-        SnapshotInfo = value == null ? "当前分支没有选中快照。" :
-            $"{value.Label}   ·   {value.Count:N0} 份文件   ·   {value.Cases:N0} 个病例分片\n\n" +
-            $"Commit\n{value.Id:D}\n\n父版本\n{value.Parent?.ToString() ?? "根版本"}\n\n" +
-            (value.Restored == null ? "" : $"恢复来源\n{value.Restored:D}\n\n") +
-            $"Manifest v4\n{value.Digest}\n\nMerkle v2\n{value.Root}";
+        NotifySnapshotChanged();
+    }
+
+    private void NotifySnapshotChanged()
+    {
+        OnPropertyChanged(nameof(HeaderSnapshot));
+        OnPropertyChanged(nameof(HeaderSnapshotHint));
+        OnPropertyChanged(nameof(SelectedLabel));
+        OnPropertyChanged(nameof(SnapshotInfo));
     }
 
     partial void OnHistoryRefChanged(BranchChoice? value)
     {
-        if (_historySource == value?.Id) return;
+        ClearIdleStatus();
+        if (value != null && _historySource == value.Id)
+        {
+            NotifySnapshotChanged();
+            return;
+        }
+        if (SelectedVersion == null)
+        {
+            ResetPublication();
+            NotifySnapshotChanged();
+        }
         SelectedVersion = Comparison = null;
         Versions = [];
         _historySource = null;
     }
 
+    partial void OnComparisonChanged(VersionChoice? value)
+    {
+        Differences = [];
+        ClearIdleStatus();
+    }
+
+    private void UpdateComparison(VersionChoice? selected)
+    {
+        ComparisonOptions = selected == null ? [] : Versions.Where(v => v.Id != selected.Id).ToArray();
+        Comparison = ComparisonOptions.FirstOrDefault(v => v.Id == selected?.Parent);
+    }
+
     private async Task LoadHistory(CancellationToken ct, Guid? prefer = null, Guid? selected = null)
     {
         var previous = prefer ?? HistoryRef?.Id;
+        var against = selected == SelectedVersion?.Id ? Comparison?.Id : null;
         var refs = await Api.ListAsync($"datasets/{DatasetId}/refs", ct);
         Branches = refs.Select(r => new BranchChoice(r.GetProperty("id").GetGuid(), r.GetProperty("name").GetString()!,
             Guid.TryParse(r.GetProperty("target_commit_id").GetString(), out var h) ? h : null,
@@ -85,17 +130,21 @@ public sealed partial class MainWindowViewModel
             row.GetProperty("case_shard_count").GetInt64(),
             Guid.TryParse(row.GetProperty("parent_commit_id").GetString(), out var p) ? p : null,
             Guid.TryParse(row.GetProperty("restored_from_commit_id").GetString(), out var r) ? r : null)).ToArray();
-        SelectedVersion = Versions.FirstOrDefault(x => x.Id == selected) ?? Versions.FirstOrDefault();
-        Comparison = Versions.Skip(1).FirstOrDefault();
+        var target = Versions.FirstOrDefault(x => x.Id == selected) ?? Versions.FirstOrDefault();
+        if (SelectedVersion == target) UpdateComparison(target);
+        else SelectedVersion = target;
+        if (against != null && target?.Id == selected)
+            Comparison = ComparisonOptions.FirstOrDefault(v => v.Id == against) ?? Comparison;
         Status = $"已读取 {HistoryRef.Name} 的 {Versions.Count} 个版本。";
     }
 
     [RelayCommand]
-    private Task ViewHistory() => Run(ct => LoadHistory(ct));
+    private Task ViewHistory() => Run(ct => LoadHistory(ct, selected: SelectedVersion?.Id));
 
     [RelayCommand]
     private Task Commit() => Run(async ct =>
     {
+        RequireWorkspaceTarget();
         if (_workspace == null || string.IsNullOrWhiteSpace(Message)) throw new InvalidOperationException("请打开工作区并填写提交说明。");
         var body = $"{_workspace:D}/{_revision}/{Message}";
         if (_retryBody != body || _retryKey == null) _retryKey = Guid.NewGuid().ToString();
@@ -129,7 +178,7 @@ public sealed partial class MainWindowViewModel
             }
             await Task.Delay(500, ct);
         }
-    });
+    }, _ => CommitStatus = "");
 
     private (VersionChoice Version, BranchChoice Branch) SelectionForHistory()
     {
@@ -138,11 +187,13 @@ public sealed partial class MainWindowViewModel
         return (SelectedVersion, HistoryRef);
     }
 
-    [RelayCommand]
+    private bool CanCompare => SelectedVersion != null && Comparison != null && Comparison.Id != SelectedVersion.Id;
+
+    [RelayCommand(CanExecute = nameof(CanCompare))]
     private Task Compare() => Run(async ct =>
     {
         var (version, _) = SelectionForHistory();
-        if (Comparison == null) throw new InvalidOperationException("请选择对照版本。");
+        if (Comparison == null || Comparison.Id == version.Id) throw new InvalidOperationException("请选择另一份快照进行对比。");
         var changes = await Api.ListAsync($"datasets/{DatasetId}/commits/{version.Id}/diff?against={Comparison.Id}", ct);
         Differences = changes.Where(x => x.GetProperty("change_type").GetString() != "UNCHANGED").Select(x =>
         {
@@ -186,9 +237,7 @@ public sealed partial class MainWindowViewModel
     private Task NewWorkspace() => Run(async ct =>
     {
         var branch = HistoryRef ?? throw new InvalidOperationException("请选择分支。");
-        RefName = branch.Name;
-        await StartWorkspace(ct);
-        await LoadWorkspace(ct);
+        await StartWorkspace(ct, branch.Name);
         Section = 1;
     });
 
@@ -202,9 +251,9 @@ public sealed partial class MainWindowViewModel
             expected_ref_target = branch.Head,
             expected_ref_lock_version = branch.Version
         }, ct);
-        _workspace = result.GetProperty("id").GetGuid();
-        RefName = branch.Name;
-        await LoadWorkspace(ct);
+        var id = result.GetProperty("id").GetGuid();
+        WorkId = id.ToString();
+        await LoadWorkspace(ct, id, branch.Name);
         Section = 1;
         Message = $"恢复 {version.Label} 的内容";
         Status = "已创建恢复工作区。核对无误后再提交，原版本保留。";
@@ -213,6 +262,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private Task RefreshBase() => Run(async ct =>
     {
+        RequireWorkspaceTarget();
         if (_workspace == null) throw new InvalidOperationException("请先选择工作区。");
         await Api.PostAsync($"workspaces/{_workspace}/refresh", new { expected_workspace_lock_version = _revision }, ct);
         await LoadWorkspace(ct);

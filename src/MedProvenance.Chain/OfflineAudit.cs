@@ -8,7 +8,10 @@ public sealed record PinnedAnchor(string RootDigest, string NetworkId, string Co
     ReleaseCommitment Commitment, Confirmation Receipt);
 
 public sealed record OfflineResult(string Status, string Scope, Guid CommitId, string? Root, int CheckedFiles,
-    FileDifference[] Differences, EvidenceIssue? EvidenceIssue);
+    FileDifference[] Differences, EvidenceIssue? EvidenceIssue)
+{
+    public int? ExpectedFiles { get; init; }
+}
 
 public static class OfflineAudit
 {
@@ -60,11 +63,13 @@ public static class OfflineAudit
                 replay.Snapshot.Manifest.ManifestSchemaVersion != c.ManifestSchemaVersion)
                 return new("CHAIN_MISMATCH", scope, c.DatasetCommitId, replay.Snapshot.Root, 0, [], null);
             if (filesDirectory == null) return new("PASS", scope, c.DatasetCommitId, replay.Snapshot.Root, 0, [], null);
-            var failures = await Evidence.CheckFilesAsync(replay,
+            var (checkedFiles, failures) = await Evidence.CheckFilesWithCountsAsync(replay,
                 item => Task.FromResult<Stream>(OpenLocalFile(filesDirectory, item.RelativePath)), ct);
             var status = failures.Length == 0 ? "PASS" : failures.Any(f => f.IssueCode == "FILE_MISMATCH") ? "FILE_MISMATCH" : "INCOMPLETE";
-            return new(status, scope, c.DatasetCommitId, replay.Snapshot.Root,
-                replay.Snapshot.Manifest.TotalEntryCount, failures, null);
+            return new(status, scope, c.DatasetCommitId, replay.Snapshot.Root, checkedFiles, failures, null)
+            {
+                ExpectedFiles = replay.Snapshot.Manifest.TotalEntryCount
+            };
         }
         catch (EvidenceException ex) { return new(ex.Status, scope, c.DatasetCommitId, null, 0, [], ex.Issue); }
         catch (FileNotFoundException)

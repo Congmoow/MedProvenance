@@ -59,7 +59,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowOutline))] private string _outline = "";
     public bool ShowOutline => Outline.Length != 0;
     [ObservableProperty] private bool _available = true;
-    [ObservableProperty] private bool _connected;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ConnectLabel)), NotifyPropertyChangedFor(nameof(CanWriteWorkspace))]
+    private bool _connected;
+    public string ConnectLabel => Connected ? "重新连接" : "连接服务";
     [ObservableProperty] private DatasetChoice? _dataset;
     [ObservableProperty] private LocalFile? _current;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Empty))] private IReadOnlyList<LocalFile> _files = [];
@@ -69,7 +71,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _frameCount = 1;
     [ObservableProperty] private string _windowWidth = "";
     [ObservableProperty] private string _windowCenter = "";
-    [ObservableProperty] private string _imported = "尚未登记";
+    [ObservableProperty] private string _imported = "尚未登记影像";
     public ObservableCollection<DatasetChoice> Datasets { get; } = [];
     public ObservableCollection<LocalFile> Selection { get; } = [];
     public Dictionary<string, ObjectState> Registered { get; } = [];
@@ -78,26 +80,38 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnDatasetChanged(DatasetChoice? value)
     {
+        ClearIdleStatus();
         Registered.Clear();
-        Imported = "尚未登记";
+        Imported = "尚未登记影像";
         _batch = new();
         ResetWorkspace();
     }
 
     partial void ResetWorkspace();
 
-    private async Task Run(Func<CancellationToken, Task> action)
+    private void ClearIdleStatus()
+    {
+        if (Available) Status = "";
+    }
+
+    private async Task Run(Func<CancellationToken, Task> action, Action<string>? onFailure = null)
     {
         if (!Available) return;
         Available = false;
+        Status = "";
         using var job = new CancellationTokenSource();
         _job = job;
+        void Fail(string message)
+        {
+            Status = message;
+            onFailure?.Invoke(message);
+        }
         try { await action(job.Token); }
-        catch (OperationCanceledException) { Status = "操作已取消。已登记的内容保留。"; }
-        catch (HttpRequestException) { Status = "未能连接服务，请检查 API 地址与依赖状态。"; }
+        catch (OperationCanceledException) { Fail("操作已取消。已登记的内容保留。"); }
+        catch (HttpRequestException) { Fail("未能连接服务，请检查 API 地址与依赖状态。"); }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or ProtocolException)
-        { Status = ex.Message; }
-        catch (Exception) { Status = "处理失败。请检查文件、目录访问权限和服务状态。"; }
+        { Fail(ex.Message); }
+        catch (Exception) { Fail("处理失败。请检查文件、目录访问权限和服务状态。"); }
         finally { _job = null; Available = true; }
     }
 
@@ -142,7 +156,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (folder != Folder)
         {
             Registered.Clear();
-            Imported = "尚未登记";
+            Imported = "尚未登记影像";
             _batch = new();
             ResetWorkspace();
         }
