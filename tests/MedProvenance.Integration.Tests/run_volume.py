@@ -149,6 +149,23 @@ def seed(stack, pair=False):
     )
     for selected in updated[:2]:
         read_series(current, selected, updated[:-1])
+    # 同病例另一序列的历史文件既缺目录又已隔离，不能让本序列一起不可用。
+    outside = stack.db.execute(
+        "SELECT file_object_id FROM commit_items WHERE commit_id=%s AND object_id=%s",
+        (current["id"], updated[-1]["object_id"]),
+    ).fetchone()[0]
+    stack.db.execute("DELETE FROM image_instances WHERE file_object_id=%s", (outside,))
+    stack.db.execute("UPDATE file_objects SET content_status='QUARANTINED' WHERE id=%s", (outside,))
+    read_series(current, updated[0], updated[:-1])
+    if pair:
+        # 反向检查实际成员仍会阻断整个序列，不能静默漏片。
+        stack.db.execute(
+            "UPDATE file_objects SET content_status='QUARANTINED' WHERE id=%s",
+            (revised["file_object_id"],),
+        )
+        route = p + "/commits/" + current["id"] + "/objects/" + updated[1]["object_id"] + "/viewer"
+        ticket = c.send(route)["dicom_json_url"].removeprefix("/api/v1")
+        assert c.send(ticket, status=409)["code"] == "FILE_QUARANTINED"
     print("DICOM_REVISION PASS 双向读取、历史摘要、外部序列和缺失目录", flush=True)
     return dict(
         dataset=head["dataset_id"],

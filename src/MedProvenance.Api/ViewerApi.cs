@@ -166,7 +166,7 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
             if (study != null && m.StudyUid != null && m.SeriesUid != null &&
                 (m.StudyUid != study || m.SeriesUid != series)) continue;
             var source = await store.InternalFileAsync(m.FileObjectId);
-            source.RequireReady();
+            if (m.ObjectId == ticket.ObjectId) source.RequireReady();
             await using var temp = PrivateSpool.Create();
             await store.ReadVerifiedAsync(source.Blob, temp);
             var dicom = await DicomFile.OpenAsync(temp, FileReadOption.SkipLargeTags);
@@ -174,6 +174,8 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
             var studyUid = ds.GetSingleValue<string>(DicomTag.StudyInstanceUID);
             var seriesUid = ds.GetSingleValue<string>(DicomTag.SeriesInstanceUID);
             if (study != null && (study != studyUid || series != seriesUid)) continue;
+            // 缺少目录的候选先判定归属。只对本序列强制就绪，隔离成员不得签发链接或被漏掉。
+            source.RequireReady();
             study = studyUid;
             series = seriesUid;
             modality = ds.GetSingleValueOrDefault(DicomTag.Modality, "OT");
