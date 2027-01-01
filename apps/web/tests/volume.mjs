@@ -71,6 +71,8 @@ try {
   const grant = await owner.request.post(members, { headers: headers(), data: { user_id: id, role: "REVIEWER" } });
   assert.equal(grant.status(), 200);
   await page.goto(url + "/?" + new URLSearchParams({ dataset, ref, commit, view: "2" }));
+  // 修订后默认出现双窗。单独打开当前版本，确保观测到的所有请求均来自该快照。
+  await page.getByLabel("选择基准版本", { exact: true }).selectOption("");
   await page.getByLabel("选择对象", { exact: true }).selectOption(target);
   const view = "/api/v1/datasets/" + dataset + "/commits/" + commit + "/objects/" + target + "/viewer";
   const isStudy = r => new URL(r.url()).pathname.startsWith("/ohif-study/");

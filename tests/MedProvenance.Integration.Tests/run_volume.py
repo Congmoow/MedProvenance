@@ -61,7 +61,7 @@ def stack_images(folder):
     return files, image(0)
 
 
-def seed(stack):
+def seed(stack, pair=False):
     c = Client(stack)
     p, subject = c.new_dataset()
     c.send(
@@ -70,6 +70,8 @@ def seed(stack):
         method="PATCH",
     )
     series, other = stack_images(synthetic(stack))
+    if pair:
+        series = series[:2]
     states = [
         c.upload(p, data, subject, relative_path=f"series/{i:02d}.dcm")["state"]
         for i, data in enumerate(series)
@@ -87,8 +89,10 @@ def seed(stack):
     (study,) = index["studies"]
     (selected,) = study["series"]
     frames = selected["instances"]
-    assert len(frames) == len(series) == 24
-    assert {frame["metadata"]["InstanceNumber"] for frame in frames} == set(range(1, 25))
+    assert len(frames) == len(series) == (2 if pair else 24)
+    assert {frame["metadata"]["InstanceNumber"] for frame in frames} == set(
+        range(1, len(series) + 1)
+    )
     for frame in frames:
         meta = frame["metadata"]
         k = meta["InstanceNumber"] - 1
@@ -97,23 +101,71 @@ def seed(stack):
         assert meta["SeriesInstanceUID"] == link["series_uid"] and "PatientName" not in meta
         assert hashlib.sha256(download(c, frame["url"])).hexdigest() == states[k]["sha256"]
     assert stack.db.execute("SELECT count(*) FROM release_requests").fetchone() == (0,)
-    print("多层 CT 取件通过，同病例的另一序列未混入，24 张切片逐一核对", flush=True)
+    print(f"多层 CT 取件通过，原序列 {len(series)} 张切片逐一核对", flush=True)
+    # 只改变一个像素字节，保留 Study、Series、SOP 和逻辑对象身份。
+    ds = pydicom.dcmread(io.BytesIO(series[0]))
+    ds.PixelData = bytes([ds.PixelData[0] ^ 1]) + ds.PixelData[1:]
+    buf = io.BytesIO()
+    ds.save_as(buf, enforce_file_format=True)
+    revised = c.upload(p, buf.getvalue())
+    changed = {**states[0], "sha256": revised["sha256"], "size_bytes": revised["size_bytes"]}
+    assert changed["sha256"] != states[0]["sha256"]
+    version = c.send(w)["lock_version"]
+    c.send(w + "/changes", revision(version, **edit(changed)), status=201)
+    c.send(w + "/staging", revision(version + 1, stage_all=True))
+    updated = [changed, *states[1:]]
+    current = verify_commit(c, p, submit(c, w, "修订第一张切片"), updated)
+
+    def read_series(snapshot, selected, expected):
+        endpoint = (
+            p + "/commits/" + snapshot["id"] + "/objects/" + selected["object_id"] + "/viewer"
+        )
+        link = c.send(endpoint)
+        (study,) = json.loads(download(c, link["dicom_json_url"]))["studies"]
+        (members,) = study["series"]
+        assert len(members["instances"]) == len(expected), (
+            len(members["instances"]),
+            len(expected),
+        )
+        hashes = {}
+        for item in members["instances"]:
+            meta = item["metadata"]
+            assert meta["SeriesInstanceUID"] == link["series_uid"]
+            assert meta["StudyInstanceUID"] == link["study_uid"]
+            hashes[meta["InstanceNumber"]] = hashlib.sha256(download(c, item["url"])).hexdigest()
+        assert hashes == {n: state["sha256"] for n, state in enumerate(expected, start=1)}
+
+    for selected in updated[:2]:
+        read_series(current, selected, updated[:-1])
+    read_series(head, states[0], states[:-1])
+    read_series(current, states[-1], [states[-1]])
+    # 只在本次合成库模拟升级前缺少实例目录的旧修订。
+    assert stack.project.startswith("mvm-check-") and stack.db.info.host == "127.0.0.1"
+    assert (
+        stack.db.execute(
+            "DELETE FROM image_instances WHERE file_object_id=%s", (revised["file_object_id"],)
+        ).rowcount
+        == 1
+    )
+    for selected in updated[:2]:
+        read_series(current, selected, updated[:-1])
+    print("DICOM_REVISION PASS 双向读取、历史摘要、外部序列和缺失目录", flush=True)
     return dict(
         dataset=head["dataset_id"],
         ref=c.send(p + "/refs")["items"][0]["id"],
-        commit=head["id"],
+        commit=current["id"],
         target=target,
         slices=len(series),
     )
 
 
-def run(output):
+def run(output, pair):
     with Stack() as stack:
         stack.start()
         stack.start_temporal()
         stack.start_orthanc()
         stack.start_worker()
-        info = seed(stack)
+        info = seed(stack, pair)
         if output:
             output.mkdir(parents=True, exist_ok=True)
             info.update(
@@ -134,5 +186,6 @@ def run(output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="同时运行浏览器检查并保存合成体模截图")
+    parser.add_argument("--pair", action="store_true", help="使用两张切片执行修订回归")
     args = parser.parse_args()
-    run(args.output)
+    run(args.output, args.pair)

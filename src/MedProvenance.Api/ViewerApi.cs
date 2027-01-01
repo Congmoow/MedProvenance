@@ -141,25 +141,30 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
                 JsonElement.DeepEquals(mask.GetProperty(key), image.GetProperty(key)));
     }
 
-    private sealed record Instance(Guid ObjectId, Guid FileObjectId, string CaseId);
+    private sealed record Instance(Guid ObjectId, Guid FileObjectId, string CaseId,
+        string? StudyUid, string? SeriesUid);
     public static async Task<object> DicomJsonAsync(DownloadTicket ticket, PlatformSession session, ContentStore store,
         Func<Guid, string, string> content)
     {
         var members = await session.ManyAsync<Instance>("""
-            WITH chosen AS (
-                SELECT i.case_id,x.series_id FROM commit_items i LEFT JOIN image_instances x ON x.file_object_id=i.file_object_id
-                WHERE i.commit_id=@commit AND i.object_id=@objectId
-            )
-            SELECT i.object_id,i.file_object_id,i.case_id FROM commit_items i
-            LEFT JOIN image_instances x ON x.file_object_id=i.file_object_id JOIN chosen c ON c.case_id=i.case_id
-            WHERE i.commit_id=@commit AND (x.series_id=c.series_id OR i.object_id=@objectId)
-            ORDER BY i.object_id
+            SELECT i.object_id,i.file_object_id,i.case_id,
+                   study.study_instance_uid AS study_uid, s.series_instance_uid AS series_uid
+            FROM commit_items chosen JOIN commit_items i
+                ON i.commit_id=chosen.commit_id AND i.case_id=chosen.case_id
+            LEFT JOIN image_instances x ON x.file_object_id=i.file_object_id
+            LEFT JOIN series s ON s.id=x.series_id
+            LEFT JOIN studies study ON study.id=s.study_id
+            WHERE chosen.commit_id=@commit AND chosen.object_id=@objectId AND i.format='DICOM'
+            ORDER BY (i.object_id=@objectId) DESC,i.object_id
             """, ticket);
-        if (members.Count == 0) throw Errors.Hidden();
+        if (members.Count == 0 || members[0].ObjectId != ticket.ObjectId) throw Errors.Hidden();
         var rows = new List<object>();
         string? study = null, series = null, modality = null;
         foreach (var m in members)
         {
+            // 首项先从授权版本的字节确定实际 UID。目录缺失的旧修订仍需逐个读头核对。
+            if (study != null && m.StudyUid != null && m.SeriesUid != null &&
+                (m.StudyUid != study || m.SeriesUid != series)) continue;
             var source = await store.InternalFileAsync(m.FileObjectId);
             source.RequireReady();
             await using var temp = PrivateSpool.Create();
@@ -168,7 +173,7 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
             var ds = dicom.Dataset;
             var studyUid = ds.GetSingleValue<string>(DicomTag.StudyInstanceUID);
             var seriesUid = ds.GetSingleValue<string>(DicomTag.SeriesInstanceUID);
-            if ((study != null && study != studyUid) || (series != null && series != seriesUid)) throw Errors.Invalid();
+            if (study != null && (study != studyUid || series != seriesUid)) continue;
             study = studyUid;
             series = seriesUid;
             modality = ds.GetSingleValueOrDefault(DicomTag.Modality, "OT");

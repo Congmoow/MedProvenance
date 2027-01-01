@@ -122,13 +122,13 @@ public sealed partial class Workspaces(PlatformSession db, ContentStore store, I
             });
     }
 
-    private sealed record ObjectLink(Guid Id, string ObjectType, string SubjectCode);
+    private sealed record ObjectLink(Guid Id, string ObjectType, string SubjectCode, Guid SubjectId);
 
     public async Task ValidateFilesAsync(Guid dataset, IReadOnlyList<ObjectState> states)
     {
         if (states.Count == 0) return;
         var links = (await db.ManyAsync<ObjectLink>("""
-            SELECT o.id,o.object_type,s.subject_code FROM data_objects o
+            SELECT o.id,o.object_type,s.subject_code,s.id AS subject_id FROM data_objects o
             JOIN subjects s ON s.id=o.subject_id JOIN dataset_subjects d ON d.subject_id=s.id
             WHERE d.dataset_id=@dataset AND o.id=ANY(@ids)
             """, new { dataset, ids = states.Select(s => s.ObjectId).ToArray() })).ToDictionary(x => x.Id);
@@ -167,6 +167,9 @@ public sealed partial class Workspaces(PlatformSession db, ContentStore store, I
                 await store.ReadVerifiedAsync(file.Blob, temp);
                 var header = await ImagingHeader.ReadAsync(temp, policy.IsTest,
                     policy.IsTest && policy.ApprovedReportHashes.Contains(file.Sha256), db.Cancellation);
+                // 经 files 上传时还没有病例。绑定到已授权的逻辑对象后补齐实例目录。
+                if (header.Format == "DICOM")
+                    await Imports.ProjectAsync(db, obj.SubjectId, header, file.FileObjectId);
                 semantics[file.FileObjectId] = digest = header.SemanticDigest!;
             }
             if (entry.SemanticMetadataDigest != digest) throw Errors.Invalid("语义摘要与文件不一致。");

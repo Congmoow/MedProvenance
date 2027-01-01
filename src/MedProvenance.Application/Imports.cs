@@ -197,11 +197,11 @@ public sealed class Imports(PlatformSession db, ContentStore store, IObjectStora
             INSERT INTO data_objects(id,object_type,subject_id,stable_key,created_at)
             VALUES (@objectId,@objectType,@subjectId,@stable,now())
             """, new { state.ObjectId, descriptor.ObjectType, descriptor.SubjectId, stable = $"{dataset:D}/{descriptor.StableKey}" });
-        if (header.Format == "DICOM") await ProjectAsync(subject.Id, header, row.FileObjectId);
+        if (header.Format == "DICOM") await ProjectAsync(db, subject.Id, header, row.FileObjectId);
         return new(state.ObjectId, row.FileObjectId, row.Sha256, row.SizeBytes, "READY", state);
     }
 
-    private async Task ProjectAsync(Guid subject, ImagingHeader h, Guid file)
+    internal static async Task ProjectAsync(PlatformSession db, Guid subject, ImagingHeader h, Guid file)
     {
         // 仅同一病例的同一影像序列需要串行创建目录，投影身份不能替代内容摘要。
         await db.ExecuteAsync("SELECT pg_advisory_xact_lock(hashtextextended(@scope,1))",
