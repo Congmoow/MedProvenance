@@ -47,6 +47,8 @@ public sealed class HostAndSchemaSmokeTests : IClassFixture<WebApplicationFactor
         var expected = JsonSerializer.Deserialize<Dictionary<string, string>>(json)!;
         Assert.Equal(actual.Count, expected.Count);
         foreach (var (name, route) in expected) Assert.Equal(route, actual[name]);
+        if (Environment.GetEnvironmentVariable("MVM_ROUTE_RESULT") is { } receipt)
+            File.WriteAllText(receipt, expected.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]

@@ -210,6 +210,7 @@ def run():
             **browser_env(),
             "MVM_TEST_API": stack.api + "/",
             "MVM_PORTAL_CHECK": json.dumps(data),
+            "MVM_PORTAL_RESULT": str(stack.temp / "desktop-commit.txt"),
         }
         if args.serve:
             print("本轮独立门户", url, "手动检查目录", stack.temp, flush=True)
@@ -235,6 +236,9 @@ def run():
             env=desktop_env,
             check=True,
         )
+        observed = (stack.temp / "desktop-commit.txt").read_text(encoding="utf8")
+        assert observed == data["commit"], "桌面未完成固定快照检查"
+        print("PORTAL_SNAPSHOT PASS", flush=True)
         config = dict(
             data=data, url=url, issuer=stack.issuer, chain=args.chain, recording=args.record
         )
