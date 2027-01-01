@@ -13,10 +13,11 @@
   <Window.DataTemplates>
     <DataTemplate DataType="{x:Type vm:SnapshotField}">
       <Border Classes="rule" Padding="0,5">
-        <Grid ColumnDefinitions="100,*,Auto" ColumnSpacing="7" MinHeight="26">
+        <Grid ColumnDefinitions="96,*,Auto" ColumnSpacing="6" MinHeight="26">
           <TextBlock Text="{Binding Label}" Classes="muted" VerticalAlignment="Center"/>
           <SelectableTextBlock Grid.Column="1" Text="{Binding Display}" ToolTip.Tip="{Binding Value}"
-                               Classes.mono="{Binding Identifier}" FontSize="{DynamicResource ControlTextSize}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                               Classes="snapshot-value" Classes.mono="{Binding Identifier}"
+                               FontSize="{DynamicResource ControlTextSize}" VerticalAlignment="Center"/>
           <Button Grid.Column="2" IsVisible="{Binding Identifier}" Classes="quiet" AutomationProperties.Name="{Binding CopyName}"
                   ToolTip.Tip="{Binding CopyName}" Click="CopyField">
             <Path Classes="symbol" Width="14" Height="14" Data="{StaticResource IconCopy}"/>
@@ -83,7 +84,7 @@
     </Border>
     <Border Grid.Row="1" Grid.RowSpan="2" Background="White" BorderBrush="#DFE5EB" BorderThickness="0,0,1,0" Padding="12,0">
       <Grid RowDefinitions="Auto,*,Auto,Auto">
-        <ListBox Grid.Row="0" Classes="rows nav" Margin="0,12,0,10" SelectedIndex="{Binding Section, Mode=TwoWay}"
+        <ListBox x:Name="NavigationRail" Grid.Row="0" Classes="rows nav" Margin="0,12,0,10" SelectedIndex="{Binding Section, Mode=TwoWay}"
                  AutomationProperties.Name="主导航">
           <ListBoxItem AutomationProperties.Name="影像导入">
             <StackPanel Orientation="Horizontal" Spacing="13">

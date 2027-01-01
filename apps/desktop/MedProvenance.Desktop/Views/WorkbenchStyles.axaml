@@ -85,8 +85,15 @@
     <Setter Property="FontSize" Value="{DynamicResource ControlTextSize}"/>
   </Style>
   <Style Selector="TextBlock.mono, SelectableTextBlock.mono">
-    <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Microsoft YaHei UI"/>
+    <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, DejaVu Sans Mono, Liberation Mono, Microsoft YaHei UI"/>
     <Setter Property="FontSize" Value="{DynamicResource ControlTextSize}"/>
+  </Style>
+  <Style Selector="SelectableTextBlock.snapshot-value">
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+  <Style Selector="SelectableTextBlock.snapshot-value.mono">
+    <Setter Property="TextWrapping" Value="NoWrap"/>
+    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
   </Style>
   <Style Selector="TextBlock.title">
     <Setter Property="FontSize" Value="{DynamicResource TitleTextSize}"/>
@@ -249,6 +256,10 @@
     <Setter Property="Padding" Value="15,10"/>
     <Setter Property="FontSize" Value="{DynamicResource NavTextSize}"/>
     <Setter Property="Foreground" Value="#394D63"/>
+  </Style>
+  <Style Selector="ListBox.nav.compact ListBoxItem">
+    <Setter Property="Margin" Value="0,2"/>
+    <Setter Property="Padding" Value="15,8"/>
   </Style>
   <Style Selector="ListBox.nav ListBoxItem:selected TextBlock">
     <Setter Property="Foreground" Value="#006D69"/>
