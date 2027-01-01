@@ -24,6 +24,7 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
         string? modality = null, study = null, series = null, report = null;
         var view = "OTHER";
         int? frames = null;
+        NiftiHeader? maskHeader = null;
         var frozenMeta = CanonicalJson.Decode<JsonElement>(item.Metadata);
         var annotationTargets = frozenMeta.TryGetProperty("annotation_targets", out var targets)
             ? targets.Deserialize<AnnotationTarget[]>(CanonicalJson.Options) : null;
@@ -38,6 +39,7 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
             if (CanonicalJson.Digest(frozen) != header.SemanticDigest) throw Errors.Conflict(Domain.ErrorCodes.ManifestMismatch);
             if (item.Format == "NIfTI")
             {
+                maskHeader = header.Volume;
                 view = item.Role == "ANNOTATION" ? "MASK" : "NIFTI_VOLUME";
                 var dimensions = semantic.GetProperty("dimensions");
                 frames = dimensions.GetArrayLength() > 2 ? dimensions[2].GetInt32() : 1;
@@ -66,14 +68,10 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
                 }
             }
         }
-        var qc = await db.OneAsync<string>("""
-            SELECT CASE WHEN action='QC_COMPLETED' THEN after_json->>'outcome'
-               WHEN after_json->>'pending_deep_check'='true' THEN 'PENDING' ELSE 'NOT_REQUIRED' END
-            FROM audit_events WHERE resource_type='FILE_OBJECT' AND resource_id=@fileObjectId
-              AND action IN ('IMPORT_CHECK','QC_COMPLETED') AND after_json->>'dataset_id'=@scope
-              AND after_json->>'sha256'=@sha256
-            ORDER BY (action='QC_COMPLETED') DESC,created_at DESC,id DESC LIMIT 1
-            """, new { item.FileObjectId, scope = dataset.ToString(), file.Sha256 }) ?? "PENDING";
+        var qc = await db.OneAsync<string>($"""
+            SELECT q.outcome FROM file_objects f CROSS JOIN LATERAL ({ImagingQuality.Latest}) q
+            WHERE f.id=@fileObjectId
+            """, new { item.FileObjectId, scope = dataset.ToString("D") }) ?? "PENDING";
         var alignment = "NOT_APPLICABLE";
         if (item.Role == "ANNOTATION")
         {
@@ -84,7 +82,9 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
                 var image = (await SnapshotRows.LoadAsync(db, commit, [target.ObjectId])).GetValueOrDefault(target.ObjectId);
                 if (image != null && image.Role == "image" && image.CaseId == item.CaseId && image.Format == item.Format &&
                     image.Sha256 == target.FileSha256 && image.Entry().SemanticMetadataDigest == target.SemanticMetadataDigest &&
-                    Aligned(item.Format, frozenMeta.GetProperty("semantic"), image.MetadataSnapshot.GetProperty("semantic")))
+                    (maskHeader != null
+                        ? await AlignedNiftiAsync(dataset, commit, image, maskHeader)
+                        : item.Format == "DICOM" && AlignedDicom(frozenMeta.GetProperty("semantic"), image.MetadataSnapshot.GetProperty("semantic"))))
                     alignment = "MATCH";
             }
         }
@@ -113,30 +113,32 @@ internal sealed class Viewer(PlatformSession db, History history, ContentStore s
         };
     }
 
-    private static bool Aligned(string format, JsonElement mask, JsonElement image)
+    private async Task<bool> AlignedNiftiAsync(Guid dataset, Guid commit, ObjectState image, NiftiHeader mask)
     {
-        if (format == "DICOM")
-        {
-            // 未逐帧解析空间配准之前，不对多帧分割猜测对应切片。
-            if (mask.GetProperty("NumberOfFrames").Deserialize<int?>() is > 1 ||
-               image.GetProperty("NumberOfFrames").Deserialize<int?>() is > 1) return false;
-            return new[] { "Rows", "Columns", "ImageOrientationPatient", "ImagePositionPatient", "PixelSpacing" }
-                .All(key => mask.GetProperty(key).ValueKind != JsonValueKind.Null &&
-                    JsonElement.DeepEquals(mask.GetProperty(key), image.GetProperty(key)));
-        }
-        if (format != "NIfTI" || mask.GetProperty("dimensions").GetArrayLength() != 3 ||
-            !JsonElement.DeepEquals(mask.GetProperty("dimensions"), image.GetProperty("dimensions"))) return false;
-        static double[] Matrix(JsonElement meta)
-        {
-            var name = meta.GetProperty("sform_code").GetInt32() > 0 ? "sform_matrix" : "qform_matrix";
-            var data = meta.GetProperty(name);
-            if (data.ValueKind != JsonValueKind.Array) return [];
-            return data.EnumerateArray().Select(x => double.Parse(x.GetString()!, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-        }
-        var a = Matrix(mask);
-        var b = Matrix(image);
-        return a.Length == 16 && b.Length == a.Length && a.Zip(b).All(p =>
-            Math.Abs(p.First - p.Second) <= 0.0001 + 0.00001 * Math.Abs(p.Second));
+        // 即使标注曾通过质检，也要核对当前快照的目标文件、单位和检查结果。
+        var targetId = await db.OneAsync<Guid?>($"""
+            SELECT f.id FROM commit_items i JOIN file_objects f ON f.id=i.file_object_id
+            CROSS JOIN LATERAL ({ImagingQuality.Latest}) q
+            WHERE i.commit_id=@commit AND i.object_id=@objectId AND f.sha256=@sha256
+              AND f.media_type='application/nifti' AND f.content_status='READY' AND q.outcome='PASS'
+            """, new { commit, image.ObjectId, image.Sha256, scope = dataset.ToString("D") });
+        if (targetId == null) return false;
+        var file = await store.InternalFileAsync(targetId.Value);
+        file.RequireReady();
+        await using var temp = PrivateSpool.Create();
+        await store.ReadVerifiedAsync(file.Blob, temp);
+        using var stream = NiftiHeader.Open(temp);
+        return AlignedMask.NiftiCompatible(NiftiHeader.Read(stream), mask, 0);
+    }
+
+    private static bool AlignedDicom(JsonElement mask, JsonElement image)
+    {
+        // 未逐帧解析空间配准之前，不对多帧分割猜测对应切片。
+        if (mask.GetProperty("NumberOfFrames").Deserialize<int?>() is > 1 ||
+            image.GetProperty("NumberOfFrames").Deserialize<int?>() is > 1) return false;
+        return new[] { "Rows", "Columns", "ImageOrientationPatient", "ImagePositionPatient", "PixelSpacing" }
+            .All(key => mask.GetProperty(key).ValueKind != JsonValueKind.Null &&
+                JsonElement.DeepEquals(mask.GetProperty(key), image.GetProperty(key)));
     }
 
     private sealed record Instance(Guid ObjectId, Guid FileObjectId, string CaseId);

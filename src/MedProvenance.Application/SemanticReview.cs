@@ -16,18 +16,13 @@ public sealed partial class Workspaces
             SELECT actor_kind,source_layer,count(*)::int AS count FROM workspace_changes
             WHERE workspace_id=@id AND change_type<>'UNCHANGED' GROUP BY actor_kind,source_layer
             """, new { ws.Id });
-        var qc = await db.ManyAsync<Assessment>("""
-            SELECT f.sha256,i.series_id,q.result->>'outcome' AS outcome,
+        var qc = await db.ManyAsync<Assessment>($"""
+            SELECT f.sha256,i.series_id,q.outcome,
                 coalesce((q.result->'findings') ?| ARRAY['DECLARED_BURNED_IN','PIXEL_TEXT'],false) AS phi,
                 coalesce((q.result->'findings') ?| ARRAY['SPATIAL_MISMATCH','SPATIAL_REFERENCE_UNKNOWN',
                     'DECODE_OR_GEOMETRY_ERROR'],false) AS drift
             FROM file_objects f LEFT JOIN image_instances i ON i.file_object_id=f.id
-            LEFT JOIN LATERAL (
-                SELECT after_json AS result FROM audit_events
-                WHERE resource_type='FILE_OBJECT' AND resource_id=f.id AND action='QC_COMPLETED'
-                    AND after_json->>'dataset_id'=@scope AND after_json->>'sha256'=f.sha256
-                ORDER BY created_at DESC,id DESC LIMIT 1
-            ) q ON true WHERE f.id=ANY(@fileIds)
+            LEFT JOIN LATERAL ({ImagingQuality.Latest}) q ON true WHERE f.id=ANY(@fileIds)
             """, new { fileIds, scope = ws.DatasetId.ToString("D") });
         var members = states.Values.ToArray();
         var buckets = new List<object>();

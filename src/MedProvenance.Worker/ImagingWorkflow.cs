@@ -80,13 +80,20 @@ public sealed class ImagingActivities(IServiceScopeFactory factory)
             status = "REVIEW";
             findings.Add("SEMANTIC_MISMATCH");
         }
+        var profile = response.TryGetProperty("profile", out var version) ? version.GetString() : "imaging-qc-v1";
+        var frames = response.GetProperty("frames").GetInt32();
+        if (source.Format == "NIfTI" && status == "PASS" && (profile != ImagingQuality.NiftiProfile || frames <= 0))
+        {
+            status = "REVIEW";
+            findings.Add("INCOMPLETE_NIFTI_QC");
+        }
         var result = new
         {
             sha256 = file.Sha256,
-            profile = "imaging-qc-v1",
+            profile,
             outcome = status,
             findings,
-            frames = response.GetProperty("frames").GetInt32(),
+            frames,
             regions = response.GetProperty("regions").GetInt32()
         };
         var report = await store.PutJsonAsync(result);
@@ -105,6 +112,7 @@ public sealed class ImagingActivities(IServiceScopeFactory factory)
                 json = ContractJson.Encode(new
                 {
                     dataset_id = source.DatasetId,
+                    profile,
                     outcome = status,
                     findings,
                     file.Sha256,

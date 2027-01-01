@@ -449,9 +449,28 @@ async function cleanup(page){
   console.log("Web 清理提交通过 · 审阅、干净快照、历史登记和退出");
 }
 
+async function checkUnits(page){
+  await page.goto(fixed(2));
+  await label(page,"选择对象").selectOption(d.volume);
+  const select=label(page,"选择标注叠加");
+  for(const rejected of d.rejected){
+    await select.selectOption(d.mask);
+    await visible(page,"目标与空间配准已核对");
+    await page.locator("img.overlay-mask").evaluate(e=>e.decode());
+    await select.selectOption(rejected);
+    await page.getByText(/未确认唯一目标/).waitFor();
+    assert.equal(await page.locator("img.overlay-mask").count(),0);
+    assert.equal(await page.getByText("目标与空间配准已核对").count(),0);
+  }
+  await width(page);
+  await capture(page,"rejected-mask");
+  console.log("NIFTI_BROWSER PASS 单位未知、不同及网格漂移均移除旧叠加");
+}
+
 let current;
 try{
   current=await login();
+  if(section==="units")await checkUnits(current);
   if(section==="differences"){
     const {checkReport}=await import("./report.mjs");
     await checkReport(current,{d,url,login,btn,label,visible,fixed,capture,width});
