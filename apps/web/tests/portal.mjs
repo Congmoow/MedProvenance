@@ -452,6 +452,27 @@ async function cleanup(page){
 async function checkRetained(page){
   await page.goto(url+"/?"+new URLSearchParams({dataset:d.dataset,workspace:d.workspace,view:"1"}));
   const panel=page.getByRole("region",{name:"仅在暂存区"});
+  if(d.paging){
+    await panel.getByText("第 1 页，共 2 页").waitFor();
+    assert.equal(await panel.getByRole("listitem").count(),50);
+    await page.route("**/staging?*cursor=*",route=>route.fulfill({status:422,
+      json:{code:"VALIDATION_ERROR",message:"分页凭据失效，请重新查询。"}}),{times:1});
+    await btn(panel,"下一页").click();
+    await panel.getByRole("alert").waitFor();
+    const fresh=page.waitForResponse(r=>{
+      const u=new URL(r.url());
+      return u.pathname.endsWith("/staging")&&!u.searchParams.has("cursor")&&r.ok();
+    },{timeout:8000});
+    await btn(panel,"重试").click();
+    await fresh;
+    await panel.getByText("第 1 页，共 2 页").waitFor();
+    await btn(panel,"下一页").click();
+    await panel.getByText("第 2 页，共 2 页").waitFor();
+    assert.equal(await panel.getByRole("listitem").count(),3);
+    assert(await btn(page,"提交暂存内容").isEnabled());
+    console.log("RETAINED_CURSOR PASS 重试刷新首页并可再次翻页");
+    return;
+  }
   const remove=btn(panel,"取消暂存 "+d.original);
   await remove.waitFor();
   assert.match(await panel.innerText(),/冻结修订 \d+/);

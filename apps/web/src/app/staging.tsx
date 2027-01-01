@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { operations } from "@/lib/api-schema";
-import { api, pages, short, waitFor, type Commit, type Dataset, type Models, type Ref } from "@/lib/portal";
+import { api, pages, ServiceError, short, waitFor, type Commit, type Dataset, type Models, type Ref } from "@/lib/portal";
 import { Button, Copy, Heading, Icon, Modal, Pairs, Status, Tag } from "./components";
 
 const reviewType = "application/vnd.medprovenance.workspace-review+json";
@@ -158,6 +158,7 @@ function Review({ dataset, branches, commits, w, preview, samples, retained_coun
   const retained = useQuery({
     queryKey: ["retained", dataset.id, w.id, w.lock_version, preview.staging_digest, retainedCursor ?? null],
     enabled: retainedCount > 0 && showRetained,
+    gcTime: 0,
     queryFn: async ({ signal }) => {
       const query = new URLSearchParams({
         limit: String(pageSize), expected_workspace_lock_version: String(w.lock_version),
@@ -265,6 +266,17 @@ function Review({ dataset, branches, commits, w, preview, samples, retained_coun
     },
     onSuccess: () => { clearSelection(); show("工作区已更新。"); reload(); },
   });
+  // 游标过期时工作区修订可能没有变化。回到第一页重新领取游标，保留当前筛选范围。
+  function retryPage(frozen: boolean) {
+    const query = frozen ? retained : page;
+    reload();
+    if ((frozen ? retainedCursor : cursor) && query.error instanceof ServiceError && query.error.status === 422) {
+      if (frozen) setRetainedCursors([]);
+      else setCursors([]);
+    } else {
+      void query.refetch();
+    }
+  }
   const disabled = update.isPending || commit.isPending || !!page.error || !!retained.error;
   const toggleOpen = () => expand(!expanded);
 
@@ -299,7 +311,7 @@ function Review({ dataset, branches, commits, w, preview, samples, retained_coun
       </button>
       <p>这些变更已在工作区撤销，仍会按暂存时的内容提交。下方筛选不影响这些修订。</p>
       <div id="retained-items" hidden={!showRetained}>
-        {retained.error ? <Status error={retained.error} again={() => { reload(); void retained.refetch(); }}/> :
+        {retained.error ? <Status error={retained.error} again={() => retryPage(true)}/> :
           !retained.data ? <Status>正在读取暂存修订…</Status> : <>
             <ul>{retained.data.items.map(item => <li key={item.object_id}>
               <div><strong>{item.relative_path}</strong>
@@ -379,7 +391,7 @@ function Review({ dataset, branches, commits, w, preview, samples, retained_coun
         </div>}
       </div>
       <div id="review-table" hidden={!expanded} className="stage-rows">
-        {expanded && (page.error ? <Status error={page.error} again={() => { reload(); void page.refetch(); }}/> :
+        {expanded && (page.error ? <Status error={page.error} again={() => retryPage(false)}/> :
           !page.data ? <Status>正在读取当前页…</Status> :
           !rows.length ? <Status>{object ? "该对象不在当前净变更中，可能来自基础版本。" : "当前筛选没有变更。"}</Status> : <>
           {whole && page.data.total_count > pageSize && <p className="review-hint">

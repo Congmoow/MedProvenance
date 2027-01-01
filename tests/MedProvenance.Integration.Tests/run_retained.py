@@ -27,6 +27,36 @@ def verify(stack, output):
     preview = fetch(client, ws, "/staging/preview")
     assert preview.get("retained_count") == 53, "净变更之外的冻结修订缺少入口"
     assert preview["preview"] == client.send(ws + "/staging/preview")
+    if output:
+        output.mkdir(parents=True, exist_ok=True)
+        origin = portal(stack, "")
+
+    def browser(only, paging=False):
+        payload = dict(
+            data=dict(
+                dataset=prefix.split("/")[-1],
+                workspace=ws.split("/")[-1],
+                original=a["relative_path"],
+                object=a["object_id"],
+                only=only,
+                paging=paging,
+            ),
+            section="retained",
+            url=origin,
+            issuer=stack.issuer,
+            output=str(output.resolve()),
+        )
+        subprocess.run(
+            ["node", "tests/portal.mjs"],
+            input=json.dumps(payload).encode(),
+            cwd=WEB,
+            env=browser_env(),
+            check=True,
+            timeout=150,
+        )
+
+    if output:
+        browser(False, paging=True)
     route = "/staging?limit=50&expected_workspace_lock_version=3"
     first = fetch(client, ws, route)
     assert len(first["items"]) == 50 and first["has_more"]
@@ -70,33 +100,6 @@ def verify(stack, output):
     assert stale["code"] == "WORKSPACE_MOVED"
     assert len(client.send(ws + "/staging")["items"]) == 2
     stack.start_worker()
-    if output:
-        output.mkdir(parents=True, exist_ok=True)
-        origin = portal(stack, "")
-
-    def browser(only):
-        payload = dict(
-            data=dict(
-                dataset=prefix.split("/")[-1],
-                workspace=ws.split("/")[-1],
-                original=a["relative_path"],
-                object=a["object_id"],
-                only=only,
-            ),
-            section="retained",
-            url=origin,
-            issuer=stack.issuer,
-            output=str(output.resolve()),
-        )
-        subprocess.run(
-            ["node", "tests/portal.mjs"],
-            input=json.dumps(payload).encode(),
-            cwd=WEB,
-            env=browser_env(),
-            check=True,
-            timeout=150,
-        )
-
     if output:
         browser(False)
         ref = client.send(prefix + "/refs")["items"][0]
