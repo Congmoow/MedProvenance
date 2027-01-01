@@ -19,6 +19,19 @@ from run_a7 import wait_release  # noqa: E402
 from test_chain import Chain  # noqa: E402
 
 
+def expect_refused(chain, context, command):
+    request = urllib.request.Request(
+        chain.signer_url + "/internal/signer/reserve",
+        json.dumps(command).encode(),
+        {"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, context=context, timeout=20):
+            raise AssertionError("对账完成前不能分配后继序号")
+    except urllib.error.HTTPError as exc:
+        assert exc.code == 409 and json.load(exc)["code"] == "SIGNING_REFUSED"
+
+
 def verify_uncertain_attempts(stack, chain, follow, sequence):
     """只改本轮测试日志的离线副本，原日志与业务表保持原状。"""
     row = stack.db.execute(
@@ -55,16 +68,7 @@ def verify_uncertain_attempts(stack, chain, follow, sequence):
         chain.signer_settings["Signer__Journal"] = str(replica)
         try:
             context = chain.start_signer()
-            request = urllib.request.Request(
-                chain.signer_url + "/internal/signer/reserve",
-                json.dumps(command).encode(),
-                {"Content-Type": "application/json"},
-            )
-            try:
-                with urllib.request.urlopen(request, context=context, timeout=20):
-                    raise AssertionError("不完整的放弃证据不能分配后继序号")
-            except urllib.error.HTTPError as exc:
-                assert exc.code == 409 and json.load(exc)["code"] == "SIGNING_REFUSED"
+            expect_refused(chain, context, command)
             assert sequence() == (2, 1)
             with closing(sqlite3.connect(replica)) as db:
                 assert db.execute("SELECT count(*) FROM nonce_recovery").fetchone() == (0,)
@@ -72,6 +76,7 @@ def verify_uncertain_attempts(stack, chain, follow, sequence):
             chain.stop_signer()
             chain.signer_settings["Signer__Journal"] = str(journal)
     print("签名未决、栅栏未关闭及代数冲突均被拒绝", flush=True)
+    return command
 
 
 def verify(stack):
@@ -159,21 +164,18 @@ def verify(stack):
     print("默认关闭时未处置，原预留仍不可执行", flush=True)
 
     chain.signer_settings["Signer__EnableTestNonceRecovery"] = "true"
-    verify_uncertain_attempts(stack, chain, follow, sequence)
+    command = verify_uncertain_attempts(stack, chain, follow, sequence)
+    context = chain.start_signer()
+    # 精确停在广播已发出、日志未确认的时点，关闭开关后只允许核对原交易。
+    expect_refused(chain, context, command)
+    assert read("SELECT confirmed_block FROM nonce_recovery") == [(None,)]
+    chain.stop_signer()
+    chain.signer_settings.pop("Signer__EnableTestNonceRecovery")
     chain.start_signer()
     # 两个同钱包请求同时等待处置，重启前后均不能重复消耗低位序号。
     competing = release(fourth)
     stack.start_worker()
-    deadline = time.monotonic() + 35
-    while sequence()[1] == 1:
-        assert time.monotonic() < deadline, "受限处置未能恢复钱包"
-        time.sleep(0.1)
-    # 模拟收据确认前后重启，只能恢复原有处置。
-    stack.stop_worker()
-    chain.stop_signer()
-    chain.start_signer()
-    stack.start_worker()
-    wait_release(c, follow)
+    wait_release(c, follow, timeout=45)
     wait_release(c, competing)
     assert sequence() == (4, 4)
     assert chain.event_count(fourth["dataset_id"], fourth["id"]) == 1

@@ -44,11 +44,13 @@ public sealed partial class SigningService
             SELECT fence_generation,tx_hash,sealed_raw_tx,confirmed_block
             FROM nonce_recovery WHERE attempt_ref=@Ref
             """, gap);
-        if (repair?.FenceGeneration != null && repair.FenceGeneration != gap.Generation ||
+        if ((repair != null && repair.FenceGeneration != gap.Generation) ||
             (repair == null) != (gap.State == "RESERVED"))
             throw new NonceRecoveryException("JOURNAL_CONFLICT");
         if (repair?.ConfirmedBlock != null) return;
-        if (!_settings.EnableTestNonceRecovery || Network != "133701" || !_deployment.Rpc.IsLoopback)
+        // 关闭开关禁止创建和广播，但中断前已经发出的交易仍须只读核对链上确认。
+        if ((repair == null && !_settings.EnableTestNonceRecovery) ||
+            Network != "133701" || !_deployment.Rpc.IsLoopback)
             throw new NonceRecoveryException("RECOVERY_DISABLED");
 
         var anchor = await VerifyAbandonmentAsync(gap, ct);
@@ -68,6 +70,8 @@ public sealed partial class SigningService
         var tx = await _chain.RpcAsync("eth_getTransactionByHash", ct, repair.TxHash);
         if (tx.ValueKind == JsonValueKind.Null)
         {
+            if (!_settings.EnableTestNonceRecovery)
+                throw new NonceRecoveryException("RECOVERY_DISABLED");
             if (latest != gap.Nonce || pending != gap.Nonce)
                 throw new NonceRecoveryException("AWAITING_RECONCILIATION");
             await SendSealedAsync("recovery/" + gap.Ref, repair.SealedRawTx, repair.TxHash, ct);
