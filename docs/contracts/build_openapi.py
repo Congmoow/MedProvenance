@@ -233,7 +233,13 @@ review_page=obj({'workspace_id':U,'workspace_lock_version':N,'total_count':N,
 paths['/workspaces/{workspace_id}/changes']['get']['responses']['200']['content']['application/vnd.medprovenance.workspace-review+json']={'schema':inline_schema(review_page)}
 op('/workspaces/{workspace_id}/changes','post','recordChange','WorkspaceChange',201,'ChangeRequest',description='记录单个工作区对象净变化；after_state.sha256 必须为 READY 且已通过 dataset_file_objects 绑定至当前数据集或存在于当前数据集历史 Commit 成员中，未绑定返回 422 FILE_NOT_IN_DATASET，已隔离返回 409 FILE_QUARANTINED（无权访问返回 403 FORBIDDEN）。')
 op('/workspaces/{workspace_id}/changes:batch','post','recordChangesBatch','BatchChangeResponse',200,'BatchChangeRequest',description='批量记录工作区对象净变化（单批 1–1000 项，单事务校验并推进一次 workspace_lock_version，供 100K 规模批量导入使用；任一项未绑定/隔离或存在重复 object_id 整体回滚）。')
-op('/workspaces/{workspace_id}/staging','get','getStagingIndex','StagingIndex',description='读取工作区当前暂存索引及其 staging_digest。')
+op('/workspaces/{workspace_id}/staging','get','getStagingIndex','StagingIndex',paged=True,
+    query=[('expected_workspace_lock_version',inline_schema(N),False)],
+    description='默认返回完整暂存索引及其 staging_digest。显式请求 workspace-review 时须提供预览的 expected_workspace_lock_version，按页只返回已撤销净变更但仍选中暂存的冻结修订。分页参数仅用于审阅格式。修订过期返回 409 WORKSPACE_MOVED。')
+retained_page=obj({'workspace_id':U,'workspace_lock_version':N,
+    'items':arr(obj({'object_id':U,'case_id':STR,'relative_path':STR,'source_change_revision':N})),
+    'next_cursor':nullable(STR),'has_more':{'type':'boolean'}})
+paths['/workspaces/{workspace_id}/staging']['get']['responses']['200']['content']['application/vnd.medprovenance.workspace-review+json']={'schema':inline_schema(retained_page)}
 op('/workspaces/{workspace_id}/staging','post','stageChanges','StagingIndex',200,'StageRequest',description='将指定 object_ids（最多 1000 项）或全部变更（stage_all=true）固定加入 Staging Index。')
 op('/workspaces/{workspace_id}/staging:unstage-batch','post','unstageChangesBatch','StagingIndex',200,'UnstageBatchRequest',description='批量取消指定 object_ids（最多 1000 项）或全部已暂存项（unstage_all=true），保留工作区未提交编辑。')
 for route in ('staging','staging:unstage-batch'):
@@ -242,7 +248,7 @@ for route in ('staging','staging:unstage-batch'):
     operation['responses']['200']['content']['application/vnd.medprovenance.staging-receipt+json']={'schema':inline_schema(obj({
         'workspace_id':U,'workspace_lock_version':N,'staging_digest':D,'selected_object_count':N}))}
 op('/workspaces/{workspace_id}/staging/preview','get','previewStaging','StagingPreview')
-review_preview=obj({'preview':ref('StagingPreview'),'samples':arr(obj({
+review_preview=obj({'preview':ref('StagingPreview'),'retained_count':N,'samples':arr(obj({
     'object_id':U,'case_id':STR,'relative_path':STR}))})
 paths['/workspaces/{workspace_id}/staging/preview']['get']['responses']['200']['content']['application/vnd.medprovenance.workspace-review+json']={'schema':inline_schema(review_preview)}
 op('/workspaces/{workspace_id}/commit','post','createCommit','CommitRequest',202,'CommitCreate')

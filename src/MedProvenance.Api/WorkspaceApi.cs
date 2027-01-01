@@ -69,8 +69,32 @@ internal static class WorkspaceApi
         }).WithName("recordChange");
         workspaces.MapPost("/changes:batch", async (Guid id, BatchEdit input, Workspaces service, HttpRequest req) =>
             Results.Ok(await service.EditAsync(id, input, req.Key()))).WithName("recordChangesBatch");
-        workspaces.MapGet("/staging", async (Guid id, Workspaces service) =>
-            Results.Ok(await service.ReadStageAsync(id))).WithName("getStagingIndex");
+        workspaces.MapGet("/staging", async Task<IResult> (Guid id, Workspaces service, PlatformSession db,
+            HttpContext ctx, long? expected_workspace_lock_version) =>
+        {
+            if (!Requested(ctx, Review))
+                return Results.Ok(await service.ReadStageAsync(id));
+            return await db.TransactionAsync(async () =>
+            {
+                var ws = await service.GetAsync(id, locked: true);
+                if (expected_workspace_lock_version is null or < 0 or > 9007199254740991)
+                    throw Errors.Invalid();
+                if (expected_workspace_lock_version != ws.LockVersion)
+                    throw Errors.Conflict(ErrorCodes.WorkspaceMoved);
+                // 暂存摘要的每次变化都会推进工作区修订。游标还绑定用户、工作区路径及响应类型。
+                return await HttpContract.PageAsync<Workspaces.RetainedItem>(ctx, db,
+                    (after, take) => service.RetainedAsync(ws, after, take),
+                    row => new(row.CreatedAt, row.ObjectId), $"retained/{ws.LockVersion}",
+                    respond: (rows, cursor, more) => Results.Json(new
+                    {
+                        workspace_id = ws.Id,
+                        workspace_lock_version = ws.LockVersion,
+                        items = rows,
+                        next_cursor = cursor,
+                        has_more = more
+                    }, contentType: Review));
+            });
+        }).WithName("getStagingIndex");
         workspaces.MapPost("/staging", async (Guid id, Stage input, Workspaces service, HttpRequest req) =>
             StageResult(req.HttpContext, await service.StageAsync(id, input, req.Key()))).WithName("stageChanges");
         workspaces.MapPost("/staging:unstage-batch", async (Guid id, Unstage input, Workspaces service, HttpRequest req) =>

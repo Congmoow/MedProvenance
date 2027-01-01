@@ -13,6 +13,7 @@ type Receipt = operations["stageChanges"]["responses"][200]["content"][typeof re
 type Actor = Page["items"][number]["actor_kind"];
 type Bucket = Models["AnomalyBucket"];
 type ReviewPreview = operations["previewStaging"]["responses"][200]["content"][typeof reviewType];
+type RetainedPage = operations["getStagingIndex"]["responses"][200]["content"][typeof reviewType];
 type Inspection = ReviewPreview & { w: Models["Workspace"] };
 type Props = {
   dataset: Dataset;
@@ -49,10 +50,10 @@ export function Staging(props: Props) {
       const path = "/workspaces/" + selected;
       const w = await api<Models["Workspace"]>(path, { signal });
       if (w.dataset_id !== dataset.id) throw new Error("工作区不属于当前数据集。");
-      const { preview, samples } = await api<ReviewPreview>(path + "/staging/preview", { signal, accept: reviewType });
+      const { preview, samples, retained_count } = await api<ReviewPreview>(path + "/staging/preview", { signal, accept: reviewType });
       if (preview.workspace_id !== w.id || preview.workspace_lock_version !== w.lock_version)
         throw new Error("工作区已变化，请刷新后复核。");
-      return { w, preview, samples };
+      return { w, preview, samples, retained_count };
     },
   });
   const data = review.data;
@@ -126,7 +127,7 @@ function Issue({ bucket, samples, locate }: {
 }
 
 type Filter = { actor?: Actor; layer?: string; object?: string };
-function Review({ dataset, branches, commits, w, preview, samples, own, show, refresh, onCommit, reload }:
+function Review({ dataset, branches, commits, w, preview, samples, retained_count: retainedCount, own, show, refresh, onCommit, reload }:
   Props & Inspection & { own: boolean; reload: () => void }) {
   const cache = useQueryClient();
   const [filter, setFilter] = useState<Filter>({});
@@ -151,6 +152,23 @@ function Review({ dataset, branches, commits, w, preview, samples, own, show, re
   const total = summary?.by_layer.reduce((n, item) => n + item.change_count, 0);
   const layers = summary?.by_layer.map(row => row.source_layer) ?? [];
   const anomalies = summary?.anomaly_buckets ?? [];
+  const [showRetained, setShowRetained] = useState(true);
+  const [retainedCursors, setRetainedCursors] = useState<string[]>([]);
+  const retainedCursor = retainedCursors.at(-1);
+  const retained = useQuery({
+    queryKey: ["retained", dataset.id, w.id, w.lock_version, preview.staging_digest, retainedCursor ?? null],
+    enabled: retainedCount > 0 && showRetained,
+    queryFn: async ({ signal }) => {
+      const query = new URLSearchParams({
+        limit: String(pageSize), expected_workspace_lock_version: String(w.lock_version),
+      });
+      if (retainedCursor) query.set("cursor", retainedCursor);
+      const result = await api<RetainedPage>(path + "/staging?" + query, { signal, accept: reviewType });
+      if (result.workspace_id !== w.id || result.workspace_lock_version !== w.lock_version || !result.items.length)
+        throw new Error("暂存修订已变化，请刷新后重新核对。");
+      return result;
+    },
+  });
   const blocked = anomalies.filter(b => b.severity === "BLOCKING").length;
   const page = useQuery({
     queryKey: ["review-page", dataset.id, w.id, w.lock_version, filter, cursor ?? null],
@@ -224,12 +242,14 @@ function Review({ dataset, branches, commits, w, preview, samples, own, show, re
   });
 
   const update = useMutation({
-    mutationFn: async (action: "stage" | "undo" | "layer") => {
-      if (!canWrite || (action !== "layer" && !selected)) throw new Error("请先选择可更新的对象。");
-      const route = path + (action === "undo" ? "/staging:unstage-batch" : "/staging");
+    mutationFn: async (action: "stage" | "undo" | "layer" | { unstage: string }) => {
+      const single = typeof action === "object";
+      if (!canWrite || (!single && action !== "layer" && !selected)) throw new Error("请先选择可更新的对象。");
+      const route = path + (single || action === "undo" ? "/staging:unstage-batch" : "/staging");
       const group = actor || layer ? { actor_kind: actor, source_layer: layer } : { all_changes: true };
       const selectedIds = [...checked];
-      const batches = action === "layer" || whole
+      // 单独取消冻结项始终使用对象 ID，不受净变更筛选和整组选中状态影响。
+      const batches = single ? [{ object_ids: [action.unstage] }] : action === "layer" || whole
         ? [{ change_filter: group }]
         : Array.from({ length: Math.ceil(checked.size / 1000) }, (_, i) => ({
             object_ids: selectedIds.slice(i * 1000, i * 1000 + 1000),
@@ -245,7 +265,7 @@ function Review({ dataset, branches, commits, w, preview, samples, own, show, re
     },
     onSuccess: () => { clearSelection(); show("工作区已更新。"); reload(); },
   });
-  const disabled = update.isPending || commit.isPending || !!page.error;
+  const disabled = update.isPending || commit.isPending || !!page.error || !!retained.error;
   const toggleOpen = () => expand(!expanded);
 
   return <>
@@ -271,6 +291,34 @@ function Review({ dataset, branches, commits, w, preview, samples, own, show, re
         <small>筛选只影响下方明细和选择范围。</small>
       </div>
     </section>
+    {retainedCount > 0 && <section className="panel retained" aria-label="仅在暂存区">
+      <button type="button" className="retained-title" aria-expanded={showRetained} aria-controls="retained-items"
+        onClick={() => setShowRetained(!showRetained)}>
+        <Icon name={showRetained ? "chevron-down" : "chevron-right"}/>
+        <strong>仅在暂存区</strong><Tag tone="amber">{retainedCount.toLocaleString()} 项</Tag>
+      </button>
+      <p>这些变更已在工作区撤销，仍会按暂存时的内容提交。下方筛选不影响这些修订。</p>
+      <div id="retained-items" hidden={!showRetained}>
+        {retained.error ? <Status error={retained.error} again={() => { reload(); void retained.refetch(); }}/> :
+          !retained.data ? <Status>正在读取暂存修订…</Status> : <>
+            <ul>{retained.data.items.map(item => <li key={item.object_id}>
+              <div><strong>{item.relative_path}</strong>
+                <small>{item.case_id} · 冻结修订 {item.source_change_revision}</small></div>
+              {canWrite && <Button disabled={disabled} aria-label={"取消暂存 " + item.relative_path}
+                onClick={() => update.mutate({ unstage: item.object_id })}>取消暂存</Button>}
+            </li>)}</ul>
+            {retainedCount > pageSize && <div className="page-row">
+              <span aria-live="polite">第 {retainedCursors.length + 1} 页，共 {Math.ceil(retainedCount / pageSize)} 页</span>
+              <Button disabled={!retainedCursors.length || disabled}
+                onClick={() => setRetainedCursors(retainedCursors.slice(0, -1))}>上一页</Button>
+              <Button disabled={!retained.data.next_cursor || disabled} onClick={() => {
+                const next = retained.data?.next_cursor;
+                if (next) setRetainedCursors([...retainedCursors, next]);
+              }}>下一页</Button>
+            </div>}
+          </>}
+      </div>
+    </section>}
     <section className="panel filters review-filters">
       <div><b>变更来源</b>
         <div className="segments" role="group" aria-label="变更来源">
@@ -386,6 +434,9 @@ function Review({ dataset, branches, commits, w, preview, samples, own, show, re
         ["工作区基准", w.base_commit_id ? <span key="base">{base} <Copy value={w.base_commit_id}/></span> : "首次提交"],
         ["冻结修订", w.lock_version],
         ["已暂存对象", preview.selected_object_count], ["删除对象", preview.deleted], ["新版本成员", preview.result_entry_count]]}/>
+      {retainedCount > 0 && <div className="notice amber">
+        <Icon name="alert-triangle"/>本次将提交 {retainedCount.toLocaleString()} 项已在工作区撤销的暂存修订。
+      </div>}
       {!!summary?.review_required_count && <div className="notice amber">
         <Icon name="file-search"/>候选快照有 {summary.review_required_count.toLocaleString()} 份对象待复核。
       </div>}
