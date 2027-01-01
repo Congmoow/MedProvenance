@@ -87,7 +87,7 @@ def verify_signer_sqlite_schema(cluster_root: Path) -> dict:
         tables = sorted(
             r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").fetchall()
         )
-        assert tables == ["anchor_fence", "attempt", "wallet"], f"unexpected signer tables: {tables}"
+        assert tables == ["anchor_fence", "attempt", "nonce_recovery", "wallet"], f"unexpected signer tables: {tables}"
 
         addr = "0x" + "11" * 20
         ctx_hash = "aa" * 32
@@ -111,8 +111,23 @@ def verify_signer_sqlite_schema(cluster_root: Path) -> dict:
         )
         conn.commit()
 
+        # 对已有日志再次执行建表，既有预留和交易哈希不得改变。
+        conn.executescript(schema_path.read_text(encoding="utf-8"))
+        assert conn.execute("SELECT ref, nonce, tx_hash FROM attempt").fetchall() == [("ref-1", 0, tx_hash)]
         rejections = {}
         cases = [
+            (
+                "recovery_without_attempt",
+                """INSERT INTO nonce_recovery(attempt_ref, fence_generation, tx_hash, sealed_raw_tx, created_at)
+                   VALUES ('absent', 1, ?, zeroblob(40), ?)""",
+                (tx_hash, now_iso),
+            ),
+            (
+                "incomplete_recovery_receipt",
+                """INSERT INTO nonce_recovery(attempt_ref, fence_generation, tx_hash, sealed_raw_tx, created_at, confirmed_block)
+                   VALUES ('ref-1', 1, ?, zeroblob(40), ?, 12)""",
+                (tx_hash, now_iso),
+            ),
             (
                 "zero_address_wallet",
                 "INSERT INTO wallet(chain_id, address, key_id, next_nonce, updated_at) VALUES ('1337', '0x0000000000000000000000000000000000000000', 'k0', 0, ?)",

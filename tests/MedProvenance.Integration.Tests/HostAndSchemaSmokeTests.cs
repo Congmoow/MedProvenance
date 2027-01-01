@@ -124,7 +124,7 @@ public sealed class HostAndSchemaSmokeTests : IClassFixture<WebApplicationFactor
             await store.InitializeFromSchemaFileAsync(signerSql);
             var (journalMode, tables) = await store.InspectAsync();
             Assert.Equal("wal", journalMode, ignoreCase: true);
-            Assert.Equal(["anchor_fence", "attempt", "wallet"], tables);
+            Assert.Equal(["anchor_fence", "attempt", "nonce_recovery", "wallet"], tables);
         }
         finally
         {

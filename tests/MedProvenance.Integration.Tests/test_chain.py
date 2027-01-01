@@ -4,6 +4,7 @@ import datetime as dt
 import hashlib
 import ipaddress
 import json
+import os
 import secrets
 import ssl
 import subprocess
@@ -54,6 +55,13 @@ def cert(directory, role, password):
     return str(path), leaf.fingerprint(hashes.SHA256()).hex()
 
 
+def docker_test_user():
+    # Linux 以当前测试身份生成文件，避免留下只有 root 能清理的临时目录。
+    if sys.platform == "linux":
+        return ["--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp"]
+    return []
+
+
 class Chain:
     def __init__(self, stack):
         self.stack = stack
@@ -82,6 +90,7 @@ class Chain:
                 "--rm",
                 "--network",
                 "none",
+                *docker_test_user(),
                 "--hostname",
                 "localhost",
                 "--entrypoint",
@@ -378,6 +387,7 @@ class Chain:
             raise AssertionError("未持有客户端证书的连接不应通过")
         except OSError:
             pass
+        return context
 
     def stop_signer(self):
         if self.signer is not None:

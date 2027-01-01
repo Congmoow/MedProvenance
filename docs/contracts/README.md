@@ -7,7 +7,7 @@
 | 产出 | 使用入口 | 验证范围 |
 |---|---|---|
 | 42 表全新绿地 DDL 基线 | [greenfield-baseline.sql](./greenfield-baseline.sql) | 一次性 42 表建库、0 条 `NOT VALID`、语句级 `COPY` 转换表触发器、`READY` 门禁、`PURGED` 受控 GC、D-090 人机 WAL/`MERKLE_TREE`、D-091 双协议成对约束与 `mvm_runtime` 最小权限 |
-| 签名器本地事务日志 DDL | [signer-sqlite-schema.sql](./signer-sqlite-schema.sql) | SQLite 3 WAL + `synchronous=FULL` + `wallet`/`anchor_fence`/`attempt` 唯一键与状态约束 |
+| 签名器本地事务日志 DDL | [signer-sqlite-schema.sql](./signer-sqlite-schema.sql) | SQLite 3 WAL + `synchronous=FULL`，包含 `wallet`、`anchor_fence`、`attempt` 及测试链专用的 `nonce_recovery` |
 | 绿地原生 PostgreSQL 16.6 验收驱动 | [run_native_postgres.py](./validation/run_native_postgres.py) | 隔离原生 PG 16.6 一次性建库、23 项拒绝用例、G4 与 Ref 真实双会话锁竞争、`mvm_runtime` 权限审计及 Signer SQLite WAL 校验 |
 | 服务间协议 | [签名服务](./signing-service-contract.md)、[后台任务](./background-jobs-contract.md)、[影像导入和浏览](./imaging-ingest-contract.md) | 调用、持久化（`idempotency_records`/`export_jobs`/`evidence_build_jobs`）、`dataset_subjects`/`dataset_file_objects` 授权及故障验收 |
 | ObjectState 九字段与 42 表映射 | [object-state-mapping.md](./object-state-mapping.md) | 明确 JSONB 与规范原像、标注 targets、角色大小写、42 表非协议表及语句级触发器 |
