@@ -65,7 +65,7 @@ def test_gate_rejects_incomplete_results(tmp_path, problem, monkeypatch):
     data = {
         "identity": ident,
         "group": "interaction",
-        "results": [{"name": "retained", "status": "PASS", "checks": 3}],
+        "results": [{"name": "retained", "status": "PASS", "checks": 4}],
     }
     report = tmp_path / "interaction.json"
     report.write_text(json.dumps(data), encoding="utf8")
@@ -168,6 +168,15 @@ def test_workflow_keeps_fixed_actions_and_an_independent_gate():
                     ".json"
                 )
                 assert step["with"]["if-no-files-found"] == "error"
+
+
+def test_sdk_builds_native_cache_dependency_in_isolation(tmp_path, monkeypatch):
+    runner = check.Runner(tmp_path)
+    built = []
+    monkeypatch.setattr(runner, "build", built.append)
+    monkeypatch.setattr(runner, "execute", lambda *args, **kwargs: None)
+    runner.run(BY_NAME["sdk"])
+    assert built == ["dotnet", "rust"]
 
 
 def test_explicit_live_profile_preflight_is_required(tmp_path, monkeypatch):

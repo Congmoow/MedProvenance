@@ -32,6 +32,8 @@ from check_plan import (  # noqa: E402
 PY = [sys.executable, "-I", "-B", "-X", "utf8"]
 CRATE = ["--manifest-path", "crates/hash-engine/Cargo.toml"]
 WEB = ROOT / "apps/web"
+# 单独运行 SDK 时也要显式构建缓存进程使用的原生库，不能借用其他组的环境。
+NATIVE_CASES = {"dotnet", "scale", "rust", "python", "sdk", "c2", "c3", "c3_managed", "four_nodes"}
 
 
 def git(*args):
@@ -132,7 +134,7 @@ class Runner:
         tools = set()
         if live or "application" in groups:
             tools.add("dotnet")
-        if names & {"dotnet", "scale", "rust", "python", "c2", "c3", "c3_managed", "four_nodes"}:
+        if names & NATIVE_CASES:
             tools.add("cargo")
         if names & {"rust", "web"} or "interaction" in groups:
             tools.add("node")
@@ -181,6 +183,8 @@ class Runner:
             # 只输出必要诊断。不要归档临时配置、短链接、身份或未筛选的子进程日志。
             safe = []
             for line in proc.stdout.splitlines():
+                if re.match(r"^\s*(Container|Volume|Network) mvm-check-", line):
+                    continue
                 if re.search(
                     r"token|secret|password|bearer|cookie|[?&]code=|private.key|\.pem|\.pfx",
                     line,
@@ -191,7 +195,7 @@ class Runner:
                     continue
                 if line.strip():
                     safe.append(line[:280])
-            print("\n".join(safe[-24:]), flush=True)
+            print("\n".join(safe[-60:]), flush=True)
             absent = [m for m in markers if m not in proc.stdout]
             raise RuntimeError(f"退出码 {proc.returncode}，缺少断言标记 {absent}")
         return proc.stdout
@@ -255,7 +259,7 @@ class Runner:
                 self.build("web")
                 if not (WEB / ".next/BUILD_ID").is_file():
                     raise ValueError("缺少正式 Web 构建")
-            if name in ("c2", "c3", "c3_managed"):
+            if name in NATIVE_CASES:
                 self.build("rust")
             args = [str(folder) if arg == "{output}" else arg for arg in case.args]
             self.execute(

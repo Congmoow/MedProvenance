@@ -96,6 +96,7 @@ CASES = (
         "RETAINED_STAGE PASS",
         "RETAINED_BROWSER PASS",
         "RETAINED_ONLY PASS",
+        "RETAINED_CURSOR PASS",
         args=("--output", "{output}"),
         level="core",
     ),
