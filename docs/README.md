@@ -5,7 +5,7 @@
 ## 文档状态
 
 - 方案修订：`0.27`（D-086—D-091 五语协同 `.NET 10 LTS` 终局架构、真实 100K 影像细则、批量/质检门禁、Git+Scion 六项扩展及经用户批准的**病例分片双层 `Manifest v4` + `CaseShard v1` + `Merkle v2`** 正式协议基线），原 `archive-v3` 扁平基线完整保留作性能对照
-- 最近一次工程索引更新于 2026-12-30。
+- 最近一次工程索引更新于 2027-01-01。
 - 桌面工作台与 [Web 门户](../apps/web/README.md)已经接入 69 项业务操作，见[独立环境验收入口](../tests/MedProvenance.Integration.Tests/README.md)。契约检查和实际运行结果分别记录。
 - 工程入口见[分阶段开发与验收方案](./10-development-roadmap.md)。[总体设计 §12](./02-system-overall-design.md#12-分阶段交付)规定阶段范围，[Web 设计原型](../design-prototypes/web-portal/README.md)提供六个视图的交互参考。
 - [原生校验](../crates/hash-engine/README.md)、[缓存服务](../src/MedProvenance.CacheDaemon/README.md)和[Python SDK](../packages/sdk-python/README.md)分开部署。执行 [Stage 2 检查](../infra/scripts/stage2-check.ps1)复核绑定和故障场景。
@@ -38,6 +38,7 @@ pwsh -NoProfile -File infra/scripts/stage0-check.ps1 -Strict -Full -NativePostgr
 | [研究结果与讨论](./12-research-results-and-discussion.md) | 版本成本、变更与恢复、摘要吞吐、四验证者发布、在线登记及撤回 | D-091 | [原始记录和复算表](./reviews/stage3/README.md) |
 | [合成影像裁剪与独立复演](./13-research-pipeline-replay.md) | 固定实验输入、SimpleITK 裁剪、输出版本、镜像归档与失败对照 | D-091 | [联调入口](../tests/MedProvenance.Integration.Tests/run_research.py) |
 | [工程交付与运行指南](./14-engineering-and-release.md) | 合成演示、项目级 Node、MSI 与便携版、校验清单和 CI | D-091 | [Stage 5 专项记录](./reviews/stage5/README.md) |
+| [缺陷修复、CI 扩展与本地测试方案](./15-regression-and-ci-plan.md) | PR #1 五项回归、合并检查、分层本地测试和发布验收 | 基于 `4a56071` | [执行入口](../tests/MedProvenance.Integration.Tests/README.md#统一检查入口) |
 | [实施前可执行契约](./contracts/README.md) | 42 表绿地基线与 Signer WAL DDL、OpenAPI 59/69/117/35、D-088—D-091 细则、15/15 合约单测与预检 | `1.7` | 工作流已支持 v4/v2 与 v3/v1 |
 
 数据库契约以唯一纯净绿地基线 [greenfield-baseline.sql](./contracts/greenfield-baseline.sql)（42 表，0 条 `NOT VALID`）为准。现行协议为 **Manifest v4 + CaseShard v1 + Merkle v2 + Changeset v1 + ObjectState v1 + Subset Manifest v1**（ReleaseCommitment 11 字段形状不变，`manifestSchemaVersion = 0x0400 (1024)`、`merkleSchemaVersion = 0x0200 (512)`）；原 **Manifest v3 + Merkle v1**（`0x0300`/`0x0100`）与 `archive-v1`/`archive-v3`/`l0-v1` 原样保留作为论文扁平基线对照与原子测试向量。

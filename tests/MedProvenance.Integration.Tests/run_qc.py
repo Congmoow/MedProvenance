@@ -1,6 +1,7 @@
 """真实双队列验收，OCR 只使用测试生成的文字，不输出识别内容。"""
 
 import io
+import os
 import sys
 import time
 from pathlib import Path
@@ -25,7 +26,10 @@ def verify(stack):
     obj = pydicom.dcmread(images / "image-000000.dcm")
     pixels = Image.new("RGB", (340, 90))
     ImageDraw.Draw(pixels).text(
-        (8, 12), "TEST ID 1234", font=ImageFont.truetype("arial.ttf", 40), fill=(255, 255, 255)
+        (8, 12),
+        "TEST ID 1234",
+        font=ImageFont.truetype("arial.ttf" if os.name == "nt" else "DejaVuSans.ttf", 40),
+        fill=(255, 255, 255),
     )
     obj.Rows, obj.Columns = 90, 340
     obj.BitsAllocated = obj.BitsStored = 8

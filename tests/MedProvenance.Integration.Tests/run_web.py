@@ -42,6 +42,7 @@ def phantom(folder):
     image = nib.Nifti1Image(field, np.diag([1, 1, 2, 1]))
     image.set_sform(image.affine, code=1)
     image.set_qform(image.affine, code=1)
+    image.header.set_xyzt_units("mm")
     nifti = image.to_bytes()
     ds = pydicom.dcmread(folder / "image-000000.dcm")
     ds.Rows, ds.Columns = field.shape[:2]
@@ -112,6 +113,7 @@ def seed(stack, anchor):
     filled = (np.asanyarray(source.dataobj) > 1500).astype("uint8")
     label = nib.Nifti1Image(filled, source.affine)
     label.set_qform(source.affine, code=1)
+    label.header.set_xyzt_units("mm")
     label.set_sform(source.affine, code=0)
     target = dict(
         object_id=v["object_id"],
@@ -208,6 +210,7 @@ def run():
             **browser_env(),
             "MVM_TEST_API": stack.api + "/",
             "MVM_PORTAL_CHECK": json.dumps(data),
+            "MVM_PORTAL_RESULT": str(stack.temp / "desktop-commit.txt"),
         }
         if args.serve:
             print("本轮独立门户", url, "手动检查目录", stack.temp, flush=True)
@@ -233,6 +236,9 @@ def run():
             env=desktop_env,
             check=True,
         )
+        observed = (stack.temp / "desktop-commit.txt").read_text(encoding="utf8")
+        assert observed == data["commit"], "桌面未完成固定快照检查"
+        print("PORTAL_SNAPSHOT PASS", flush=True)
         config = dict(
             data=data, url=url, issuer=stack.issuer, chain=args.chain, recording=args.record
         )

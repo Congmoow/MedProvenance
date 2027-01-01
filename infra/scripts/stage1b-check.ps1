@@ -34,9 +34,14 @@ try {
     } finally {
         Pop-Location
     }
-    foreach ($task in 'b1','b2','abandon','reconcile','qc','viewer','b4','b5','b6','web') {
+    foreach ($task in 'b1','b2','abandon','nonce_recovery','reconcile','qc','nifti','viewer','volume','retained','b4','b5','b6','web') {
         $params = @()
         if ($task -eq 'b4' -and $LocalSamples) { $params += '--lidc' }
+        if ($task -eq 'nifti') { $params += '--chain' }
+        if ($task -eq 'volume' -and !$target) { $params += '--pair' }
+        if ($target -and $task -in 'nifti','volume','retained') {
+            $params += '--output', (Join-Path $target $task)
+        }
         if ($task -eq 'web') {
             $params += '--chain'
             if ($target) { $params += '--output', $target }

@@ -92,3 +92,18 @@ CREATE TABLE IF NOT EXISTS attempt (
 CREATE INDEX IF NOT EXISTS idx_attempt_anchor_state ON attempt (anchor_id, state);
 CREATE INDEX IF NOT EXISTS idx_attempt_tx_hash ON attempt (tx_hash) WHERE tx_hash IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_attempt_wallet_nonce ON attempt (chain_id, address, nonce);
+
+-- 仅用于隔离测试链。原尝试保持无交易哈希，维护交易及其确认凭据单独留存。
+CREATE TABLE IF NOT EXISTS nonce_recovery (
+    attempt_ref TEXT PRIMARY KEY NOT NULL REFERENCES attempt(ref) ON DELETE RESTRICT,
+    fence_generation INTEGER NOT NULL CHECK (fence_generation >= 1),
+    tx_hash TEXT NOT NULL UNIQUE CHECK (length(tx_hash) = 66 AND substr(tx_hash,1,2) = '0x'),
+    sealed_raw_tx BLOB NOT NULL CHECK (length(sealed_raw_tx) > 28),
+    created_at TEXT NOT NULL,
+    confirmed_block INTEGER,
+    block_hash TEXT,
+    confirmed_at TEXT,
+    CHECK ((confirmed_block IS NULL AND block_hash IS NULL AND confirmed_at IS NULL) OR
+           (confirmed_block IS NOT NULL AND confirmed_block >= 0 AND block_hash IS NOT NULL
+            AND length(block_hash) = 66 AND confirmed_at IS NOT NULL))
+);

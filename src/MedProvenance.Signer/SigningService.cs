@@ -11,7 +11,7 @@ using Npgsql;
 
 namespace MedProvenance.Signer;
 
-public sealed class SigningService : IDisposable
+public sealed partial class SigningService : IDisposable
 {
     private readonly SigningOptions _settings;
     private readonly Besu _chain;
@@ -162,7 +162,8 @@ public sealed class SigningService : IDisposable
 
     private async Task<SignerAttempt> ReserveAsync(SqliteConnection db, SignerCommand command, CancellationToken ct)
     {
-        var pending = Besu.Number((await _chain.RpcAsync("eth_getTransactionCount", ct, Address, "pending")).GetString());
+        await ReconcilePreviousAsync(db, ct);
+        var pending = await TransactionCountAsync("pending", ct);
         using var tx = db.BeginTransaction();
         var reference = Guid.NewGuid().ToString("N");
         var parameters = new { network = Network, address = Address, key = _deployment.Publisher.KeyId, pending };
@@ -207,11 +208,7 @@ public sealed class SigningService : IDisposable
         try
         {
             var hash = AnchorAbi.TxId(raw);
-            var encrypted = new byte[12 + 16 + raw.Length];
-            RandomNumberGenerator.Fill(encrypted.AsSpan(0, 12));
-            using var aes = new AesGcm(_seal, 16);
-            aes.Encrypt(encrypted.AsSpan(0, 12), raw, encrypted.AsSpan(28), encrypted.AsSpan(12, 16),
-                System.Text.Encoding.UTF8.GetBytes(row.Ref));
+            var encrypted = Seal(row.Ref, raw);
             await db.ExecuteAsync("""
                 UPDATE attempt SET state='SIGNED',sealed_raw_tx=@encrypted,tx_hash=@hash,updated_at=datetime('now')
                 WHERE ref=@Ref AND state='SIGNING'
@@ -221,23 +218,38 @@ public sealed class SigningService : IDisposable
         finally { CryptographicOperations.ZeroMemory(raw); }
     }
 
+    private byte[] Seal(string reference, byte[] raw)
+    {
+        var encrypted = new byte[12 + 16 + raw.Length];
+        RandomNumberGenerator.Fill(encrypted.AsSpan(0, 12));
+        using var aes = new AesGcm(_seal, 16);
+        aes.Encrypt(encrypted.AsSpan(0, 12), raw, encrypted.AsSpan(28), encrypted.AsSpan(12, 16),
+            System.Text.Encoding.UTF8.GetBytes(reference));
+        return encrypted;
+    }
+
+    private async Task SendSealedAsync(string reference, byte[] encrypted, string expected, CancellationToken ct)
+    {
+        var bytes = new byte[encrypted.Length - 28];
+        try
+        {
+            using var aes = new AesGcm(_seal, 16);
+            aes.Decrypt(encrypted.AsSpan(0, 12), encrypted.AsSpan(28), encrypted.AsSpan(12, 16), bytes,
+                System.Text.Encoding.UTF8.GetBytes(reference));
+            if (AnchorAbi.TxId(bytes) != expected) throw new InvalidOperationException("待发交易摘要不一致。");
+            var result = await _chain.RpcAsync("eth_sendRawTransaction", ct, "0x" + Convert.ToHexStringLower(bytes));
+            if (result.GetString() != expected) throw new InvalidOperationException("广播结果不一致。");
+        }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
     private async Task<SignerAttempt> BroadcastAsync(SqliteConnection db, Row row, CancellationToken ct)
     {
         var known = await _chain.RpcAsync("eth_getTransactionByHash", ct, row.TxHash!);
         if (known.ValueKind == System.Text.Json.JsonValueKind.Null)
         {
             var encrypted = row.SealedRawTx ?? throw new InvalidOperationException("缺失已签原文。");
-            var bytes = new byte[encrypted.Length - 28];
-            try
-            {
-                using var aes = new AesGcm(_seal, 16);
-                aes.Decrypt(encrypted.AsSpan(0, 12), encrypted.AsSpan(28), encrypted.AsSpan(12, 16), bytes,
-                    System.Text.Encoding.UTF8.GetBytes(row.Ref));
-                if (AnchorAbi.TxId(bytes) != row.TxHash) throw new InvalidOperationException("待发交易摘要不一致。");
-                var result = await _chain.RpcAsync("eth_sendRawTransaction", ct, "0x" + Convert.ToHexStringLower(bytes));
-                if (result.GetString() != row.TxHash) throw new InvalidOperationException("广播结果不一致。");
-            }
-            finally { CryptographicOperations.ZeroMemory(bytes); }
+            await SendSealedAsync(row.Ref, encrypted, row.TxHash!, ct);
         }
         await db.ExecuteAsync("UPDATE attempt SET state='BROADCASTED',updated_at=datetime('now') WHERE ref=@Ref",
             new { row.Ref });

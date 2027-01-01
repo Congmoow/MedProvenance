@@ -449,9 +449,97 @@ async function cleanup(page){
   console.log("Web 清理提交通过 · 审阅、干净快照、历史登记和退出");
 }
 
+async function checkRetained(page){
+  await page.goto(url+"/?"+new URLSearchParams({dataset:d.dataset,workspace:d.workspace,view:"1"}));
+  const panel=page.getByRole("region",{name:"仅在暂存区"});
+  if(d.paging){
+    await panel.getByText("第 1 页，共 2 页").waitFor();
+    assert.equal(await panel.getByRole("listitem").count(),50);
+    await page.route("**/staging?*cursor=*",route=>route.fulfill({status:422,
+      json:{code:"VALIDATION_ERROR",message:"分页凭据失效，请重新查询。"}}),{times:1});
+    await btn(panel,"下一页").click();
+    await panel.getByRole("alert").waitFor();
+    const fresh=page.waitForResponse(r=>{
+      const u=new URL(r.url());
+      return u.pathname.endsWith("/staging")&&!u.searchParams.has("cursor")&&r.ok();
+    },{timeout:8000});
+    await btn(panel,"重试").click();
+    await fresh;
+    await panel.getByText("第 1 页，共 2 页").waitFor();
+    await btn(panel,"下一页").click();
+    await panel.getByText("第 2 页，共 2 页").waitFor();
+    assert.equal(await panel.getByRole("listitem").count(),3);
+    assert(await btn(page,"提交暂存内容").isEnabled());
+    console.log("RETAINED_CURSOR PASS 重试刷新首页并可再次翻页");
+    return;
+  }
+  const remove=btn(panel,"取消暂存 "+d.original);
+  await remove.waitFor();
+  assert.match(await panel.innerText(),/冻结修订 \d+/);
+  if(d.only){
+    await btn(page,"展开明细").click();
+    await visible(page,"当前筛选没有变更。");
+    assert.deepEqual(await page.locator(".allocation-line b").allInnerTexts(),["0","1","2"]);
+    assert(await remove.isEnabled());
+    await capture(page,"retained-only");
+    await remove.click();
+    await panel.waitFor({state:"detached"});
+    await page.locator(".allocation-line").getByText(/已暂存\s*0/).waitFor();
+    assert(await btn(page,"提交暂存内容").isDisabled());
+    console.log("RETAINED_ONLY PASS 只有冻结修订时也能清空");
+    return;
+  }
+  const fold=panel.locator(".retained-title");
+  await fold.press("Enter");
+  assert(await remove.isHidden());
+  await fold.press("Enter");
+  await btn(page,"展开明细").click();
+  await page.locator("#review-table tbody tr").first().waitFor();
+  await btn(page,"选择本组").click();
+  await btn(page,"提交暂存内容").click();
+  await page.getByText(/本次将提交 1 项已在工作区撤销的暂存修订/).waitFor();
+  await btn(page,"返回").click();
+  await capture(page,"retained");
+  await page.setViewportSize({width:390,height:844});
+  await width(page);
+  await capture(page,"retained-narrow");
+  const request=page.waitForRequest(r=>r.method()==="POST"&&new URL(r.url()).pathname.endsWith("/staging:unstage-batch"));
+  await remove.click();
+  const body=(await request).postDataJSON();
+  assert.deepEqual(body.object_ids,[d.object]);
+  assert(!body.change_filter&&!body.unstage_all);
+  await panel.waitFor({state:"detached"});
+  await page.locator(".allocation-line").getByText(/已暂存\s*1/).waitFor();
+  await btn(page,"提交暂存内容").click();
+  await label(page,"提交说明").fill("只提交保留的 B");
+  await btn(page,"确认提交").click();
+  await page.waitForURL(u=>!!u.searchParams.get("commit"),{timeout:45000});
+  console.log("RETAINED_BROWSER PASS 单项取消、确认提示和窄屏实际提交");
+}
+
+async function checkUnits(page){
+  await page.goto(fixed(2));
+  await label(page,"选择对象").selectOption(d.volume);
+  const select=label(page,"选择标注叠加");
+  for(const rejected of d.rejected){
+    await select.selectOption(d.mask);
+    await visible(page,"目标与空间配准已核对");
+    await page.locator("img.overlay-mask").evaluate(e=>e.decode());
+    await select.selectOption(rejected);
+    await page.getByText(/未确认唯一目标/).waitFor();
+    assert.equal(await page.locator("img.overlay-mask").count(),0);
+    assert.equal(await page.getByText("目标与空间配准已核对").count(),0);
+  }
+  await width(page);
+  await capture(page,"rejected-mask");
+  console.log("NIFTI_BROWSER PASS 单位未知、不同及网格漂移均移除旧叠加");
+}
+
 let current;
 try{
   current=await login();
+  if(section==="units")await checkUnits(current);
+  if(section==="retained")await checkRetained(current);
   if(section==="differences"){
     const {checkReport}=await import("./report.mjs");
     await checkReport(current,{d,url,login,btn,label,visible,fixed,capture,width});

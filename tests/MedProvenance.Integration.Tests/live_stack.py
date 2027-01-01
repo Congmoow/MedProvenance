@@ -78,7 +78,18 @@ class Stack(ExitStack):
             k: v
             for k, v in os.environ.items()
             if not k.upper().startswith(
-                ("MVM_", "COMPOSE_", "DATABASE__", "STORAGE__", "OIDC__", "ASPNETCORE_")
+                (
+                    "MVM_",
+                    "COMPOSE_",
+                    "DATABASE__",
+                    "STORAGE__",
+                    "OIDC__",
+                    "ASPNETCORE_",
+                    "SIGNER__",
+                    "CHAIN__",
+                    "TEMPORAL__",
+                    "ORTHANC__",
+                )
             )
         }
         for name in (

@@ -23,7 +23,7 @@ public static class AlignedMask
             using var right = NiftiHeader.Open(mask);
             var imageHeader = NiftiHeader.Read(left);
             var labelHeader = NiftiHeader.Read(right);
-            if (!Compatible(imageHeader, labelHeader, frame)) return null;
+            if (!NiftiCompatible(imageHeader, labelHeader, frame)) return null;
             return SlicePreview.Open(mask, frame, mask: true);
         }
 
@@ -51,10 +51,10 @@ public static class AlignedMask
         return NiftiHeader.Matches(bytes) || bytes[0] == 31 && bytes[1] == 139;
     }
 
-    private static bool Compatible(NiftiHeader image, NiftiHeader label, int frame)
+    public static bool NiftiCompatible(NiftiHeader image, NiftiHeader label, int frame)
     {
         if (image.Dimensions.Length != 3 || !image.Dimensions.SequenceEqual(label.Dimensions) ||
-            frame >= image.Dimensions[2] || image.SpatialUnits is not (1 or 2 or 3) ||
+            frame < 0 || frame >= image.Dimensions[2] || image.SpatialUnits is not (1 or 2 or 3) ||
             image.SpatialUnits != label.SpatialUnits || label.Datatype is 16 or 64 ||
             label.Scale != 1 || label.Intercept != 0) return false;
         static (int Code, JsonElement Matrix) Transform(JsonElement raw)

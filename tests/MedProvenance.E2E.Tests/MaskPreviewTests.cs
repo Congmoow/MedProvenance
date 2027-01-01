@@ -224,6 +224,10 @@ public sealed class MaskPreviewTests : IDisposable
     [Theory]
     [InlineData(2, 2, 0, true)]
     [InlineData(0, 0, 0, false)]
+    [InlineData(0, 2, 0, false)]
+    [InlineData(2, 0, 0, false)]
+    [InlineData(3, 3, 0, true)]
+    [InlineData(1, 1, 0, true)]
     [InlineData(2, 1, 0, false)]
     [InlineData(2, 2, 1, false)]
     public void NiftiNeedsKnownUnitsAndTheSameGrid(byte left, byte right, int drift, bool allowed)

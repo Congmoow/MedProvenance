@@ -4,119 +4,181 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feat/development-roadmap]
+    branches: [main, 'feat/**', 'fix/**']
+  schedule:
+    - cron: '37 18 * * 0-5'
+    - cron: '37 18 * * 6'
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 合成检查范围
+        type: choice
+        options: [full, pr, quick]
+        default: full
 
 permissions:
   contents: read
+
+concurrency:
+  group: mvm-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   NEXT_TELEMETRY_DISABLED: '1'
   PYTHONUTF8: '1'
   PYTHONDONTWRITEBYTECODE: '1'
+  CHECK_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+  CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+  CHECK_PROFILE: >-
+    ${{ github.event_name == 'workflow_dispatch' && inputs.profile ||
+        github.event.schedule == '37 18 * * 6' && 'full' ||
+        github.event_name == 'schedule' && 'nightly' ||
+        github.event_name == 'pull_request' && 'pr' ||
+        github.ref == 'refs/heads/main' && 'main' ||
+        github.ref == 'refs/heads/feat/development-roadmap' && 'pr' || 'quick' }}
 
 jobs:
-  protocol:
-    name: Protocol, Rust and Python
+  plan:
+    name: 选择检查范围
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 5
+    outputs:
+      groups: ${{ steps.select.outputs.groups }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - id: select
+        run: |
+          python3 -I -B infra/scripts/check.py --profile "$CHECK_PROFILE" --list
+          groups=$(python3 -I -B infra/scripts/check.py --profile "$CHECK_PROFILE" --plan)
+          echo "groups=$groups" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: plan
+    name: ${{ matrix.group }}
+    runs-on: ${{ matrix.group == 'application' && 'windows-2025' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.groups) }}
+    env:
+      GROUP: ${{ matrix.group }}
+      LIVE: ${{ contains(fromJSON('["signing","imaging","interaction","system"]'), matrix.group) }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - name: 安装公开契约和合成测试依赖
-        run: |
-          python -m pip install -r docs/contracts/validation/requirements.txt \
-            boto3==1.45.8 orjson==3.13.0 psutil==7.2.2
-          python -m pip check
-      - name: 校验协议、冻结向量与接口生成物
-        shell: bash
-        run: |
-          set -euo pipefail
-          for file in docs/reference/test_{version_control,manifest_v4,l0_acceleration}.py \
-              docs/fixtures/archive-v{1,3,4}/verify_vectors.py \
-              docs/reviews/verify_protocol_sections.py docs/contracts/validate_contracts.py \
-              docs/contracts/validation/test_{protocol_properties,e2e_restore_contract}.py; do
-            python -I -B -X utf8 "$file"
-          done
-          git diff --exit-code -- docs/contracts docs/fixtures
-      - name: 构建并测试原生库
-        run: |
-          cargo fmt --manifest-path crates/hash-engine/Cargo.toml -- --check
-          cargo test --locked --manifest-path crates/hash-engine/Cargo.toml
-          cargo build --locked --release --manifest-path crates/hash-engine/Cargo.toml
-          python -I -B -X utf8 docs/contracts/validation/run_cross_language.py
-      - name: 执行 SDK、Worker 和合成复演检查
-        run: |
-          export MVM_HASH_LIBRARY="$PWD/crates/hash-engine/target/release/libmvm_hash_engine.so"
-          test -f "$MVM_HASH_LIBRARY"
-          python -I -B -X utf8 -m pytest -q -p no:cacheprovider
-          python -I -B -X utf8 -m pytest -q -p no:cacheprovider experiments/stage4/tests experiments/stage5/tests
-      - name: 核对开发栈与研究栈配置
-        run: |
-          docker compose -f infra/docker/docker-compose.dev.yml config --quiet
-          docker compose -f infra/docker/docker-compose.dev.yml -f infra/docker/docker-compose.research.yml config --quiet
-
-  application:
-    name: .NET and Avalonia
-    runs-on: windows-2025
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+      - if: matrix.group == 'application' || env.LIVE == 'true'
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: '10.0.x'
-      - name: 构建服务和桌面端
-        run: dotnet build MedProvenance.sln -c Release --nologo
-      - name: 运行协议、集成和桌面无窗口测试
-        run: dotnet test MedProvenance.sln -c Release --no-build --nologo
-
-  portal:
-    name: Web portal
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: apps/web
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - if: matrix.group == 'protocol' || matrix.group == 'portal' || matrix.group == 'interaction'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: 按锁文件严格安装
+      - if: matrix.group == 'application'
+        run: python -m pip install PyYAML==6.0.3
+      - if: matrix.group == 'protocol' || env.LIVE == 'true'
+        name: 安装合成数据和测试链依赖
+        run: |
+          python -m pip install -r docs/contracts/validation/requirements.txt \
+            -r tests/MedProvenance.Integration.Tests/requirements-chain.txt \
+            -r experiments/stage3/requirements.txt -e services/imaging-worker
+          python -m pip check
+      - if: matrix.group == 'portal' || matrix.group == 'interaction'
+        working-directory: apps/web
         run: npm ci --ignore-scripts --no-audit --no-fund --engine-strict --strict-peer-deps
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run build
-
-  anchor:
-    name: Anchor contract
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - if: matrix.group == 'interaction'
+        name: 准备锁定版本的浏览器和中文字体
+        working-directory: apps/web
+        run: |
+          npx --no-install playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - if: matrix.group == 'system'
+        name: 准备无窗口桌面测试的中文与等宽字体
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core fonts-noto-cjk
+      - if: matrix.group == 'anchor' || env.LIVE == 'true'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: foundry-rs/forge-std
           ref: 429be6ed31a005436cf769b5919680a53d3cefac
           path: packages/contracts/lib/forge-std
           persist-credentials: false
-      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+      - if: matrix.group == 'anchor' || env.LIVE == 'true'
+        uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
         with:
           version: v1.11.0
-      - name: 运行合约和冻结发布向量测试
-        run: forge test --root packages/contracts
+      - if: env.LIVE == 'true'
+        name: 预取离线部署依赖
+        run: |
+          forge build --root packages/contracts --use 0.8.28 --quiet
+          docker pull hyperledger/besu:24.12.2
+      - if: env.LIVE == 'true'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        id: minio
+        with:
+          path: ${{ runner.temp }}/minio.tar
+          key: mvm-minio-linux-amd64-${{ hashFiles('infra/docker/minio/**', 'infra/docker/docker-compose.dev.yml') }}
+      - if: env.LIVE == 'true'
+        name: 准备隔离的对象存储
+        run: |
+          if [[ -f "$RUNNER_TEMP/minio.tar" ]]; then
+            docker load -i "$RUNNER_TEMP/minio.tar"
+          else
+            docker compose -f infra/docker/docker-compose.dev.yml build minio
+            docker save -o "$RUNNER_TEMP/minio.tar" mvm-minio:dev
+          fi
+          notice=$(docker run --rm --network none --read-only --entrypoint cat mvm-minio:dev /usr/share/licenses/minio/NOTICE)
+          for commit in $(sed -n 's/^ARG [A-Z]*_COMMIT=//p' infra/docker/minio/Dockerfile); do
+            grep -Fq "$commit" <<< "$notice"
+          done
+      - name: 执行清单并核对断言
+        shell: bash
+        run: |
+          python -I -B -X utf8 infra/scripts/check.py --profile "$CHECK_PROFILE" \
+            --group "$GROUP" --output "$RUNNER_TEMP/validation"
+          git diff --exit-code -- docs/contracts docs/fixtures
+      - name: 仅保存脱敏的作业摘要
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: checks-${{ matrix.group }}
+          path: ${{ runner.temp }}/validation/reports/${{ matrix.group }}.json
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  gate:
+    name: ${{ github.event_name == 'pull_request' && 'CI gate' || 'Validation summary' }}
+    needs: [plan, checks]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 拒绝失败、跳过及取消
+        env:
+          PLAN: ${{ needs.plan.result }}
+          CHECKS: ${{ needs.checks.result }}
+        run: test "$PLAN" = success && test "$CHECKS" = success
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: checks-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/reports
+      - name: 独立重算范围，核对提交和实际执行
+        run: python3 -I -B infra/scripts/check.py --profile "$CHECK_PROFILE" --verify "$RUNNER_TEMP/reports"

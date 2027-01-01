@@ -8,6 +8,46 @@ dotnet build src/MedProvenance.Api -c Release
 .venv/Scripts/python.exe -I -B -X utf8 tests/MedProvenance.Integration.Tests/run_a1.py
 ```
 
+## 统一检查入口
+
+在仓库根目录使用项目 Python 3.12 运行 [check.py](../../infra/scripts/check.py)。它与 [GitHub Actions](../../.github/workflows/ci.yml) 共用[场景清单](../../infra/scripts/check_plan.py)。在前述开发环境基础上按[研究环境手册](../../docs/11-research-deployment-and-reproduction.md)准备合成检查的 Python 包、Rust、.NET 10、Node 24、Playwright Chromium、Docker、Foundry、Solc 0.8.28 和本地镜像。首次准备 Web 依赖后再运行。Windows 原生 PostgreSQL 的临时目录须为纯英文路径，使用本机独立开发盘。不要同时运行会替换同一构建产物的命令。
+
+```powershell
+$python = (Resolve-Path .venv/Scripts/python.exe).Path
+& ./infra/scripts/use-web-node.ps1
+& $python -I -B -X utf8 infra/scripts/check.py --profile pr --base origin/main --list
+& $python -I -B -X utf8 infra/scripts/check.py --profile quick
+& $python -I -B -X utf8 infra/scripts/check.py --profile pr --base origin/main
+& $python -I -B -X utf8 infra/scripts/check.py --profile full
+```
+
+| 选择 | 范围 |
+|---|---|
+| `quick` | 受影响的协议与单元测试、原生库、.NET、Web、合约，免启动容器 |
+| `pr` | 基线加以下五项强制回归，并按照改动追加专项。只有列入清单的纯说明文字可以减免服务检查。差异不可用时扩大范围 |
+| `main` | 合入提交额外保证双端联合场景与十步验收 |
+| `nightly` | 每日合成联调，包括回执恢复、角色边界、SDK 和原生与托管缓存 |
+| `full` | 每周及手动运行。包含每日范围、十万条目双引擎对照、四验证者十步复演和离线检查 |
+| `release` | 在干净检出核对同一提交的额外验收文件后运行完整测试。不会上传安装包或修改版本标签 |
+
+### 五个缺陷的最小复跑
+
+```powershell
+& $python -I -B -X utf8 infra/scripts/check.py --case nonce_recovery --case payload --case units --case series --case retained
+```
+
+| 场景 | 必须观察到的结果 |
+|---|---|
+| [nonce_recovery](./run_nonce_recovery.py) | 新建零费链。默认拒绝，未决签名、未关闭栅栏及代数冲突均拒绝。合法放弃后仅一次测试处置，重启恢复，三版事件数为 1、0、1 |
+| [payload](./run_nifti.py) | 截断四维压缩影像不能发布或登记，正常对照能完成。复检前旧通过无效，合格重检后允许新登记 |
+| [units](./run_nifti.py) | Worker 与查看器各自验证空间单位。浏览器切换到米制、未知或漂移的掩码后移除旧图层 |
+| [series](./run_volume.py) | 修订后分别从同序列两张切片进入，旧版本及目录缺失场景都得到正确的实例与文件摘要。另用 `--case volume` 跑 24 层 OHIF |
+| [retained](./run_retained.py) | 53 条仅暂存修订可分页，旧游标与跨用户操作拒绝。窄屏逐项取消后只提交预期对象，无净变更时也能取消最后一项 |
+
+用 `--group` 限定一个已选分组，`--case` 支持多次指定。只列举不计通过。默认创建独立的临时输出目录，也可通过 `--output` 指向新的专用目录。不要选择数据源或已有报告目录。调度器按组输出 `reports/*.json`，将 TRX、JUnit 和合成截图放在 `details/`。只将前者发送到 CI 汇总检查。失败、超时、未执行、缺少结果、测试数为零或版本不符都会返回非零退出码。复跑使用新目录，并保留首次失败供排查。
+
+候选交付使用 `--profile release --evidence` 并给出仓库外 JSON 索引文件。顶层 `sha` 为完整提交，`reviewer` 记录复核人。`cases` 对象包括 `windows-ui`、`windows-package`、`offline`、`scale`、`four-validators` 五项，各项含 `status`、`file`、`sha256`。仅接受 `PASS` 且非空的同目录或子目录文件，逐个核对原文摘要。索引只保证文件和提交相符，人工复核仍须实际操作。实样检查、正式测量及 [Stage 4 独立镜像归档](../../docs/13-research-pipeline-replay.md)另行执行。
+
 ## Stage 5 工程回归
 
 按[工程验收记录](../../docs/reviews/stage5/README.md)选择受影响的检查。[节点异常](run_rpc_recovery.py)使用本次测试网络，[差异定位](run_report.py)只修改 Worker 的合成读回副本，[批量提交](run_submission.py)在独立 WORK 分支比较同批请求。可对 `run_web.py` 传入 `--layout-only`，只验证导航、核验和窄屏。正式数据不用于截图。

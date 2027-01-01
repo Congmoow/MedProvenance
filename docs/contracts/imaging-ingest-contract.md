@@ -50,3 +50,10 @@
 - **流式上传、预检分片与 100K 批量写入**：ASP.NET Core 10 Kestrel / `FormOptions` 单文件流式上传上限不得低于 **512 MiB**（覆盖实测 60.51 MiB `ct-org` NIfTI 及更大 3D 体积，严禁整文件缓冲进内存，同步 NIfTI 头解析仅经 `GZipStream` 流式读取前 540 字节即关闭）；Avalonia 桌面端按 `1000` 项自动分片调用 `POST /datasets/{id}/files/preflight`、`POST /datasets/{id}/objects:batch-register`（秒传命中新对象）与 `POST /workspaces/{id}/changes:batch`（100K 批量登记工作区变更，避免逐对象串行 CAS 瓶颈），并以有界并发（8–16 路）流式上传缺失文件。
 - **Windows 长路径与下载临时文件过滤**：实测 `lung-pet-ct-dx-subset` 相对路径长达 198 字符，Avalonia 桌面端须启用 `longPathAware=true`，Rust `crates/hash-engine/` 已支持先词法规整 `.`/`..` 相对段再拼接 `\\?\` 长路径打开回退。桌面端本地目录扫描器须默认忽略常见下载工具临时后缀（如 `s5cmd` 断点碎片 `*.dcm[0-9]+`、`*.part`、`*.tmp`、`*.crdownload`）并在扫描阶段显式拦截 0 字节残缺影像文件。
 - **辅助文件与非标准 JSON/全库 ZIP**：`.xlsx`/`.xls`/`.txt`/`.xml`/`.zip` 按内容魔数识别为 `format = "OTHER"`（`semantic_metadata_digest = null`）；早期外部拉取工具产生的含非标准 `NaN` 的 `SOURCE_MANIFEST.json` 严禁直接写入 `metadata_snapshot` 或作为 `format="JSON"`（须先清洗为 `null` 或按原始字节以 `format="OTHER"` 归档；`prostatex-subset/SOURCE_MANIFEST.json` 已按严格 RFC 8259 生成、不含 `NaN`）；包含全库标注的压缩包（如 `Lung-PET-CT-Dx-Annotations-XML-Files-rev12222020.zip` 含 31,562 个 XML、`LIDC-XML-only.zip` 及 `ProstateX-*LesionInformation*.zip`）默认整包归档为 `role="metadata", format="OTHER"`，仅在按当前数据集已登记病例过滤抽取后才允许将对应标注导入为 `role="annotation"`。
+
+## 7. 固定版本影像的质检与浏览
+
+- 压缩 NIfTI 同步验收只读取头部。异步 `nifti-qc-v2` 按偏移、全部维度和位深计算最小长度，分块读至文件结束并检查压缩尾部。解压后上限 2 GiB。三至七维的检查帧数为所有二维平面的数量。低维、超限、截断和无法解码的结果不能自动通过。
+- 查看、暂存汇总、发布和实验登记在数据集和固定文件摘要范围内读取最新质检结论。旧 NIfTI 通过记录只可作历史参考。经授权重新上传相同内容可以触发复检，无需改写原审计或冻结快照。批量复检须另行安排。
+- 掩码叠加要求固定目标、已知且相同的空间单位、三维网格与有效变换一致。米、毫米、微米之间不隐式换算。查看器独立读取目标和标注的原始文件头，空间单位不加入冻结语义字段。
+- 通过文件修订接口上传的 DICOM 在绑定工作区对象时建立目录。查看器在已授权的同一版本、病例中核对 Study 与 Series 身份。缺少目录的历史修订仍从固定文件核验，目录本身不授予访问权限。

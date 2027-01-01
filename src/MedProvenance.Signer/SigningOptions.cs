@@ -3,6 +3,7 @@ namespace MedProvenance.Signer;
 public sealed class SigningOptions
 {
     public int Port { get; set; }
+    public bool EnableTestNonceRecovery { get; set; }
     public string Certificate { get; set; } = "";
     public string CertificatePassword { get; set; } = "";
     public string ClientPin { get; set; } = "";

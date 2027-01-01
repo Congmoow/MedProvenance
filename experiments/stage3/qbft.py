@@ -18,7 +18,7 @@ from common import ROOT, require
 from native_pg import NO_WINDOW, free_port
 
 sys.path.insert(0, str(ROOT / "tests/MedProvenance.Integration.Tests"))
-from test_chain import IMAGE, Chain  # noqa: E402
+from test_chain import IMAGE, Chain, docker_test_user  # noqa: E402
 
 
 def docker(*args):
@@ -108,6 +108,7 @@ class ResearchChain(Chain):
                 "--rm",
                 "--network",
                 "none",
+                *docker_test_user(),
                 "--entrypoint",
                 "/opt/besu/bin/besu",
                 "-v",
@@ -196,6 +197,7 @@ class ResearchChain(Chain):
                 "run",
                 "-d",
                 "--rm",
+                *docker_test_user(),
                 "--name",
                 name,
                 "--network",

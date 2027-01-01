@@ -14,6 +14,27 @@ public sealed partial class Workspaces
     public Task<StagingIndex> ReadStageAsync(Guid id) => db.TransactionAsync(async () =>
         await SnapshotRows.LoadStageAsync(db, await GetAsync(id, locked: true)));
 
+    public sealed record RetainedItem(Guid ObjectId, string CaseId, string RelativePath, long SourceChangeRevision,
+        [property: System.Text.Json.Serialization.JsonIgnore] DateTime CreatedAt);
+
+    // 净变更撤销后，暂存的旧修订仍会进入提交。只读取当时的路径，避免把后续编辑混入审阅。
+    private const string Retained = """
+        FROM staging_items s JOIN workspace_changes c
+          ON c.workspace_id=s.workspace_id AND c.id=s.change_id AND c.object_id=s.object_id
+        WHERE s.workspace_id=@id AND s.selected AND c.change_type='UNCHANGED'
+        """;
+
+    public Task<List<RetainedItem>> RetainedAsync(Workspace ws, Position? after, int take) =>
+        db.ManyAsync<RetainedItem>($"""
+            SELECT s.object_id,
+                   coalesce(s.staged_state_json,s.before_state_json)->>'case_id' AS case_id,
+                   coalesce(s.staged_state_json,s.before_state_json)->>'relative_path' AS relative_path,
+                   s.source_change_revision,s.created_at
+            {Retained}
+              AND (CAST(@at AS timestamptz) IS NULL OR (s.created_at,s.object_id)<(@at,@last))
+            ORDER BY s.created_at DESC,s.object_id DESC LIMIT @take
+            """, new { ws.Id, at = after?.CreatedAt, last = after?.Id, take });
+
     public Task<StagingIndex> StageAsync(Guid id, Stage command, WriteKey key, bool undo = false) =>
         db.WriteAsync(key, command, 200, async () =>
         {
@@ -149,6 +170,7 @@ public sealed partial class Workspaces
         return new
         {
             preview,
+            retained_count = await db.RequiredAsync<long>("SELECT count(*) " + Retained, new { id }),
             samples = samples.Order().Select(key =>
             {
                 var item = states[key];

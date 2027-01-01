@@ -12,6 +12,8 @@ public partial class MainWindow : Window
     public MainWindow(string? fontSizePath)
     {
         InitializeComponent();
+        // 小窗口中给数据集表单和账号菜单预留空间，不在展开菜单时挪动导航。
+        SizeChanged += (_, e) => NavigationRail.Classes.Set("compact", e.NewSize.Height < 720);
         WindowButtons.IsVisible = OperatingSystem.IsWindows();
         if (WindowButtons.IsVisible) WindowButtons.Attach(this);
         Preferences.Initialize(fontSizePath, ApplyTextSize);

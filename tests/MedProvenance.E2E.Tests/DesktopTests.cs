@@ -40,6 +40,8 @@ public sealed class DesktopTests
         vm.HistoryRef = vm.Branches.Single(r => r.Id == expected.GetProperty("work").GetGuid());
         await vm.ViewHistoryCommand.ExecuteAsync(null);
         Assert.Equal(expected.GetProperty("root").GetGuid(), vm.SelectedVersion?.Id);
+        if (Environment.GetEnvironmentVariable("MVM_PORTAL_RESULT") is { } receipt)
+            await File.WriteAllTextAsync(receipt, expected.GetProperty("commit").GetString());
     }
 
     private static byte[] Volume()

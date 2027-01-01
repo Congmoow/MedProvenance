@@ -14,6 +14,9 @@ var configured = settings.Port > 0;
 if (configured)
 {
     var deployment = Deployment.Load(builder.Configuration.GetSection("Chain").Get<ChainOptions>() ?? new());
+    if (settings.EnableTestNonceRecovery && (!builder.Environment.IsEnvironment("Test")
+        || deployment.Root.ChainId != "133701" || !deployment.Rpc.IsLoopback))
+        throw new InvalidOperationException("序号处置仅允许在本机隔离测试链中显式启用。");
     ProtocolValidation.Hash(settings.ClientPin);
     var server = X509CertificateLoader.LoadPkcs12FromFile(settings.Certificate, settings.CertificatePassword,
         OperatingSystem.IsWindows() ? X509KeyStorageFlags.DefaultKeySet : X509KeyStorageFlags.EphemeralKeySet);
@@ -39,6 +42,11 @@ if (configured)
             var command = await http.Request.ReadFromJsonAsync<SignerCommand>(CanonicalJson.Options, ct);
             if (command == null) return Results.BadRequest();
             return Results.Json(await PlatformTrace.Track(Operation.Signing, () => service.CallAsync(operation, command, ct)), CanonicalJson.Options);
+        }
+        catch (NonceRecoveryException ex)
+        {
+            app.Logger.LogWarning("签名器暂缓预留，序号处置状态 {State}", ex.Message);
+            return Results.Json(new { code = "SIGNING_REFUSED" }, statusCode: 409);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

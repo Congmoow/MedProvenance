@@ -11,6 +11,10 @@ public sealed record ImagingHeader(string Format, string MediaType, string? Requ
     string? StudyUid = null, string? SeriesUid = null, string? SopUid = null, string? SopClass = null,
     string? PixelFormat = null, string Check = "HEADER_CHECKED", bool NeedsDeepCheck = false)
 {
+    // 单位只用于对齐检查，不进入已冻结的语义摘要。
+    [System.Text.Json.Serialization.JsonIgnore]
+    public NiftiHeader? Volume { get; init; }
+
     public string? SemanticDigest => Semantic == null ? null : CanonicalJson.Digest(Semantic.Value);
 
     private static readonly Regex PublicCode = new(
@@ -37,7 +41,8 @@ public sealed record ImagingHeader(string Format, string MediaType, string? Requ
             try
             {
                 var volume = NiftiHeader.Read(input);
-                return new("NIfTI", "application/nifti", null, volume.Semantic, NeedsDeepCheck: true);
+                return new("NIfTI", "application/nifti", null, volume.Semantic, NeedsDeepCheck: true)
+                    { Volume = volume };
             }
             finally { if (input != source) await input.DisposeAsync(); }
         }

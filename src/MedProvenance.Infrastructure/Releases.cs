@@ -70,19 +70,14 @@ public sealed class Releases(PlatformSession db, History history, ChainServices 
 
     public async Task RequireReadyAsync(Guid dataset, Guid commit)
     {
-        var blocked = await db.RequiredAsync<bool>("""
+        var blocked = await db.RequiredAsync<bool>($"""
             SELECT EXISTS (
                 SELECT 1 FROM commit_items i JOIN file_objects f ON f.id=i.file_object_id
-                WHERE i.commit_id=@commit AND (f.content_status<>'READY' OR NOT EXISTS(
-                    SELECT 1 FROM audit_events e WHERE e.resource_type='FILE_OBJECT' AND e.resource_id=f.id
-                    AND e.after_json->>'dataset_id'=CAST(@dataset AS text)
-                    AND ((e.action='IMPORT_CHECK' AND e.after_json->>'outcome'='READY'
-                        AND e.after_json->>'pending_deep_check'='false')
-                      OR (e.action='QC_COMPLETED' AND e.after_json->>'outcome'='PASS'
-                        AND e.after_json->>'sha256'=f.sha256))
-                ))
+                LEFT JOIN LATERAL ({ImagingQuality.Latest}) q ON true
+                WHERE i.commit_id=@commit AND (f.content_status<>'READY'
+                    OR coalesce(q.outcome,'PENDING') NOT IN ('PASS','NOT_REQUIRED'))
             )
-            """, new { dataset = dataset.ToString(), commit });
+            """, new { scope = dataset.ToString("D"), commit });
         if (blocked) throw Errors.Conflict(ErrorCodes.FileQuarantined);
     }
 
